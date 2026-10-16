@@ -542,7 +542,6 @@ async function setWeather(s, w) {
 function newSubject() {
   const m = modal(`<h2>Nouveau sujet</h2><form id="nf">
     <label class="field"><span>Titre</span><input type="text" name="title" required></label>
-    <label class="field"><span>Objectif</span><textarea name="objective" required></textarea></label>
     <div class="row"><label class="field" style="flex:1"><span>Date cible</span><input type="date" name="targetDate" min="${S.state.today}" required></label>
     <label class="field" style="flex:1"><span>Responsable</span><input type="text" name="owner" list="mlist"></label></div>
     <datalist id="mlist">${active().members.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
@@ -551,7 +550,7 @@ function newSubject() {
     e.preventDefault();
     const f = e.target;
     run(async () => {
-      await api('POST', '/subjects', { title: f.title.value, objective: f.objective.value, targetDate: f.targetDate.value, owner: f.owner.value });
+      await api('POST', '/subjects', { title: f.title.value, targetDate: f.targetDate.value, owner: f.owner.value });
       m.close(); await refresh();
     });
   });
@@ -571,7 +570,6 @@ async function subjectDetail(id) {
     <h2>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) + ' ' : ''}${esc(s.title)}</h2>
     <form id="sf">
       ${s.jiraKey ? '' : `<label class="field"><span>Titre</span><input type="text" name="title" value="${esc(s.title)}"></label>`}
-      <label class="field"><span>Objectif</span><textarea name="objective">${esc(s.objective)}</textarea></label>
       <label class="field"><span>Responsable</span><input type="text" name="owner" value="${esc(s.owner)}" list="mlist2"></label>
       <datalist id="mlist2">${a.members.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
       <label class="field"><span>Commentaire météo (${wtag(s.weather)})</span><input type="text" name="weatherComment" value="${esc(s.weatherComment)}"></label>
@@ -610,7 +608,7 @@ async function subjectDetail(id) {
   $('#sf', m.el).addEventListener('submit', e => {
     e.preventDefault();
     const f = e.target;
-    const body = { objective: f.objective.value, owner: f.owner.value, weatherComment: f.weatherComment.value };
+    const body = { owner: f.owner.value, weatherComment: f.weatherComment.value };
     if (f.title) body.title = f.title.value;
     run(async () => { await api('PUT', `/subjects/${id}`, body); toast('Sujet enregistré.'); });
   });
@@ -813,16 +811,15 @@ function syntheseHTML(p) {
         ${ch.first ? '<p>Première photo : pas encore de comparaison.</p>' : items.length ? `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p>Aucun changement.</p>'}</div>
     </div>
     ${p.keyPoints?.trim() ? `<h3 style="font-size:13px;text-transform:uppercase;color:#4a5568;margin-bottom:6px">Points clés du daily</h3><div class="kp">${esc(p.keyPoints.trim())}</div>` : ''}
-    <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th>Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
+    <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
     <tbody>${(p.subjects || []).map(s => `<tr${s.done ? ' class="done"' : ''}>
       <td class="w">${s.done ? '<span class="muted-cell">—</span>' : `${W[s.weather].i} ${W[s.weather].l}${s.weatherComment ? `<div style="font-weight:400;color:#4a5568;font-size:12px;white-space:normal">${esc(s.weatherComment)}</div>` : ''}`}</td>
       <td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.jiraType ? `<div class="type${isBug(s.jiraType) ? ' bug' : ''}">${isBug(s.jiraType) ? '🐞 ' : ''}${esc(s.jiraType)}</div>` : ''}</td>
       <td>${esc(s.owner)}</td>
-      <td>${esc(s.objective) || '—'}</td>
       <td>${esc(s.dailyObjective) || '—'}</td>
       <td>${s.done ? `<span class="closed-at${isIgnored(s.jiraStatus) ? ' ignored' : ''}">${isIgnored(s.jiraStatus) ? 'Ignoré' : 'Clôturé'}${s.closedAt ? ' le ' + fmtDate(s.closedAt) : ''}</span>`
         : `${fmtDate(s.targetDate)}${s.overdue ? '<div class="late">Date dépassée</div>' : ''}${s.revisionCount ? `<div style="font-size:12px;color:#4a5568">révisée ${s.revisionCount}× (initiale ${fmtDate(s.initialTargetDate)})</div>` : ''}`}</td>
-      <td class="alert">${(s.openAlerts || []).map(x => '⚠️ ' + esc(x)).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="7">Aucun sujet actif.</td></tr>'}</tbody></table>
+      <td class="alert">${(s.openAlerts || []).map(x => '⚠️ ' + esc(x)).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="6">Aucun sujet actif.</td></tr>'}</tbody></table>
     <div class="foot"><span>Photo prise le ${fmtTime(p.takenAt)}</span><span>Météo équipe</span></div>
   </div>`;
 }
@@ -987,9 +984,8 @@ async function renderHistory() {
       if (!o) return diffs.push(`🆕 ${esc(label)} (absent le ${fmtDate(p1.date)})`);
       if (o.weather !== s.weather) diffs.push(`${GRAV[s.weather] < GRAV[o.weather] ? '↘' : '↗'} ${esc(label)} : ${wtag(o.weather)} → ${wtag(s.weather)}`);
       if (o.targetDate !== s.targetDate) diffs.push(`📅 ${esc(label)} : ${fmtDate(o.targetDate)} → ${fmtDate(s.targetDate)}`);
-      if (o.objective !== s.objective) diffs.push(`🎯 ${esc(label)} : objectif modifié`);
     });
-    $('#cmpOut').innerHTML = diffs.length ? `<ul>${diffs.map(d => `<li>${d}</li>`).join('')}</ul>` : '<p class="muted">Aucune différence de météo, de date cible ni d\'objectif.</p>';
+    $('#cmpOut').innerHTML = diffs.length ? `<ul>${diffs.map(d => `<li>${d}</li>`).join('')}</ul>` : '<p class="muted">Aucune différence de météo ni de date cible.</p>';
   });
 }
 

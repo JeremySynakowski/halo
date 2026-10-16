@@ -478,7 +478,7 @@ class App {
   createSubject({ body }) {
     const { t } = this.ctx();
     const title = trim(body.title), objective = trim(body.objective), targetDate = trim(body.targetDate);
-    if (!title || !objective || !targetDate) throw bad('Titre, objectif et date cible sont obligatoires.');
+    if (!title || !targetDate) throw bad('Le titre et la date cible sont obligatoires.');
     if (targetDate < L.dateStr(new Date())) throw bad("La date cible ne peut pas être antérieure à aujourd'hui.");
     const weather = body.weather || 'soleil';
     if (!L.validWeather(weather)) throw bad('Météo inconnue.');

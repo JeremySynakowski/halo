@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.21 (brouillon) |
+| **Version** | 0.22 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -28,7 +28,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | **Météo moyenne de l'équipe** | Moyenne des météos personnelles saisies un jour donné, calculée selon le barème Soleil = 4, Nuage = 3, Brouillard = 2, Orage = 1. |
 | **Tour de table** | Vue dans laquelle chaque membre choisit son nom et saisit sa météo personnelle sur le poste du Scrum Master. |
 | **Sujet** | Élément de travail suivi sur le tableau (importé depuis Jira ou créé manuellement). |
-| **Objectif** | Résultat attendu du sujet, rédigé en une ou quelques phrases. Il évolue rarement. |
+| **Objectif** | (Retiré en version 0.22 : l'outil ne gère plus d'objectif général par sujet ; seul l'objectif du jour est suivi.) |
 | **Objectif du jour** | Ce qui est attendu sur le sujet d'ici le prochain daily, annoncé pendant le daily. |
 | **Date cible** | Date à laquelle l'objectif doit être atteint. |
 | **Responsable** | Nom de la personne en charge du sujet (repris de l'assigné Jira ou saisi librement) ; ce n'est pas un compte utilisateur. |
@@ -98,10 +98,10 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 
 | ID | Type | Exigence |
 |---|---|---|
-| SUJ-01 | Permanente | Le système doit permettre au Scrum Master de saisir, pour chaque sujet, un titre, un objectif, une date cible, un responsable, une météo et un objectif du jour. |
-| SUJ-02 | Événementielle | Quand le Scrum Master crée un sujet, le système doit exiger un titre, un objectif et une date cible avant de l'enregistrer. |
+| SUJ-01 | Permanente | Le système doit permettre au Scrum Master de saisir, pour chaque sujet, un titre, une date cible, un responsable, une météo et un objectif du jour. |
+| SUJ-02 | Événementielle | Quand le Scrum Master crée un sujet, le système doit exiger un titre et une date cible avant de l'enregistrer. |
 | SUJ-03 | Événementielle | Quand le Scrum Master crée un sujet sans choisir de météo, le système doit lui attribuer la météo « Soleil » par défaut. |
-| SUJ-04 | Événementielle | Quand le Scrum Master modifie l'objectif, la date cible, le responsable ou la météo d'un sujet, le système doit enregistrer l'horodatage, l'ancienne valeur et la nouvelle valeur. |
+| SUJ-04 | Événementielle | Quand le Scrum Master modifie la date cible, le responsable ou la météo d'un sujet, le système doit enregistrer l'horodatage, l'ancienne valeur et la nouvelle valeur. |
 | SUJ-05 | Si / alors | Si le Scrum Master saisit une date cible antérieure à la date du jour lors de la création d'un sujet, alors le système doit refuser l'enregistrement et afficher un message explicatif. |
 | SUJ-06 | Événementielle | Quand un sujet est terminé, soit marqué « Terminé » par le Scrum Master, soit dont le ticket est dans un statut de la catégorie « Terminé » dans Jira, le système doit le laisser à sa place dans le tableau, la synthèse et la vue d'ensemble de l'historique, avec son titre barré et la mention « ✓ Terminé », l'exclure du décompte des sujets par météo, ne plus le signaler en retard, et conserver son historique. |
 | SUJ-06b | Événementielle | Quand le Scrum Master réactive un sujet qu'il avait marqué terminé, le système doit le réafficher comme sujet en cours. |
@@ -161,7 +161,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | PHO-04 | Événementielle | Quand le Scrum Master clique sur « Photo du jour », le système doit lancer une synchronisation Jira, puis enregistrer une photo non modifiable de l'état de tous les sujets actifs et des points clés du daily. |
 | PHO-05 | Événementielle | Quand la photo du jour est enregistrée, le système doit générer une synthèse du jour au format **PDF** (une page A4 paysage) et au format **PNG** (même contenu). |
 | PHO-06 | Permanente | Le système doit faire figurer dans la synthèse du jour : le nom du client, le nom du sprint, la date, le nombre de jours restants dans le sprint, le nombre de sujets par météo et la météo moyenne de l'équipe. |
-| PHO-07 | Permanente | Le système doit faire figurer dans la synthèse du jour, pour chaque sujet : le titre, la clé Jira, le responsable, la météo, l'objectif, l'objectif du jour, la date cible et les alertes ouvertes. |
+| PHO-07 | Permanente | Le système doit faire figurer dans la synthèse du jour, pour chaque sujet : le titre, la clé Jira, le responsable, la météo, l'objectif du jour, la date cible et les alertes ouvertes. |
 | PHO-08 | Permanente | Le système doit faire figurer dans la synthèse du jour une rubrique « Météo de l'équipe » indiquant, sans aucun nom : la météo moyenne de l'équipe (MEP-17), le nombre de membres par météo personnelle, et le nombre de réponses sur le nombre de membres présents. |
 | PHO-09 | Permanente | Le système doit faire figurer dans la synthèse du jour une rubrique « Ce qui a changé depuis la dernière photo » (celle du vendredi précédent pour la photo du lundi) listant les météos de sujets dégradées ou améliorées, les dates révisées, les alertes ouvertes et les alertes résolues, ainsi que l'évolution de la météo moyenne de l'équipe (par exemple « 3,2 → 2,6 »). |
 | PHO-10 | Permanente | Le système doit faire figurer les points clés du daily dans la synthèse du jour. |
@@ -186,7 +186,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | HIS-06 | Permanente | Le système doit faire apparaître dans la frise les jours du lundi au vendredi sans photo du jour, sans les combler par une valeur supposée, et ne jamais y faire figurer le samedi ni le dimanche. |
 | HIS-07 | Événementielle | Quand le Scrum Master sélectionne un sprint, le système doit afficher la vue d'ensemble de ce sprint : la frise météo de chaque sujet jour par jour, les révisions de date, les alertes et la courbe de la météo moyenne de l'équipe jour par jour, afin de préparer la rétrospective. |
 | HIS-08 | Événementielle | Quand le Scrum Master sélectionne une date d'un sprint, le système doit afficher le tableau tel qu'il était dans la photo du jour de cette date et permettre de retélécharger sa synthèse. |
-| HIS-09 | Événementielle | Quand le Scrum Master compare deux dates, le système doit mettre en évidence les sujets dont la météo, la date cible ou l'objectif a changé entre ces deux photos. |
+| HIS-09 | Événementielle | Quand le Scrum Master compare deux dates, le système doit mettre en évidence les sujets dont la météo ou la date cible a changé entre ces deux photos. |
 | HIS-10 | Événementielle | Quand le Scrum Master exporte la vue d'ensemble d'un sprint ou la frise d'un sujet, le système doit produire un PDF et une image (PNG), sans aucune météo personnelle nominative (MEP-15). |
 | HIS-11 | Événementielle | Quand le Scrum Master supprime l'historique d'un sprint, le système doit demander une confirmation explicite et proposer son export (NFR-06) avant la suppression définitive. |
 | HIS-12 | Si / alors | Si aucun sprint n'est actif dans Jira au moment de la photo, alors le système doit rattacher la photo à une période « Hors sprint » datée et l'indiquer sur la synthèse. |
@@ -206,7 +206,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 
 | ID | Type | Exigence |
 |---|---|---|
-| VIS-01 | Permanente | Le système doit afficher sur une seule vue tous les sujets du sprint en cours avec leur titre, objectif du jour, date cible, responsable, météo et alertes ouvertes ; l'objectif général du sujet reste consultable et modifiable dans sa fiche (« Détails ») et figure dans la synthèse du jour. |
+| VIS-01 | Permanente | Le système doit afficher sur une seule vue tous les sujets du sprint en cours avec leur titre, objectif du jour, date cible, responsable, météo et alertes ouvertes. |
 | VIS-02 | Permanente | Le système doit permettre de trier et filtrer les sujets par météo, responsable, date cible et présence d'alerte. |
 | VIS-02b | Permanente | Le système doit permettre de filtrer le tableau par type de ticket (user stories ou bugs) et de le classer par type, user stories puis bugs ou bugs puis user stories, chaque groupe étant trié du ticket le plus récent au plus ancien ; ces choix sont mémorisés sur le poste. |
 | VIS-02c | Permanente | Le système doit afficher l'identifiant de chaque ticket Jira sur une pastille colorée selon son type, dans le tableau, la fiche du sujet, la synthèse du jour et la vue d'ensemble : user story en vert, bug en rouge, enabler en orange, tâche en bleu, sous-tâche en blanc (bordée de gris). |
