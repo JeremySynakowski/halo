@@ -227,7 +227,7 @@ func buildPhoto(c *Client, t *Team, now time.Time, syncWarning string) *Photo {
 		if s.Status != "actif" || !visible(s, t) {
 			continue
 		}
-		ss := SnapSubject{ID: s.ID, JiraKey: s.JiraKey, Title: s.Title, Owner: s.Owner, Weather: s.Weather,
+		ss := SnapSubject{ID: s.ID, JiraKey: s.JiraKey, JiraType: s.JiraType, Title: s.Title, Owner: s.Owner, Weather: s.Weather,
 			WeatherComment: s.WeatherComment, Objective: s.Objective, DailyObjective: s.DailyObjective,
 			TargetDate: s.TargetDate, InitialTargetDate: s.InitialTargetDate, RevisionCount: len(s.Revisions),
 			Overdue: s.TargetDate != "" && s.TargetDate < today}

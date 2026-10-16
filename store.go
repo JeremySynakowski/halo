@@ -180,6 +180,7 @@ type Photo struct {
 type SnapSubject struct {
 	ID                string   `json:"id"`
 	JiraKey           string   `json:"jiraKey"`
+	JiraType          string   `json:"jiraType"`
 	Title             string   `json:"title"`
 	Owner             string   `json:"owner"`
 	Weather           string   `json:"weather"`

@@ -31,6 +31,12 @@ function avgWeather(avg) { return avg >= 3.5 ? 'soleil' : avg >= 2.5 ? 'nuage' :
 function fmtAvg(avg) { return avg.toFixed(1).replace('.', ','); }
 function wtag(w) { return w && W[w] ? `${W[w].i} ${W[w].l}` : '—'; }
 function prettyChange(s) { return esc(s).replace(/(soleil|nuage|brouillard|orage) → (soleil|nuage|brouillard|orage)$/, (_, a, b) => `${W[a].i} → ${W[b].i} ${W[b].l}`); }
+function isBug(type) { return /bug|bogue|anomalie/i.test(type || ''); }
+// Mention du type de ticket : les bugs en rouge, les autres types en neutre.
+function typeChip(type) {
+  if (!type) return '';
+  return isBug(type) ? `<span class="chip bug">🐞 ${esc(type)}</span>` : `<span class="chip">${esc(type)}</span>`;
+}
 function slug(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase(); }
 
 async function api(method, path, body) {
@@ -426,10 +432,10 @@ function subjectRow(s, a, today) {
       `<button data-w="${w}" class="${s.weather === w ? 'on' : ''}" title="${W[w].l} : ${W[w].sujet}" aria-label="${W[w].l}" aria-pressed="${s.weather === w}">${W[w].i}</button>`).join('')}</div>
       <div class="wlabel">${W[s.weather].l}${s.weatherComment ? ' · ' + esc(s.weatherComment) : ''}</div>
       ${worse ? `<span class="chip worse" title="Météo à la dernière photo : ${W[prev].l}">↘ en baisse depuis ${W[prev].i}</span>` : ''}</td>
-    <td class="title">${s.jiraKey ? `<a href="${esc(s.jiraUrl)}" target="_blank" rel="noopener">${esc(s.jiraKey)}</a>` : '<span class="chip">Manuel</span>'}
+    <td class="title ${isBug(s.jiraType) ? 'is-bug' : ''}">${s.jiraKey ? `<a href="${esc(s.jiraUrl)}" target="_blank" rel="noopener">${esc(s.jiraKey)}</a>` : '<span class="chip">Manuel</span>'}
       <div>${esc(s.title)}</div>
       <div class="row" style="margin-top:4px;gap:4px">
-        ${s.jiraType && a.typesCustom ? `<span class="chip">${esc(s.jiraType)}</span>` : ''}
+        ${typeChip(s.jiraType)}
         ${s.jiraStatus ? `<span class="chip">${esc(s.jiraStatus)}</span>` : ''}
         ${s.status === 'hors_sprint' ? '<span class="chip">Hors sprint</span>' : ''}
         ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
@@ -697,7 +703,7 @@ function syntheseHTML(p) {
     <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th>Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
     <tbody>${(p.subjects || []).map(s => `<tr>
       <td class="w">${W[s.weather].i} ${W[s.weather].l}${s.weatherComment ? `<div style="font-weight:400;color:#4a5568;font-size:12px;white-space:normal">${esc(s.weatherComment)}</div>` : ''}</td>
-      <td>${s.jiraKey ? `<b>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}</td>
+      <td>${s.jiraKey ? `<b${isBug(s.jiraType) ? ' class="bug"' : ''}>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}${s.jiraType ? `<div class="type${isBug(s.jiraType) ? ' bug' : ''}">${isBug(s.jiraType) ? '🐞 ' : ''}${esc(s.jiraType)}</div>` : ''}</td>
       <td>${esc(s.owner)}</td>
       <td>${esc(s.objective) || '—'}</td>
       <td>${esc(s.dailyObjective) || '—'}</td>
@@ -803,7 +809,7 @@ async function renderHistory() {
           <thead><tr><th>Sujet</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}</tr></thead>
           <tbody>
             <tr><td><b>🌡️ Météo moyenne de l'équipe</b></td>${dates.map(d => `<td>${cell(d, p => p.team?.avg != null ? `${W[avgWeather(p.team.avg)].i}<div style="font-size:12px">${fmtAvg(p.team.avg)}</div>` : '·')}</td>`).join('')}</tr>
-            ${rows.map(s => `<tr><td>${s.jiraKey ? `<b>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}</td>${dates.map((d, i) => `<td>${cell(d, p => {
+            ${rows.map(s => `<tr><td>${s.jiraKey ? `<b${isBug(s.jiraType) ? ' style="color:#c0392b"' : ''}>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
               const x = (p.subjects || []).find(y => y.id === s.id);
               if (!x) return '<span class="empty">·</span>';
               const prevP = dates.slice(0, i).reverse().map(dd => byDate[dd]).find(Boolean);
