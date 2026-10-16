@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.9 (brouillon) |
+| **Version** | 0.10 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -232,7 +232,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | EQS-08 | Tant que | Tant que l'outil est en cours d'exécution, le système doit synchroniser automatiquement l'équipe affichée à l'intervalle configuré par le Scrum Master (par défaut toutes les 15 minutes ; désactivable). |
 | EQS-09 | Tant que | Tant que l'outil est ouvert dans le navigateur, le système doit rafraîchir l'affichage chaque minute, sauf pendant une saisie ou lorsqu'une fenêtre de dialogue est ouverte. |
 | EQS-10 | Événementielle | Quand le Scrum Master retire une équipe, le système doit demander une confirmation explicite, puis supprimer définitivement ses sujets, membres et historique. |
-| EQS-11 | Permanente | Le système doit n'afficher par défaut, sur le tableau et dans la photo du jour, que les tickets Jira de type user story (« Story », « Récit » ou équivalent), les sujets créés manuellement restant toujours affichés. |
+| EQS-11 | Permanente | Le système doit n'afficher par défaut, sur le tableau et dans la photo du jour, que les tickets Jira de type user story (« Story », « Récit » ou équivalent) et bug (« Bug », « Bogue », « Anomalie » ou équivalent), les sujets créés manuellement restant toujours affichés. |
 | EQS-12 | Événementielle | Quand le Scrum Master modifie les types de tickets affichés pour une équipe, le système doit lister les types présents dans le sprint avec leur nombre, appliquer immédiatement la sélection et la mémoriser pour cette équipe. |
 | EQS-13 | Si / alors | Si aucun ticket du sprint n'est d'un type affiché, alors le système doit l'indiquer en listant les types présents et proposer de modifier la sélection. |
 

@@ -395,7 +395,7 @@ function renderBoard() {
 
 function typesLabel(a) {
   const shown = a.issueTypes.filter(t => t.shown).map(t => t.name);
-  if (!a.typesCustom) return 'User stories';
+  if (!a.typesCustom) return 'Stories et bugs';
   return shown.length ? shown.join(', ') : 'Aucun type';
 }
 
@@ -403,10 +403,10 @@ function chooseTypes() {
   const a = active();
   const types = a.issueTypes;
   const m = modal(`<h2>Types de tickets affichés</h2>
-    <p class="muted small">Par défaut, seules les <b>user stories</b> sont affichées sur le tableau et dans la photo du jour. Les sujets créés à la main restent toujours visibles.</p>
+    <p class="muted small">Par défaut, seuls les <b>user stories</b> et les <b>bugs</b> sont affichés sur le tableau et dans la photo du jour. Les sujets créés à la main restent toujours visibles.</p>
     ${types.length ? `<div class="grid" style="gap:8px;margin:12px 0">${types.map(t => `<label class="row"><input type="checkbox" value="${esc(t.name)}" ${t.shown ? 'checked' : ''}> ${esc(t.name)} <span class="muted small">(${t.count} dans ce sprint)</span></label>`).join('')}</div>`
       : '<p class="muted">Aucun ticket Jira dans ce sprint pour l\'instant.</p>'}
-    <div class="actions"><button class="btn" id="tDefault">Revenir aux user stories</button><span class="spacer"></span><button class="btn" data-close>Annuler</button><button class="btn primary" id="tOk">Appliquer</button></div>`);
+    <div class="actions"><button class="btn" id="tDefault">Revenir aux stories et bugs</button><span class="spacer"></span><button class="btn" data-close>Annuler</button><button class="btn primary" id="tOk">Appliquer</button></div>`);
   $('#tDefault', m.el).addEventListener('click', () => run(async () => { await api('PUT', '/issuetypes', { types: [] }); m.close(); await load(); }));
   $('#tOk', m.el).addEventListener('click', () => run(async () => {
     const sel = $$('input[type=checkbox]', m.el).filter(i => i.checked).map(i => i.value);

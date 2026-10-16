@@ -53,20 +53,25 @@ func inSprint(s *Subject, t *Team) bool {
 	return false
 }
 
-// isStoryType reconnaît les user stories, quelle que soit la langue de l'instance Jira.
-func isStoryType(name string) bool {
+// isDefaultType reconnaît les user stories et les bugs, quelle que soit la langue de l'instance Jira.
+func isDefaultType(name string) bool {
 	n := strings.ToLower(name)
-	return strings.Contains(n, "story") || strings.Contains(n, "récit") || strings.Contains(n, "recit") || strings.Contains(n, "histoire")
+	for _, k := range []string{"story", "récit", "recit", "histoire", "bug", "bogue", "anomalie"} {
+		if strings.Contains(n, k) {
+			return true
+		}
+	}
+	return false
 }
 
-// shownType : le sujet est-il d'un type affiché pour l'équipe ? Par défaut, seulement les user stories.
+// shownType : le sujet est-il d'un type affiché pour l'équipe ? Par défaut, les user stories et les bugs.
 // Les sujets créés à la main sont toujours affichés.
 func shownType(s *Subject, t *Team) bool {
 	if s.JiraKey == "" {
 		return true
 	}
 	if len(t.IssueTypes) == 0 {
-		return isStoryType(s.JiraType)
+		return isDefaultType(s.JiraType)
 	}
 	for _, ty := range t.IssueTypes {
 		if strings.EqualFold(ty, s.JiraType) {

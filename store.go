@@ -70,7 +70,7 @@ type Team struct {
 	BoardID          int       `json:"boardId"`
 	BoardName        string    `json:"boardName"`
 	SelectedSprintID int       `json:"selectedSprintId"` // 0 = suivre automatiquement le sprint actif
-	IssueTypes       []string  `json:"issueTypes"`       // types de tickets affichés ; vide = user stories
+	IssueTypes       []string  `json:"issueTypes"`       // types de tickets affichés ; vide = user stories et bugs
 	Sprint           *Sprint   `json:"sprint"`
 	LastSync         time.Time `json:"lastSync"`
 	LastSyncError    string    `json:"lastSyncError"`
