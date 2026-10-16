@@ -68,6 +68,9 @@ function record(s, field, from, to, at = nowISO()) {
 
 const openAlerts = s => (s.alerts || []).filter(a => !a.resolvedAt);
 
+// Un sujet est terminé s'il a été marqué comme tel dans l'outil ou si son ticket est terminé dans Jira.
+const isDone = s => s.status === 'termine' || !!s.jiraDone;
+
 // applySync intègre le sprint affiché et ses tickets ; renvoie les assignés absents de la liste des membres (MEP-02).
 function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
   t.sprint = sprint;
@@ -93,6 +96,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     s.jiraUrl = `${base}/browse/${is.key}`;
     s.jiraStatus = is.status;
     s.jiraType = is.type;
+    s.jiraDone = !!is.done; // statut de la catégorie « Terminé » dans Jira
     if (s.title) record(s, 'titre', s.title, is.summary, now);
     s.title = is.summary;
     if (is.assignee) {
@@ -164,16 +168,17 @@ function buildPhoto(c, t, now, syncWarning) {
     if (per && m.active && !(d.absent || {})[m.id]) p.personal[m.name] = per.weather;
   }
   for (const s of t.subjects || []) {
-    if (s.status !== 'actif' || !visible(s, t)) continue;
+    if ((s.status !== 'actif' && s.status !== 'termine') || !visible(s, t)) continue;
+    const done = isDone(s);
     p.subjects.push({
       id: s.id, jiraKey: s.jiraKey || '', jiraType: s.jiraType || '', title: s.title, owner: s.owner || '', weather: s.weather,
       weatherComment: s.weatherComment || '', objective: s.objective || '', dailyObjective: s.dailyObjective || '',
       targetDate: s.targetDate || '', initialTargetDate: s.initialTargetDate || '', revisionCount: (s.revisions || []).length,
-      overdue: !!s.targetDate && s.targetDate < today, openAlerts: openAlerts(s).map(a => a.reason), rank: s.rank ?? null,
+      overdue: !done && !!s.targetDate && s.targetDate < today, openAlerts: openAlerts(s).map(a => a.reason), rank: s.rank ?? null, done,
     });
   }
-  // Tri par gravité ; à météo égale, les sujets avec alerte d'abord (tri stable).
-  p.subjects.sort((a, b) => (gravity(a.weather) - gravity(b.weather)) || ((b.openAlerts.length > 0) - (a.openAlerts.length > 0)));
+  // Tri par gravité ; à météo égale, les sujets avec alerte d'abord ; les sujets terminés en dernier (tri stable).
+  p.subjects.sort((a, b) => (a.done - b.done) || (gravity(a.weather) - gravity(b.weather)) || ((b.openAlerts.length > 0) - (a.openAlerts.length > 0)));
 
   let prev = null;
   for (const ph of t.photos || []) {
@@ -204,6 +209,6 @@ function buildPhoto(c, t, now, syncWarning) {
 
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
-  rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts,
+  rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone,
   applySync, daysLeft, teamStats, buildPhoto,
 };
