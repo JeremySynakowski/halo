@@ -10,7 +10,11 @@ const W = {
 const ORDER = ['soleil', 'nuage', 'brouillard', 'orage'];
 const GRAV = { orage: 0, brouillard: 1, nuage: 2, soleil: 3 };
 
-const S = { state: null, view: 'board', presenting: false, filter: '', missingMembers: [], historySprint: null, sprints: {}, synced: false };
+// Préférences d'affichage du tableau, mémorisées dans le navigateur (facultatif).
+function pref(key, def) { try { return localStorage.getItem('meteo.' + key) ?? def; } catch (e) { return def; } }
+function savePref(key, v) { try { localStorage.setItem('meteo.' + key, v); } catch (e) { /* stockage indisponible */ } }
+
+const S = { state: null, view: 'board', presenting: false, filter: '', typeFilter: pref('typeFilter', ''), sort: pref('sort', 'meteo'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -319,11 +323,21 @@ async function chooseBoard(clientId) {
 }
 
 // ---------- Tableau ----------
+function isStory(type) { return /story|récit|recit|histoire/i.test(type || ''); }
+// Catégorie de ticket : 'us', 'bug', ou 'autre' (types ajoutés à la main, sujets manuels).
+function kind(s) { return isBug(s.jiraType) ? 'bug' : isStory(s.jiraType) ? 'us' : 'autre'; }
+function keyNum(s) { const m = /-(\d+)$/.exec(s.jiraKey || ''); return m ? Number(m[1]) : 0; }
+
 function visibleSubjects(a) {
   let list = a.subjects.filter(s => s.status === 'actif' || s.status === 'hors_sprint');
   if (S.filter === 'alerte') list = list.filter(s => (s.alerts || []).some(x => !x.resolvedAt));
   else if (S.filter) list = list.filter(s => s.weather === S.filter);
-  return list.sort((x, y) => (GRAV[x.weather] - GRAV[y.weather]) || (x.status === 'hors_sprint') - (y.status === 'hors_sprint') || x.title.localeCompare(y.title));
+  if (S.typeFilter) list = list.filter(s => kind(s) === S.typeFilter);
+  const byWeather = (x, y) => (GRAV[x.weather] - GRAV[y.weather]) || (x.status === 'hors_sprint') - (y.status === 'hors_sprint') || x.title.localeCompare(y.title);
+  if (S.sort === 'meteo') return list.sort(byWeather);
+  // Classement par type : le type choisi en premier, puis les autres ; dans chaque groupe, du ticket le plus récent au plus ancien.
+  const rank = S.sort === 'bug' ? { bug: 0, us: 1, autre: 2 } : { us: 0, bug: 1, autre: 2 };
+  return list.sort((x, y) => (rank[kind(x)] - rank[kind(y)]) || (keyNum(y) - keyNum(x)) || byWeather(x, y));
 }
 
 function countsHTML(counts) {
@@ -362,13 +376,23 @@ function renderBoard() {
           ${ORDER.map(w => `<option value="${w}" ${S.filter === w ? 'selected' : ''}>${W[w].i} ${W[w].l}</option>`).join('')}
           <option value="alerte" ${S.filter === 'alerte' ? 'selected' : ''}>⚠️ Avec alerte</option>
         </select>
+        <select id="typeFilter" style="width:auto" aria-label="Filtrer par type">
+          <option value="">US et bugs</option>
+          <option value="us" ${S.typeFilter === 'us' ? 'selected' : ''}>📘 User stories</option>
+          <option value="bug" ${S.typeFilter === 'bug' ? 'selected' : ''}>🐞 Bugs</option>
+        </select>
+        <select id="sortSel" style="width:auto" aria-label="Classer le tableau">
+          <option value="meteo" ${S.sort === 'meteo' ? 'selected' : ''}>Tri : météo (plus grave d'abord)</option>
+          <option value="us" ${S.sort === 'us' ? 'selected' : ''}>Tri : US puis bugs ↓</option>
+          <option value="bug" ${S.sort === 'bug' ? 'selected' : ''}>Tri : bugs puis US ↓</option>
+        </select>
         <button class="btn cfg" id="typesBtn" title="Types de tickets Jira affichés">🏷️ ${typesLabel(a)}</button>
         <button class="btn" id="addSubject">＋ Sujet</button>
       </div>
       ${list.length ? `<table class="subjects"><thead><tr>
         <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th style="width:22%">Objectif du jour</th><th>Date cible</th><th></th>
       </tr></thead><tbody>${list.map(s => subjectRow(s, a, today)).join('')}</tbody></table>`
-      : `<p class="muted">Aucun sujet${S.filter ? ' pour ce filtre' : ''}.
+      : `<p class="muted">Aucun sujet${S.filter || S.typeFilter ? ' pour ce filtre' : ''}.
           ${!S.filter && a.issueTypes.length && !a.issueTypes.some(t => t.shown) ? `Aucun ticket de ce sprint n'est du type affiché. Types présents : ${a.issueTypes.map(t => esc(t.name)).join(', ')} — <button class="btn link" id="typesBtn2">changer les types affichés</button>.` : 'Lancez une synchronisation Jira ou ajoutez un sujet.'}</p>`}
       ${done.length ? `<details style="margin-top:12px"><summary class="muted">${done.length} sujet(s) terminé(s)</summary>
         <ul>${done.map(s => `<li>${esc(s.jiraKey ? s.jiraKey + ' ' : '')}${esc(s.title)} <button class="btn link" data-reopen="${s.id}">Réactiver</button></li>`).join('')}</ul></details>` : ''}
@@ -380,6 +404,8 @@ function renderBoard() {
     </div>`;
 
   $('#filter').addEventListener('change', e => { S.filter = e.target.value; renderBoard(); });
+  $('#typeFilter').addEventListener('change', e => { S.typeFilter = e.target.value; savePref('typeFilter', S.typeFilter); renderBoard(); });
+  $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; savePref('sort', S.sort); renderBoard(); });
   $('#addSubject').addEventListener('click', newSubject);
   $('#typesBtn').addEventListener('click', chooseTypes);
   $('#typesBtn2')?.addEventListener('click', chooseTypes);
