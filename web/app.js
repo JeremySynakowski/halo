@@ -353,7 +353,10 @@ function byJiraRank(x, y) {
 
 // Terminé dans l'outil ou dans Jira (statut de la catégorie « Terminé »).
 function isDone(s) { return s.status === 'termine' || !!s.jiraDone || !!s.done; }
-const DONE_CHIP = '<span class="chip done">✓ Terminé</span>';
+// Un ticket clos au statut Jira « Ignoré » s'affiche « Ignoré » ; sinon « Terminé ».
+function isIgnored(status) { return /ignor/i.test(status || ''); }
+function doneChip(status) { return isIgnored(status) ? '<span class="chip ignored">⊘ Ignoré</span>' : '<span class="chip done">✓ Terminé</span>'; }
+function doneTag(status) { return isIgnored(status) ? '<span class="done-tag ignored">⊘ Ignoré</span>' : '<span class="done-tag">✓ Terminé</span>'; }
 
 // Ticket clos dans Jira : statut « Terminé(e) » ou « Ignoré », ou tout statut de la catégorie « Terminé ».
 // Ces sujets sont masqués du tableau (ils restent dans l'historique).
@@ -496,7 +499,7 @@ function subjectRow(s, a, today) {
     <td class="title">${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) : '<span class="chip">Manuel</span>'}
       <div class="stitle">${esc(s.title)}</div>
       <div class="row" style="margin-top:4px;gap:4px">
-        ${done ? DONE_CHIP : ''}
+        ${done ? doneChip(s.jiraStatus) : ''}
         ${typeChip(s.jiraType)}
         ${s.jiraStatus ? `<span class="chip">${esc(s.jiraStatus)}</span>` : ''}
         ${s.status === 'hors_sprint' ? '<span class="chip">Hors sprint</span>' : ''}
@@ -599,7 +602,7 @@ async function subjectDetail(id) {
     ${(s.history || []).length ? `<details><summary class="muted small">Journal des modifications</summary><ul class="small">${s.history.slice(-30).reverse().map(h => `<li>${fmtTime(h.at)} · ${esc(h.field)} : ${esc(h.from) || '∅'} → ${esc(h.to) || '∅'}</li>`).join('')}</ul></details>` : ''}
     <div class="actions">
       ${s.status === 'termine' ? '<button class="btn" data-status="actif">↺ Réactiver</button>' : '<button class="btn" data-status="termine">✓ Marquer terminé</button>'}
-      ${s.jiraDone ? '<span class="chip done" title="Statut de la catégorie « Terminé » dans Jira">✓ Terminé dans Jira</span>' : ''}
+      ${s.jiraDone ? (isIgnored(s.jiraStatus) ? '<span class="chip ignored">⊘ Ignoré dans Jira</span>' : '<span class="chip done" title="Statut de la catégorie « Terminé » dans Jira">✓ Terminé dans Jira</span>') : ''}
       ${s.jiraKey ? '' : '<button class="btn danger" data-status="archive">Archiver</button>'}
       <span class="spacer"></span><button class="btn" data-close>Fermer</button>
     </div>`, { wide: true, onClose: refresh });
@@ -814,7 +817,7 @@ function syntheseHTML(p) {
     <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th>Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
     <tbody>${(p.subjects || []).map(s => `<tr${s.done ? ' class="done"' : ''}>
       <td class="w">${W[s.weather].i} ${W[s.weather].l}${s.weatherComment ? `<div style="font-weight:400;color:#4a5568;font-size:12px;white-space:normal">${esc(s.weatherComment)}</div>` : ''}</td>
-      <td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' <span class="done-tag">✓ Terminé</span>' : ''}${s.jiraType ? `<div class="type${isBug(s.jiraType) ? ' bug' : ''}">${isBug(s.jiraType) ? '🐞 ' : ''}${esc(s.jiraType)}</div>` : ''}</td>
+      <td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.jiraType ? `<div class="type${isBug(s.jiraType) ? ' bug' : ''}">${isBug(s.jiraType) ? '🐞 ' : ''}${esc(s.jiraType)}</div>` : ''}</td>
       <td>${esc(s.owner)}</td>
       <td>${esc(s.objective) || '—'}</td>
       <td>${esc(s.dailyObjective) || '—'}</td>
@@ -915,7 +918,7 @@ async function renderHistory() {
   const currentRank = Object.fromEntries((a.subjects || []).map(s => [s.id, s.rank]));
   const rows = [...subj.values()].map(s => {
     const now = current.get(s.id);
-    return { ...s, jiraType: s.jiraType || now?.jiraType, rank: s.rank ?? currentRank[s.id], done: !!s.done || (!!now && isDone(now)) };
+    return { ...s, jiraType: s.jiraType || now?.jiraType, jiraStatus: now?.jiraStatus || s.jiraStatus, rank: s.rank ?? currentRank[s.id], done: !!s.done || (!!now && isDone(now)) };
   }).sort(byJiraRank);
   const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
   const cell = (d, f) => { const p = byDate[d]; return p ? f(p) : '<span class="empty" title="Pas de photo ce jour">–</span>'; };
@@ -934,16 +937,16 @@ async function renderHistory() {
           <thead><tr><th>Sujet</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}</tr></thead>
           <tbody>
             <tr><td><b>🌡️ Météo moyenne de l'équipe</b></td>${dates.map(d => `<td>${cell(d, p => p.team?.avg != null ? `${W[avgWeather(p.team.avg)].i}<div style="font-size:12px">${fmtAvg(p.team.avg)}</div>` : '·')}</td>`).join('')}</tr>
-            ${rows.map(s => `<tr${s.done ? ' class="done"' : ''}><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' <span class="done-tag">✓ Terminé</span>' : ''}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
+            ${rows.map(s => `<tr${s.done ? ' class="done"' : ''}><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
               const x = (p.subjects || []).find(y => y.id === s.id);
               if (!x) return '<span class="empty">·</span>';
-              if (x.done) return '<span title="Terminé">✅</span>';
+              if (x.done) return isIgnored(x.jiraStatus || (current.get(s.id) || {}).jiraStatus) ? '<span title="Ignoré">⊘</span>' : '<span title="Terminé">✅</span>';
               const prevP = dates.slice(0, i).reverse().map(dd => byDate[dd]).find(Boolean);
               const px = prevP && (prevP.subjects || []).find(y => y.id === s.id);
               return `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${px && px.targetDate !== x.targetDate ? '<span title="Date révisée">📅</span>' : ''}${x.openAlerts?.length ? '<span title="Alerte ouverte">⚠️</span>' : ''}`;
             })}</td>`).join('')}</tr>`).join('')}
           </tbody></table></div>
-        <div class="foot"><span>📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · – pas de photo ce jour</span><span>Météo équipe</span></div>
+        <div class="foot"><span>📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · – pas de photo ce jour</span><span>Météo équipe</span></div>
       </div></div>
     </div>
 

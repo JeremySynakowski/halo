@@ -171,7 +171,7 @@ function buildPhoto(c, t, now, syncWarning) {
     if ((s.status !== 'actif' && s.status !== 'termine') || !visible(s, t)) continue;
     const done = isDone(s);
     p.subjects.push({
-      id: s.id, jiraKey: s.jiraKey || '', jiraType: s.jiraType || '', title: s.title, owner: s.owner || '', weather: s.weather,
+      id: s.id, jiraKey: s.jiraKey || '', jiraType: s.jiraType || '', jiraStatus: s.jiraStatus || '', title: s.title, owner: s.owner || '', weather: s.weather,
       weatherComment: s.weatherComment || '', objective: s.objective || '', dailyObjective: s.dailyObjective || '',
       targetDate: s.targetDate || '', initialTargetDate: s.initialTargetDate || '', revisionCount: (s.revisions || []).length,
       overdue: !done && !!s.targetDate && s.targetDate < today, openAlerts: openAlerts(s).map(a => a.reason), rank: s.rank ?? null, done,

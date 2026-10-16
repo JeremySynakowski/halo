@@ -76,6 +76,7 @@ main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 .chip.worse { background: #fff0c2; color: #6b4b00; }
 .chip.bug { background: #fde3df; color: #b03a26; font-weight: 600; }
 .chip.done { background: #dff3e4; color: #1e6b33; font-weight: 600; }
+.chip.ignored { background: #e9ebf0; color: #4a5263; font-weight: 600; }
 /* Sujet terminé : titre barré, ligne atténuée. */
 tr.done .stitle { text-decoration: line-through; }
 table.subjects tr.done td { opacity: .6; }
@@ -194,6 +195,7 @@ body.presenting { font-size: 17px; }
 .synthese .late { color: #b03a26; font-weight: 600; }
 .synthese tr.done td { color: #8a93a6; }
 .synthese .done-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #1e6b33; background: #dff3e4; border-radius: 4px; padding: 0 6px; }
+.synthese .done-tag.ignored { color: #4a5263; background: #e9ebf0; }
 .synthese .type { font-size: 12px; color: #4a5568; margin-top: 2px; }
 .synthese .type.bug { color: #b03a26; font-weight: 600; }
 .synthese .alert { color: #b03a26; }
@@ -209,6 +211,7 @@ body.presenting { font-size: 17px; }
   :root:not([data-theme="light"]) .chip.worse { background: #4a3a10; color: #ffe08a; }
   :root:not([data-theme="light"]) .chip.bug { background: #4a1f19; color: #ffb4a8; }
   :root:not([data-theme="light"]) .chip.done { background: #173d22; color: #9fe0b0; }
+  :root:not([data-theme="light"]) .chip.ignored { background: #2c3240; color: #c3c9d6; }
   :root:not([data-theme="light"]) table.subjects tr.worse td { background: #2a2414; }
   :root:not([data-theme="light"]) .bigweather button.on { background: #24305a; }
 }

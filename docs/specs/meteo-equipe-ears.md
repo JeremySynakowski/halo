@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.18 (brouillon) |
+| **Version** | 0.19 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -106,6 +106,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | SUJ-06 | Événementielle | Quand un sujet est terminé, soit marqué « Terminé » par le Scrum Master, soit dont le ticket est dans un statut de la catégorie « Terminé » dans Jira, le système doit le laisser à sa place dans le tableau, la synthèse et la vue d'ensemble de l'historique, avec son titre barré et la mention « ✓ Terminé », l'exclure du décompte des sujets par météo, ne plus le signaler en retard, et conserver son historique. |
 | SUJ-06b | Événementielle | Quand le Scrum Master réactive un sujet qu'il avait marqué terminé, le système doit le réafficher comme sujet en cours. |
 | SUJ-06c | Permanente | Le système ne doit pas afficher dans le tableau les tickets dont le statut Jira est « Terminé(e) » ou « Ignoré » (ou tout statut de la catégorie « Terminé ») ; il doit indiquer leur nombre et permettre de les réafficher temporairement. Ces tickets restent présents dans l'historique. |
+| SUJ-06d | Permanente | Le système doit indiquer « ⊘ Ignoré » au lieu de « ✓ Terminé » pour un ticket clos au statut Jira « Ignoré », dans l'historique (vue d'ensemble et synthèses) comme dans le tableau ; un ticket au statut « Terminé(e) » reste indiqué « ✓ Terminé ». |
 | SUJ-07 | Si / alors | Si le Scrum Master tente de supprimer un sujet qui figure dans au moins une photo du jour, alors le système doit refuser la suppression et proposer l'archivage à la place. |
 | SUJ-08 | Permanente | Le système doit permettre de modifier la météo et l'objectif du jour de chaque sujet directement depuis la vue principale, sans ouvrir de fiche, afin que la mise à jour se fasse en direct pendant le daily. |
 | SUJ-09 | Événementielle | Quand le Scrum Master ouvre l'outil pour la première fois un jour donné, le système doit vider l'objectif du jour de chaque sujet et afficher à côté l'objectif du jour de la photo précédente, pour rappel. |
