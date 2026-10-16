@@ -649,7 +649,7 @@ class App {
     return (t.objectives || []).map(o => {
       const past = (o.comments || []).filter(c => c.date < today).sort((a, b) => (a.date < b.date ? 1 : -1));
       return { ...o, todayComment: L.objectiveComment(o, today), prevComment: past[0] || null,
-        prevWeather: before.get(o.id) || '', evolution: L.evolution(o.weather, before.get(o.id)) };
+        prevWeather: L.referenceWeather(o, before), refFromPhoto: before.has(o.id), evolution: L.evolution(o.weather, L.referenceWeather(o, before)) };
     });
   }
 
@@ -665,7 +665,7 @@ class App {
     if (!title) throw bad("Le libellé de l'objectif est obligatoire.");
     if (!dueDate) throw bad("La date d'échéance est obligatoire.");
     if (!L.validWeather(weather)) throw bad('Météo inconnue.');
-    const o = { id: L.newID(), title, weather, dueDate, createdAt: L.nowISO(), history: [], comments: [] };
+    const o = { id: L.newID(), title, weather, initialWeather: weather, dueDate, createdAt: L.nowISO(), history: [], comments: [] };
     if (trim(body.comment)) o.comments.push({ date: L.dateStr(new Date()), text: trim(body.comment), at: L.nowISO() });
     t.objectives = t.objectives || [];
     t.objectives.push(o);
