@@ -122,3 +122,23 @@ test("objectifs : évolution de la météo par rapport à la photo précédente"
   // Première photo : référence = météo à la création.
   assert.deepEqual(L.buildPhoto({ name: 'X' }, { ...t, photos: [] }, now, '').objectives.map(o => o.evolution), ['same', 'same', 'same', 'same', 'up', 'down']);
 });
+
+test("import d'objectifs depuis un PDF : création, mise à jour par libellé, commentaires locaux conservés", () => {
+  const OBJ = require('../objectifs');
+  const t = { objectives: [{ id: 'bbbbbbbbbbbbbbb9', title: 'stabiliser la recette', weather: 'nuage', dueDate: '2030-01-18',
+    history: [], comments: [{ date: '2030-01-08', text: 'local' }] }] };
+  const incoming = [
+    { id: 'aaaaaaaaaaaaaaa1', title: 'Livrer', weather: 'soleil', dueDate: '2030-01-23', comments: [{ date: '2030-01-08', text: 'ok' }] },
+    { id: 'aaaaaaaaaaaaaaa2', title: 'Stabiliser la recette', weather: 'orage', dueDate: '2030-01-20', comments: [{ date: '2030-01-08', text: 'distant' }] },
+    { title: '', weather: 'soleil', dueDate: '2030-01-01' },
+  ];
+  const plan = OBJ.planObjectives(t, incoming);
+  assert.deepEqual(plan.items.map(i => i.action), ['nouveau', 'mise à jour']);
+  assert.equal(plan.invalid, 1);
+  assert.equal(OBJ.applyObjectives(t, plan), 2);
+  const s = t.objectives.find(o => o.id === 'bbbbbbbbbbbbbbb9');
+  assert.equal(s.weather, 'orage');
+  assert.deepEqual(s.comments.map(c => c.text), ['local']); // le commentaire local du même jour est conservé
+  assert.equal(t.objectives.find(o => o.title === 'Livrer').id, 'aaaaaaaaaaaaaaa1');
+  assert.deepEqual(OBJ.planObjectives(t, incoming).items.map(i => i.action), ['identique', 'identique']);
+});

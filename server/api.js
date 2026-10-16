@@ -9,6 +9,7 @@ const { protect, unprotect } = require('./secret');
 const { team } = require('./store');
 const L = require('./logic');
 const TDT = require('./tourdetable');
+const OBJ = require('./objectifs');
 
 const APP_SIGNATURE = 'meteo-equipe';
 const SESSION_COOKIE = 'meteo_session';
@@ -86,6 +87,7 @@ class App {
     r('POST', '/api/absent', this.setAbsent);
     r('PUT', '/api/keypoints', this.setKeyPoints);
     r('POST', '/api/objectives', this.createObjective);
+    r('POST', '/api/objectives/import', this.importObjectives);
     r('PUT', '/api/objectives/{id}', this.updateObjective);
     r('DELETE', '/api/objectives/{id}', this.deleteObjective);
     r('POST', '/api/import/tour-de-table', this.importTourDeTable);
@@ -705,6 +707,17 @@ class App {
     }
     this.save();
     return o;
+  }
+
+  // Import d'objectifs lus dans un « PDF des objectifs » (OBJ-12). Sans « apply=1 », renvoie l'aperçu.
+  importObjectives({ body, query }) {
+    const { t } = this.ctx();
+    if (!Array.isArray(body.objectives) || !body.objectives.length) throw bad('Aucun objectif dans ce PDF.');
+    const plan = OBJ.planObjectives(t, body.objectives);
+    if (query.get('apply') !== '1') return { source: body.source || {}, ...plan };
+    const n = OBJ.applyObjectives(t, plan);
+    this.save();
+    return { ok: true, imported: n };
   }
 
   deleteObjective({ params }) {

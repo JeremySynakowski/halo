@@ -700,7 +700,55 @@ async function objectivesPDF() {
   const m = modal(`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">PDF des objectifs</h2><span class="spacer"></span>
       <button class="btn primary" id="objPdfDl">⬇ Télécharger le PDF</button><button class="btn" data-close>Fermer</button></div>
     <div class="synth-wrap">${html}</div>`, { wide: true });
-  $('#objPdfDl', m.el).addEventListener('click', () => run(() => exportPDF($('#objPdf', m.el), `objectifs-${slug(a.teamInfo.boardName)}-${today}.pdf`)));
+  $('#objPdfDl', m.el).addEventListener('click', () => run(() => exportPDF($('#objPdf', m.el), `objectifs-${slug(a.teamInfo.boardName)}-${today}.pdf`, objectivesExport(a))));
+}
+
+// ---------- Export / import des objectifs via le PDF ----------
+const OBJ_PDF_MARK = 'METEO-OBJECTIFS-V1:';
+function toBase64(text) { const b = new TextEncoder().encode(text); let s = ''; b.forEach(x => { s += String.fromCharCode(x); }); return btoa(s); }
+function fromBase64(b64) { const s = atob(b64); return new TextDecoder().decode(Uint8Array.from(s, c => c.charCodeAt(0))); }
+
+function objectivesExport(a) {
+  return {
+    format: 'meteo-equipe/objectifs', version: 1, exportedAt: new Date().toISOString(),
+    source: { client: a.client.name, team: a.teamInfo.boardName, date: S.state.today },
+    objectives: (a.objectives || []).map(o => ({ id: o.id, title: o.title, weather: o.weather, initialWeather: o.initialWeather || '',
+      dueDate: o.dueDate, achievedAt: o.achievedAt || '', comments: (o.comments || []).map(c => ({ date: c.date, text: c.text })) })),
+  };
+}
+
+// Lit les objectifs glissés dans un PDF généré par « PDF des objectifs ».
+async function readObjectivesPDF(file) {
+  const text = new TextDecoder('latin1').decode(await file.arrayBuffer());
+  const m = new RegExp(OBJ_PDF_MARK.replace(/[-]/g, '\\-') + '([A-Za-z0-9+/=]+)').exec(text);
+  if (!m) throw new Error("Ce PDF ne contient pas d'objectifs importables. Utilisez un « PDF des objectifs » généré depuis l'onglet Objectifs (version du 16/10/2026 ou plus récente).");
+  const data = JSON.parse(fromBase64(m[1]));
+  if (data.format !== 'meteo-equipe/objectifs') throw new Error('Format de PDF non reconnu.');
+  return data;
+}
+
+async function importObjectivesPDF(file) {
+  const data = await readObjectivesPDF(file);
+  const body = { objectives: data.objectives, source: data.source };
+  const plan = await api('POST', '/objectives/import', body);
+  const effect = it => it.action === 'nouveau' ? '<span class="chip">Nouveau</span>'
+    : it.action === 'identique' ? '<span class="chip">Identique</span>'
+    : `<span class="chip worse">Mise à jour : ${esc(it.changes.join(', ').replace(/(soleil|nuage|brouillard|orage)/g, w => W[w].i))}</span>`;
+  const todo = plan.items.filter(it => it.action !== 'identique').length;
+  const src = data.source || {};
+  const m = modal(`<h2>📥 Import d'objectifs</h2>
+    <p class="muted small">PDF exporté le ${fmtTime(data.exportedAt)}${src.team ? ` depuis « ${esc(src.team)} »${src.client ? ' (' + esc(src.client) + ')' : ''}` : ''}. Import dans l'équipe « ${esc(active().teamInfo.boardName)} ».</p>
+    <table class="subjects"><thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th>Effet</th></tr></thead>
+    <tbody>${plan.items.map(it => `<tr><td>${esc(it.title)}</td><td>${W[it.weather].i} ${W[it.weather].l}</td><td>${fmtDate(it.dueDate)}</td><td>${effect(it)}</td></tr>`).join('')}</tbody></table>
+    ${plan.invalid ? `<div class="banner" style="margin-top:10px">${plan.invalid} objectif(s) illisible(s) ignoré(s).</div>` : ''}
+    <p class="muted small">Les objectifs existants sont reconnus par leur identifiant ou leur libellé. Leurs commentaires sont complétés, jamais effacés.</p>
+    <div class="actions"><button class="btn" data-close>Annuler</button>${todo ? `<button class="btn primary" id="doObjImport">Importer ${todo} objectif(s)</button>` : ''}</div>`, { wide: true });
+  $('#doObjImport', m.el)?.addEventListener('click', () => run(async () => {
+    const r = await api('POST', '/objectives/import?apply=1', body);
+    m.close();
+    toast(`📥 ${r.imported} objectif(s) importé(s).`);
+    await load();
+  }));
 }
 
 function autoGrow(ta) {
@@ -715,7 +763,10 @@ function renderObjectives() {
   $('#main').innerHTML = `
     <div class="card">
       <div class="row" style="margin-bottom:6px"><h2>Objectifs</h2><span class="muted small">Ils figurent dans la synthèse du jour, avec leur météo et leur échéance.</span>
-        <span class="spacer"></span>${objs.length ? '<button class="btn" id="objPdfBtn">⬇ PDF des objectifs</button>' : ''}</div>
+        <span class="spacer"></span>
+        <button class="btn cfg" id="objImportBtn" title="Reprendre les objectifs d'un « PDF des objectifs » généré sur un autre poste">📥 Importer un PDF d'objectifs</button>
+        <input type="file" id="objPdfFile" accept=".pdf,application/pdf" hidden>
+        ${objs.length ? '<button class="btn" id="objPdfBtn">⬇ PDF des objectifs</button>' : ''}</div>
       <form id="newObj" class="row cfg" style="align-items:flex-end;margin:12px 0 16px">
         <label class="field" style="margin:0;flex:3;min-width:240px"><span>Objectif</span><input type="text" name="title" required placeholder="Ex. : Livrer le parcours de paiement en recette"></label>
         <div class="field" style="margin:0"><span>Météo</span><div class="wpicker" id="newObjW" role="group" aria-label="Météo de l'objectif">${ORDER.map(w =>
@@ -747,6 +798,12 @@ function renderObjectives() {
     </div>`;
 
   $('#objPdfBtn')?.addEventListener('click', () => run(objectivesPDF));
+  $('#objImportBtn').addEventListener('click', () => $('#objPdfFile').click());
+  $('#objPdfFile').addEventListener('change', e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) run(() => importObjectivesPDF(f));
+  });
   // Les zones de texte s'agrandissent pour afficher tout le libellé ou tout le commentaire.
   $$('textarea.autogrow').forEach(ta => { autoGrow(ta); ta.addEventListener('input', () => autoGrow(ta)); });
   // Le libellé reste sur un seul paragraphe : Entrée valide la saisie.
@@ -1002,10 +1059,12 @@ async function copyPNG(el) {
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
   toast('Image copiée : collez-la dans Teams, Slack ou un email.');
 }
-async function exportPDF(el, name) {
+// `data` (facultatif) est glissé dans les propriétés du PDF pour pouvoir être réimporté (PDF des objectifs).
+async function exportPDF(el, name, data) {
   const canvas = await snapshot(el);
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  if (data) pdf.setProperties({ title: name.replace(/\.pdf$/, ''), subject: 'Objectifs - Météo équipe', creator: 'Météo équipe', keywords: OBJ_PDF_MARK + toBase64(JSON.stringify(data)) });
   const pageW = 297, pageH = 210;
   const pxPerMm = canvas.width / pageW;
   const pagePx = Math.floor(pageH * pxPerMm);

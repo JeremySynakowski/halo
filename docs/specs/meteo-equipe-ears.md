@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.28 (brouillon) |
+| **Version** | 0.29 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -166,6 +166,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | OBJ-09 | Événementielle | Quand le Scrum Master clique sur « ⬇ PDF des objectifs », disponible uniquement dans l'onglet « Objectifs », le système doit afficher un aperçu puis générer un PDF reprenant uniquement les objectifs : situation du jour (météo, échéance, commentaire du jour, évolution) et évolution jour après jour sur les dix dernières photos. |
 | OBJ-10 | Événementielle | Quand le Scrum Master marque un objectif « Atteint », le système doit enregistrer la date, l'afficher comme atteint (pastille « 🏆 Atteint le … », 🏆 à la place de la flèche d'évolution, plus de signalement d'échéance dépassée) dans l'onglet Objectifs, la photo du jour, le PDF des objectifs et l'historique, et permettre de le rouvrir. |
 | OBJ-11 | Permanente | Le système doit calculer l'évolution d'un objectif à partir de son point de départ, la dernière photo d'un jour précédent qui le contient, sinon sa création, avec la météo saisie à ce moment-là. Si sa météo a changé depuis ce point de départ, l'évolution doit refléter le sens du dernier changement : une amélioration donne ▲ vert même si elle suit une dégradation, par exemple Nuage → Orage puis Orage → Brouillard. Sans changement, l'évolution compare à la météo du point de départ. Cette règle s'applique dans l'onglet comme dans la photo du jour. |
+| OBJ-12 | Événementielle | Quand le Scrum Master importe, depuis l'onglet « Objectifs », un « PDF des objectifs » généré sur un autre poste, le système doit lire les données des objectifs intégrées au PDF (libellé, météo, météo de création, échéance, statut atteint, commentaires), afficher un aperçu (nouveau, mise à jour avec le détail des changements, identique), puis, après confirmation, créer ou mettre à jour les objectifs de l'équipe active : rapprochement par identifiant puis par libellé, commentaires locaux d'un même jour conservés. Un PDF sans données importables doit être refusé avec un message explicite. |
 
 ### 4.7 Photo du jour et synthèse (PHO)
 
