@@ -558,6 +558,9 @@ class App {
     if (!['termine', 'archive', 'actif'].includes(body.status)) throw bad('Statut inconnu.');
     L.record(s, 'statut', s.status, body.status);
     s.status = body.status;
+    // Date de clôture d'un sujet marqué terminé dans l'outil.
+    if (body.status === 'termine') s.closedAt = L.dateStr(new Date());
+    else delete s.closedAt;
     this.save();
     return s;
   }

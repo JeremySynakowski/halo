@@ -77,11 +77,13 @@ test('photo du jour : sujets terminés (outil ou Jira) inclus, marqués, en dern
     sprint: { id: 1, end: '2030-01-10' }, members: [], daily: {}, photos: [],
     subjects: [
       { id: 'a', jiraKey: 'A-1', jiraType: 'Story', title: 'Fini outil', weather: 'orage', status: 'termine', sprintIds: [1], targetDate: '2030-01-01' },
-      { id: 'b', jiraKey: 'A-2', jiraType: 'Story', title: 'Fini Jira', weather: 'soleil', status: 'actif', jiraDone: true, sprintIds: [1] },
+      { id: 'b', jiraKey: 'A-2', jiraType: 'Story', title: 'Fini Jira', weather: 'soleil', status: 'actif', jiraDone: true, jiraClosedAt: '2030-01-06', sprintIds: [1] },
       { id: 'c', jiraKey: 'A-3', jiraType: 'Bug', title: 'En cours', weather: 'soleil', status: 'actif', sprintIds: [1], targetDate: '2030-01-01' },
       { id: 'd', jiraKey: 'A-4', jiraType: 'Story', title: 'Archivé', weather: 'soleil', status: 'archive', sprintIds: [1] },
     ],
   };
   const p = L.buildPhoto({ name: 'X' }, t, now, '');
   assert.deepEqual(p.subjects.map(s => [s.jiraKey, s.done, s.overdue]), [['A-3', false, true], ['A-1', true, false], ['A-2', true, false]]);
+  assert.equal(p.subjects.find(s => s.jiraKey === 'A-2').closedAt, '2030-01-06'); // date de clôture Jira
+  assert.equal(p.subjects.find(s => s.jiraKey === 'A-3').closedAt, '');
 });

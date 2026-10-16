@@ -816,12 +816,13 @@ function syntheseHTML(p) {
     ${p.keyPoints?.trim() ? `<h3 style="font-size:13px;text-transform:uppercase;color:#4a5568;margin-bottom:6px">Points clés du daily</h3><div class="kp">${esc(p.keyPoints.trim())}</div>` : ''}
     <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th>Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
     <tbody>${(p.subjects || []).map(s => `<tr${s.done ? ' class="done"' : ''}>
-      <td class="w">${W[s.weather].i} ${W[s.weather].l}${s.weatherComment ? `<div style="font-weight:400;color:#4a5568;font-size:12px;white-space:normal">${esc(s.weatherComment)}</div>` : ''}</td>
+      <td class="w">${s.done ? '<span class="muted-cell">—</span>' : `${W[s.weather].i} ${W[s.weather].l}${s.weatherComment ? `<div style="font-weight:400;color:#4a5568;font-size:12px;white-space:normal">${esc(s.weatherComment)}</div>` : ''}`}</td>
       <td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.jiraType ? `<div class="type${isBug(s.jiraType) ? ' bug' : ''}">${isBug(s.jiraType) ? '🐞 ' : ''}${esc(s.jiraType)}</div>` : ''}</td>
       <td>${esc(s.owner)}</td>
       <td>${esc(s.objective) || '—'}</td>
       <td>${esc(s.dailyObjective) || '—'}</td>
-      <td>${fmtDate(s.targetDate)}${s.overdue ? '<div class="late">Date dépassée</div>' : ''}${s.revisionCount ? `<div style="font-size:12px;color:#4a5568">révisée ${s.revisionCount}× (initiale ${fmtDate(s.initialTargetDate)})</div>` : ''}</td>
+      <td>${s.done ? `<span class="closed-at${isIgnored(s.jiraStatus) ? ' ignored' : ''}">${isIgnored(s.jiraStatus) ? 'Ignoré' : 'Clôturé'}${s.closedAt ? ' le ' + fmtDate(s.closedAt) : ''}</span>`
+        : `${fmtDate(s.targetDate)}${s.overdue ? '<div class="late">Date dépassée</div>' : ''}${s.revisionCount ? `<div style="font-size:12px;color:#4a5568">révisée ${s.revisionCount}× (initiale ${fmtDate(s.initialTargetDate)})</div>` : ''}`}</td>
       <td class="alert">${(s.openAlerts || []).map(x => '⚠️ ' + esc(x)).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="7">Aucun sujet actif.</td></tr>'}</tbody></table>
     <div class="foot"><span>Photo prise le ${fmtTime(p.takenAt)}</span><span>Météo équipe</span></div>
   </div>`;

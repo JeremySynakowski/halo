@@ -97,6 +97,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     s.jiraStatus = is.status;
     s.jiraType = is.type;
     s.jiraDone = !!is.done; // statut de la catégorie « Terminé » dans Jira
+    s.jiraClosedAt = is.done ? is.closedAt || '' : '';
     if (s.title) record(s, 'titre', s.title, is.summary, now);
     s.title = is.summary;
     if (is.assignee) {
@@ -175,6 +176,7 @@ function buildPhoto(c, t, now, syncWarning) {
       weatherComment: s.weatherComment || '', objective: s.objective || '', dailyObjective: s.dailyObjective || '',
       targetDate: s.targetDate || '', initialTargetDate: s.initialTargetDate || '', revisionCount: (s.revisions || []).length,
       overdue: !done && !!s.targetDate && s.targetDate < today, openAlerts: openAlerts(s).map(a => a.reason), rank: s.rank ?? null, done,
+      closedAt: done ? (s.jiraDone && s.jiraClosedAt) || s.closedAt || '' : '',
     });
   }
   // Tri par gravité ; à météo égale, les sujets avec alerte d'abord ; les sujets terminés en dernier (tri stable).
@@ -190,7 +192,7 @@ function buildPhoto(c, t, now, syncWarning) {
   const prevByID = new Map((prev.subjects || []).map(s => [s.id, s]));
   for (const s of p.subjects) {
     const old = prevByID.get(s.id);
-    if (!old) continue;
+    if (!old || s.done) continue; // un sujet clos n'a plus de météo ni de date cible à suivre
     const label = subjectLabel(s);
     if (gravity(s.weather) < gravity(old.weather)) p.changes.degraded.push(`${label} : ${old.weather} → ${s.weather}`);
     else if (gravity(s.weather) > gravity(old.weather)) p.changes.improved.push(`${label} : ${old.weather} → ${s.weather}`);
