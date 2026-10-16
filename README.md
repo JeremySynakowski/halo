@@ -74,8 +74,15 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
 ### Utilisation au daily
 
 1. **Tableau** : mettez à jour la météo et l'objectif du jour de chaque sujet, notez les points clés du daily.
-2. **Tour de table** : chaque membre clique sur son nom et donne sa météo personnelle (ou se déclare absent).
+2. **Tour de table** : chaque membre clique sur son nom et donne sa météo personnelle (ou se déclare absent). Si l'équipe remplit plutôt le classeur Excel en ligne (voir ci-dessous), cliquez sur **📥 Importer le tour de table Excel**.
 3. **📸 Photo du jour** : fige l'état et génère la synthèse (PDF, PNG ou image à coller dans Teams). La synthèse ne contient aucun nom associé à une météo personnelle : seulement la répartition et la moyenne de l'équipe.
+
+### Tour de table dans Excel en ligne (pour les membres sans accès à l'outil)
+
+1. Générez le classeur de l'équipe : `python3 scripts/tour_de_table_xlsx.py "Tour de table.xlsx" --donnees meteo-equipe-donnees/donnees.json`, puis faites-le réenregistrer par Excel : `powershell -ExecutionPolicy Bypass -File scripts\normaliser-excel.ps1 "Tour de table.xlsx"`.
+2. Déposez-le sur OneDrive, SharePoint ou dans l'onglet « Fichiers » du canal Teams, et partagez-le en modification.
+3. Chaque jour, les membres remplissent leur ligne : météo, besoin d'aide, commentaire et **date du jour**.
+4. Avant la photo du jour : dans Excel en ligne, **Fichier → Créer une copie → Télécharger une copie**, puis dans l'outil, Tour de table → **📥 Importer le tour de table Excel**. Un aperçu indique ce qui sera mis à jour avant confirmation. Seules les saisies datées du jour sont reprises.
 
 ## Données, sauvegarde et mise à jour
 

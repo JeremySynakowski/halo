@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.13 (brouillon) |
+| **Version** | 0.14 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -141,6 +141,11 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | MEP-17 | Permanente | Le système doit représenter la météo moyenne de l'équipe par la valeur numérique (sur 4) **et** par l'icône de la météo correspondante : Soleil à partir de 3,5 ; Nuage de 2,5 à moins de 3,5 ; Brouillard de 1,5 à moins de 2,5 ; Orage en dessous de 1,5. |
 | MEP-18 | Si / alors | Si aucune météo personnelle n'a été saisie au moment de la photo du jour, alors le système doit indiquer « Météo de l'équipe non disponible » à la place de la moyenne et de la répartition. |
 | MEP-19 | Événementielle | Quand le Scrum Master ouvre la fiche d'un membre, le système doit afficher la frise de sa météo personnelle sur les jours du lundi au vendredi du sprint en cours. |
+| MEP-20 | Permanente | Le système doit permettre au Scrum Master d'importer le classeur Excel « Tour de table » rempli par les membres (Excel en ligne, téléchargé au format .xlsx) depuis la vue Tour de table. |
+| MEP-21 | Événementielle | Quand le Scrum Master choisit un classeur à importer, le système doit afficher un aperçu avant toute modification : météos reprises (nouvelles, identiques ou remplaçant une saisie existante), membres inconnus, valeurs non reconnues et lignes ignorées. |
+| MEP-22 | Permanente | Le système ne doit reprendre que les lignes dont la date de saisie est la date du jour ; les autres sont ignorées et listées dans l'aperçu. |
+| MEP-23 | Permanente | Le système doit rapprocher les noms du classeur de ceux des membres sans tenir compte des majuscules, des accents ni des espaces superflus, et proposer d'ajouter les membres inconnus. |
+| MEP-24 | Événementielle | Quand le Scrum Master confirme l'import, le système doit enregistrer les météos, absences, demandes d'aide (en cas d'orage uniquement) et commentaires, et signaler sur chaque carte du tour de table les saisies provenant d'Excel. |
 
 ### 4.6 Photo du jour et synthèse (PHO)
 

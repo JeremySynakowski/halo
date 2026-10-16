@@ -21,13 +21,17 @@ fi
 
 # On conserve un éventuel dossier de données présent dans le paquet.
 mkdir -p "$OUT"
-find "$OUT" -mindepth 1 -maxdepth 1 ! -name meteo-equipe-donnees -exec rm -rf {} +
+# node.exe n'est remplacé que s'il a changé : il peut être verrouillé par une instance en cours d'exécution.
+find "$OUT" -mindepth 1 -maxdepth 1 ! -name meteo-equipe-donnees ! -name node -exec rm -rf {} +
 mkdir -p "$OUT/node"
 python3 - "$ZIP" "$OUT/node/node.exe" "$NODE_VERSION" <<'PY'
-import sys, zipfile
+import os, sys, zipfile
 zf, dest, ver = sys.argv[1], sys.argv[2], sys.argv[3]
-with zipfile.ZipFile(zf) as z, open(dest, 'wb') as f:
-    f.write(z.read(f'node-v{ver}-win-x64/node.exe'))
+with zipfile.ZipFile(zf) as z:
+    data = z.read(f'node-v{ver}-win-x64/node.exe')
+if not (os.path.exists(dest) and open(dest, 'rb').read() == data):
+    with open(dest, 'wb') as f:
+        f.write(data)
 PY
 cp -r server web "$OUT/"
 rm -rf "$OUT/server/test"

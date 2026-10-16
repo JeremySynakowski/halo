@@ -605,14 +605,17 @@ function renderTeam() {
       <div class="card"><h3>Répartition</h3>${countsHTML(a.team.counts || {})}</div>
     </div>
     <div class="card">
-      <div class="row" style="margin-bottom:12px"><h2>Tour de table</h2><span class="muted small">Chacun clique sur son nom pour donner sa météo du jour.</span></div>
+      <div class="row" style="margin-bottom:12px"><h2>Tour de table</h2><span class="muted small">Chacun clique sur son nom pour donner sa météo du jour.</span>
+        <span class="spacer"></span>
+        <button class="btn cfg" id="importXlsx" title="Reprendre les météos saisies par l'équipe dans le classeur Excel « Tour de table »">📥 Importer le tour de table Excel</button>
+        <input type="file" id="xlsxFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
       ${members.length ? `<div class="members">${members.map(mb => {
         const p = d.personal?.[mb.id]; const abs = d.absent?.[mb.id];
         return `<div class="card member ${abs ? 'absent' : ''}" data-m="${mb.id}" tabindex="0" role="button" aria-label="Saisir la météo de ${esc(mb.name)}">
           ${p?.needHelp ? '<span class="help" title="A besoin d\'aide">🙋</span>' : ''}
           <div class="icon">${abs ? '🏖️' : p ? W[p.weather].i : '❔'}</div>
           <div class="name">${esc(mb.name)}</div>
-          <div class="muted small">${abs ? 'Absent' : p ? W[p.weather].l + (p.bySM ? ' · saisie SM' : '') : 'Non renseignée'}</div>
+          <div class="muted small">${abs ? 'Absent' : p ? W[p.weather].l + (p.bySM ? ' · saisie SM' : p.source === 'excel' ? ' · Excel' : '') : 'Non renseignée'}</div>
         </div>`;
       }).join('')}</div>` : `<p class="muted">Aucun membre pour l'instant. Ajoutez l'équipe :</p>`}
       <form id="qm" class="row cfg" style="margin-top:14px"><input type="text" name="name" placeholder="Nom d'un nouveau membre" style="max-width:280px" required aria-label="Nom d'un nouveau membre"><button class="btn">＋ Ajouter</button></form>
@@ -622,6 +625,12 @@ function renderTeam() {
     el.addEventListener('click', open);
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   });
+  $('#importXlsx').addEventListener('click', () => $('#xlsxFile').click());
+  $('#xlsxFile').addEventListener('change', e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) run(() => importTourDeTable(f));
+  });
   $('#qm').addEventListener('submit', e => {
     e.preventDefault();
     run(async () => {
@@ -630,6 +639,41 @@ function renderTeam() {
       $('#qm input')?.focus();
     });
   });
+}
+
+// Import du classeur Excel « Tour de table » : aperçu, puis confirmation.
+async function importTourDeTable(file) {
+  const buf = await file.arrayBuffer();
+  const send = async query => {
+    const r = await fetch('/api/import/tour-de-table' + query, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: buf });
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401) { renderAuth(false); throw new Error('Session expirée'); }
+    if (!r.ok) throw new Error(data.error || `Erreur ${r.status}`);
+    return data;
+  };
+  const plan = await send('');
+  const wlabel = w => (w === 'absent' ? '🏖️ Absent' : `${W[w].i} ${W[w].l}`);
+  const change = it => ({ nouveau: '<span class="chip">Nouveau</span>', identique: '<span class="chip">Identique</span>',
+    remplace: `<span class="chip worse">Remplace ${it.current === 'absent' ? '🏖️ Absent' : W[it.current] ? W[it.current].i + ' ' + W[it.current].l : ''}</span>` })[it.change] || '';
+  const row = (it, eff) => `<tr><td>${esc(it.name)}</td><td>${wlabel(it.weather)}${it.needHelp ? ' 🙋' : ''}</td><td class="small">${esc(it.comment)}</td><td>${eff}</td></tr>`;
+  const total = plan.updates.length + plan.unknown.length;
+  const m = modal(`<h2>📥 Import du tour de table</h2>
+    <p class="muted small">Seules les saisies datées d'aujourd'hui (${fmtDate(plan.today)}) sont reprises.</p>
+    ${total ? `<table class="subjects"><thead><tr><th>Membre</th><th>Météo</th><th>Commentaire</th><th>Effet</th></tr></thead>
+      <tbody>${plan.updates.map(it => row(it, change(it))).join('')}${plan.unknown.map(it => row(it, '<span class="chip alert">Inconnu dans l\'outil</span>')).join('')}</tbody></table>`
+      : '<p>Aucune météo du jour à importer.</p>'}
+    ${plan.unknown.length ? `<label class="row" style="margin-top:10px"><input type="checkbox" id="addUnknown" checked> Ajouter à l'équipe les ${plan.unknown.length} membre(s) inconnu(s) : ${plan.unknown.map(u => esc(u.name)).join(', ')}</label>` : ''}
+    ${plan.invalid.length ? `<div class="banner" style="margin-top:10px">Météo non reconnue, ligne ignorée : ${plan.invalid.map(i => `${esc(i.name)} (« ${esc(i.value)} »)`).join(', ')}</div>` : ''}
+    ${plan.ignored.length ? `<details style="margin-top:10px"><summary class="muted small">${plan.ignored.length} ligne(s) sans saisie du jour, ignorée(s)</summary>
+      <ul class="small">${plan.ignored.map(i => `<li>${esc(i.name)} — ${esc(i.reason)}</li>`).join('')}</ul></details>` : ''}
+    <div class="actions"><button class="btn" data-close>Annuler</button>${total ? `<button class="btn primary" id="doImport">Importer ${total} météo(s)</button>` : ''}</div>`, { wide: true });
+  $('#doImport', m.el)?.addEventListener('click', () => run(async () => {
+    const add = $('#addUnknown', m.el)?.checked ? '1' : '0';
+    const r = await send(`?apply=1&addUnknown=${add}`);
+    m.close();
+    toast(`📥 ${r.imported} météo(s) importée(s) depuis Excel.`);
+    await load();
+  }));
 }
 
 function personalForm(mb) {

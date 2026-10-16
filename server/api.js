@@ -8,6 +8,7 @@ const { JiraClient } = require('./jira');
 const { protect, unprotect } = require('./secret');
 const { team } = require('./store');
 const L = require('./logic');
+const TDT = require('./tourdetable');
 
 const APP_SIGNATURE = 'meteo-equipe';
 const SESSION_COOKIE = 'meteo_session';
@@ -84,6 +85,7 @@ class App {
     r('POST', '/api/personal', this.setPersonal);
     r('POST', '/api/absent', this.setAbsent);
     r('PUT', '/api/keypoints', this.setKeyPoints);
+    r('POST', '/api/import/tour-de-table', this.importTourDeTable);
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
     r('GET', '/api/export.json', this.exportJSON);
@@ -109,7 +111,9 @@ class App {
     try {
       if (rt.auth && !this.validSession(req)) throw new HttpError(401, 'Session expirée : reconnectez-vous.');
       let body = {};
-      if (req.method === 'POST' || req.method === 'PUT') body = await readBody(req);
+      if (req.method === 'POST' || req.method === 'PUT') {
+        body = (req.headers['content-type'] || '').startsWith('application/octet-stream') ? await readRaw(req) : await readBody(req);
+      }
       const out = await rt.handler({ req, res, params, body, query: url.searchParams });
       if (out === undefined) return; // réponse déjà envoyée (export, cookie…)
       if (out && out.raw !== undefined) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(out.raw); }
@@ -615,6 +619,21 @@ class App {
     return { ok: true };
   }
 
+  // Import du classeur Excel « Tour de table » rempli par l'équipe (MEP-20 à MEP-24).
+  // Sans « apply=1 », renvoie seulement l'aperçu de ce qui serait mis à jour.
+  importTourDeTable({ body, query }) {
+    if (!Buffer.isBuffer(body) || !body.length) throw bad('Fichier Excel manquant.');
+    let entries;
+    try { entries = TDT.parseTourDeTable(body); } catch (e) { throw bad('Fichier non reconnu : ' + e.message + '.'); }
+    const { t } = this.ctx();
+    const today = L.dateStr(new Date());
+    const plan = TDT.planImport(t, entries, today);
+    if (query.get('apply') !== '1') return { today, ...plan };
+    const n = TDT.applyImport(t, plan, query.get('addUnknown') === '1');
+    this.save();
+    return { ok: true, imported: n };
+  }
+
   // ---------- photo du jour ----------
 
   async takePhoto({ body }) {
@@ -676,6 +695,20 @@ class App {
 }
 
 function photoOn(t, date) { return (t.photos || []).findIndex(p => p.date === date && !p.replaced); }
+
+function readRaw(req, limit = 10 << 20) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', ch => {
+      size += ch.length;
+      if (size > limit) { reject(bad('Fichier trop volumineux (10 Mo maximum).')); req.destroy(); return; }
+      chunks.push(ch);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
