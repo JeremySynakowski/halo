@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.10 (brouillon) |
+| **Version** | 0.11 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -132,7 +132,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | MEP-08 | Événementielle | Quand un membre valide sa saisie, le système doit enregistrer sa météo personnelle avec l'horodatage et revenir au tour de table. |
 | MEP-09 | Événementielle | Quand un membre ayant déjà saisi sa météo du jour choisit à nouveau son nom, le système doit afficher sa saisie et lui permettre de la modifier jusqu'à la photo du jour. |
 | MEP-10 | Permanente | Le système doit permettre au Scrum Master de saisir ou corriger la météo personnelle d'un membre (par exemple d'un membre à distance qui la donne à l'oral), en l'indiquant comme « saisie par le Scrum Master ». |
-| MEP-11 | Permanente | Le système doit permettre au Scrum Master de marquer un membre « Absent » pour la journée ; un membre absent n'est pas compté comme « Non renseigné ». |
+| MEP-11 | Événementielle | Quand un membre (ou le Scrum Master pour lui) ouvre sa saisie de météo du jour, le système doit proposer, à côté des quatre météos, l'option « Absent(e) aujourd'hui » ; un membre absent n'est pas compté comme « Non renseigné », et choisir ensuite une météo le repasse présent. |
 | MEP-12 | Événementielle | Quand le Scrum Master ouvre l'outil pour la première fois un jour donné, le système doit remettre à « Non renseignée » la météo personnelle de chaque membre et retirer le statut « Absent ». |
 | MEP-13 | Permanente | Le système doit traiter la météo personnelle indépendamment de la météo des sujets : aucune des deux ne doit être calculée à partir de l'autre. |
 | MEP-14 | Si / alors | Si des membres actifs et non absents n'ont pas renseigné leur météo au moment où le Scrum Master clique sur « Photo du jour », alors le système doit afficher leurs noms et lui laisser le choix de compléter ou de prendre la photo en l'état. |

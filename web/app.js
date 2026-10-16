@@ -587,7 +587,6 @@ function renderTeam() {
           <div class="icon">${abs ? '🏖️' : p ? W[p.weather].i : '❔'}</div>
           <div class="name">${esc(mb.name)}</div>
           <div class="muted small">${abs ? 'Absent' : p ? W[p.weather].l + (p.bySM ? ' · saisie SM' : '') : 'Non renseignée'}</div>
-          <div class="tools"><button class="btn link small" data-abs="${mb.id}">${abs ? 'Présent' : 'Absent'}</button></div>
         </div>`;
       }).join('')}</div>` : `<p class="muted">Aucun membre pour l'instant. Ajoutez l'équipe :</p>`}
       <form id="qm" class="row cfg" style="margin-top:14px"><input type="text" name="name" placeholder="Nom d'un nouveau membre" style="max-width:280px" required aria-label="Nom d'un nouveau membre"><button class="btn">＋ Ajouter</button></form>
@@ -597,11 +596,6 @@ function renderTeam() {
     el.addEventListener('click', open);
     el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   });
-  $$('[data-abs]').forEach(b => b.addEventListener('click', e => {
-    e.stopPropagation();
-    const absent = !a.daily.absent?.[b.dataset.abs];
-    run(async () => { await api('POST', '/absent', { memberId: b.dataset.abs, absent }); await load(); });
-  }));
   $('#qm').addEventListener('submit', e => {
     e.preventDefault();
     run(async () => {
@@ -614,18 +608,22 @@ function renderTeam() {
 
 function personalForm(mb) {
   const existing = active().daily.personal?.[mb.id];
+  const isAbsent = !!active().daily.absent?.[mb.id];
   let chosen = existing?.weather || '';
   const ov = document.createElement('div');
   ov.className = 'personal-overlay';
   ov.innerHTML = `<div class="personal-form" role="dialog" aria-modal="true">
     <h2>${esc(mb.name)}, quelle est ta météo du jour ?</h2>
+    ${isAbsent ? '<p class="muted" style="margin-top:-10px">Actuellement marqué(e) <b>absent(e)</b> : choisir une météo le/la repasse présent(e).</p>' : ''}
     <div class="bigweather">${ORDER.map(w => `<button type="button" data-w="${w}" class="${chosen === w ? 'on' : ''}" aria-pressed="${chosen === w}">
       <span class="i">${W[w].i}</span><span class="l">${W[w].l}</span><span class="d">${W[w].perso}</span></button>`).join('')}</div>
     <label class="row ${chosen === 'orage' ? '' : 'hidden'}" id="helpRow" style="justify-content:center;margin-bottom:12px;font-weight:600">
       <input type="checkbox" id="help" ${existing?.needHelp ? 'checked' : ''}> 🙋 J'ai besoin d'aide</label>
     <label class="field" style="text-align:left"><span>Commentaire (facultatif, visible uniquement par le Scrum Master)</span><textarea id="pc" rows="2">${esc(existing?.comment)}</textarea></label>
     <label class="row small muted" style="justify-content:center"><input type="checkbox" id="bysm" ${existing?.bySM ? 'checked' : ''}> Saisie par le Scrum Master pour un membre à distance</label>
-    <div class="actions" style="justify-content:center"><button class="btn big" id="pcancel">Annuler</button><button class="btn primary big" id="pok" ${chosen ? '' : 'disabled'}>Valider</button></div>
+    <div class="actions" style="justify-content:center"><button class="btn big" id="pcancel">Annuler</button>
+      ${isAbsent ? '' : '<button class="btn big" id="pabs" title="Personne absente au daily aujourd\'hui">🏖️ Absent(e) aujourd\'hui</button>'}
+      <button class="btn primary big" id="pok" ${chosen ? '' : 'disabled'}>Valider</button></div>
   </div>`;
   document.body.appendChild(ov);
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
@@ -639,6 +637,12 @@ function personalForm(mb) {
   }));
   $('.bigweather button', ov).focus();
   $('#pcancel', ov).addEventListener('click', close);
+  $('#pabs', ov)?.addEventListener('click', () => run(async () => {
+    await api('POST', '/absent', { memberId: mb.id, absent: true });
+    close();
+    toast(`${mb.name} est noté(e) absent(e) aujourd'hui.`);
+    await load();
+  }));
   $('#pok', ov).addEventListener('click', () => run(async () => {
     await api('POST', '/personal', { memberId: mb.id, weather: chosen, comment: $('#pc', ov).value,
       needHelp: chosen === 'orage' && $('#help', ov).checked, bySM: $('#bysm', ov).checked });
