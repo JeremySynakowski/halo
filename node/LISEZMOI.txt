@@ -1,0 +1,3 @@
+Node.js v24.21.0 pour Windows x64, binaire officiel signé par l'OpenJS Foundation,
+extrait de https://nodejs.org/dist/v24.21.0/node-v24.21.0-win-x64.zip (empreinte de l'archive vérifiée).
+Utilisé par « Lancer Meteo equipe.bat ». Licence : https://github.com/nodejs/node/blob/main/LICENSE

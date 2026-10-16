@@ -25,23 +25,14 @@ Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur **Inf
 
 ### Cas 2 — Vous récupérez le projet depuis GitHub
 
-Le dépôt contient le code de l'application, mais **pas `node.exe`** (trop volumineux pour Git). Il faut donc fournir Node.js d'une des deux façons ci-dessous.
+Le dépôt contient tout, y compris `node\node.exe`, le moteur Node.js officiel pour Windows.
 
 1. Récupérez le projet (le dépôt est privé : il faut y avoir été invité par son propriétaire) :
    - **sans Git** : sur la page GitHub du projet, bouton vert **Code** → **Download ZIP**, puis débloquez et extrayez le zip comme au cas 1 (étapes 1 et 2) ;
    - **avec Git** : `git clone https://github.com/JeremySynakowski/meteo-equipe.git`
-2. Fournissez Node.js (version **22.15 ou plus récente**), au choix :
-   - **Option A — sans installation (portable)** : téléchargez sur [nodejs.org/fr/download](https://nodejs.org/fr/download) le fichier **« Windows Binary (.zip) » x64**. Ouvrez-le, puis copiez **uniquement `node.exe`** dans un dossier nommé `node` à la racine du projet :
-     ```
-     meteo-equipe\
-     ├── Lancer Meteo equipe.bat
-     ├── node\
-     │   └── node.exe      ← à copier ici
-     ├── server\
-     └── web\
-     ```
-   - **Option B — avec installation** : installez Node.js LTS depuis [nodejs.org](https://nodejs.org) (installateur Windows, droits administrateur généralement nécessaires).
-3. Double-cliquez sur **`Lancer Meteo equipe.bat`**. Le lanceur utilise `node\node.exe` s'il existe, sinon le Node.js installé sur le poste.
+2. Double-cliquez sur **`Lancer Meteo equipe.bat`**.
+
+Le lanceur utilise `node\node.exe` ; à défaut, il utilise le Node.js installé sur le poste (version 22.15 ou plus récente).
 
 ### Cas 3 — Linux, macOS ou WSL
 
