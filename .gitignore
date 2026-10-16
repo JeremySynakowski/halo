@@ -7,3 +7,4 @@ dist/
 meteo-equipe-donnees/
 *.exe
 *.xlsx
+!server/test/fixtures/*.xlsx
