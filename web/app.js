@@ -14,7 +14,7 @@ const GRAV = { orage: 0, brouillard: 1, nuage: 2, soleil: 3 };
 function pref(key, def) { try { return localStorage.getItem('meteo.' + key) ?? def; } catch (e) { return def; } }
 function savePref(key, v) { try { localStorage.setItem('meteo.' + key, v); } catch (e) { /* stockage indisponible */ } }
 
-const S = { state: null, view: 'board', presenting: false, filter: '', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
+const S = { state: null, view: 'board', presenting: false, showClosed: false, filter: '', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -355,8 +355,13 @@ function byJiraRank(x, y) {
 function isDone(s) { return s.status === 'termine' || !!s.jiraDone || !!s.done; }
 const DONE_CHIP = '<span class="chip done">✓ Terminé</span>';
 
+// Ticket clos dans Jira : statut « Terminé(e) » ou « Ignoré », ou tout statut de la catégorie « Terminé ».
+// Ces sujets sont masqués du tableau (ils restent dans l'historique).
+function closedInJira(s) { return !!s.jiraDone || /termin|ignor/i.test(s.jiraStatus || ''); }
+
 function visibleSubjects(a) {
   let list = a.subjects.filter(s => s.status === 'actif' || s.status === 'hors_sprint' || s.status === 'termine');
+  if (!S.showClosed) list = list.filter(s => !closedInJira(s));
   if (S.filter === 'alerte') list = list.filter(s => (s.alerts || []).some(x => !x.resolvedAt));
   else if (S.filter) list = list.filter(s => s.weather === S.filter);
   if (S.typeFilter) list = list.filter(s => kind(s) === S.typeFilter);
@@ -385,7 +390,8 @@ function renderBoard() {
   const today = S.state.today;
   const list = visibleSubjects(a);
   // Le résumé par météo ne compte que les sujets en cours.
-  const all = a.subjects.filter(s => s.status === 'actif' && !isDone(s));
+  const all = a.subjects.filter(s => s.status === 'actif' && !isDone(s) && !closedInJira(s));
+  const closed = a.subjects.filter(s => s.status !== 'archive' && closedInJira(s)).length;
   const counts = {}; all.forEach(s => { counts[s.weather] = (counts[s.weather] || 0) + 1; });
   $('#main').innerHTML = `
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
@@ -398,6 +404,7 @@ function renderBoard() {
     <div class="card">
       <div class="row" style="margin-bottom:10px">
         <h2>Sujets du sprint</h2><span class="muted small">(${list.length})</span>
+        ${closed ? `<button class="btn link small" id="toggleClosed" title="Tickets au statut « Terminé(e) » ou « Ignoré » dans Jira">${S.showClosed ? 'Masquer' : 'Afficher'} les ${closed} ticket(s) terminé(s) ou ignoré(s) dans Jira</button>` : ''}
         <span class="spacer"></span>
         <select id="filter" style="width:auto" aria-label="Filtrer">
           <option value="">Toutes les météos</option>
@@ -434,6 +441,7 @@ function renderBoard() {
   $('#typeFilter').addEventListener('change', e => { S.typeFilter = e.target.value; savePref('typeFilter', S.typeFilter); renderBoard(); });
   $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; savePref('tri', S.sort); renderBoard(); });
   $('#addSubject').addEventListener('click', newSubject);
+  $('#toggleClosed')?.addEventListener('click', () => { S.showClosed = !S.showClosed; renderBoard(); });
   $('#typesBtn').addEventListener('click', chooseTypes);
   $('#typesBtn2')?.addEventListener('click', chooseTypes);
   let kpTimer;
