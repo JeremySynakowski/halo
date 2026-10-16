@@ -429,7 +429,7 @@ function renderBoard() {
         <button class="btn" id="addSubject">＋ Sujet</button>
       </div>
       ${list.length ? `<table class="subjects"><thead><tr>
-        <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th style="width:22%">Objectif du jour</th><th>Date cible</th><th></th>
+        <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th style="width:30%">Objectif du jour</th><th>Date cible</th><th></th>
       </tr></thead><tbody>${list.map(s => subjectRow(s, a, today)).join('')}</tbody></table>`
       : `<p class="muted">Aucun sujet${S.filter || S.typeFilter ? ' pour ce filtre' : ''}.
           ${!S.filter && a.issueTypes.length && !a.issueTypes.some(t => t.shown) ? `Aucun ticket de ce sprint n'est du type affiché. Types présents : ${a.issueTypes.map(t => esc(t.name)).join(', ')} — <button class="btn link" id="typesBtn2">changer les types affichés</button>.` : 'Lancez une synchronisation Jira ou ajoutez un sujet.'}</p>`}
@@ -506,7 +506,6 @@ function subjectRow(s, a, today) {
         ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
       </div></td>
     <td>${esc(s.owner) || '<span class="muted">—</span>'}</td>
-    <td>${s.objective ? esc(s.objective) : '<span class="muted">À définir</span>'}</td>
     <td><textarea class="inline" data-daily rows="2" placeholder="Objectif du jour…" aria-label="Objectif du jour">${esc(s.dailyObjective)}</textarea>
       ${s.prevDailyObjective ? `<div class="prev">Précédent : ${esc(s.prevDailyObjective)}</div>` : ''}</td>
     <td>${fmtDate(s.targetDate)}
