@@ -6,11 +6,13 @@ Spécifications : [docs/specs/meteo-equipe-ears.md](docs/specs/meteo-equipe-ears
 
 ## Lancer l'outil
 
-**Windows** : double-cliquer sur `MeteoEquipe.exe`. L'outil s'ouvre dans le navigateur par défaut.
+**Windows (recommandé)** : double-cliquer sur **`Lancer Meteo equipe.bat`**. L'outil démarre dans WSL et s'ouvre dans le navigateur par défaut ; une fenêtre réduite « Meteo equipe » reste dans la barre des tâches tant qu'il tourne (la fermer arrête l'outil, comme le bouton « Quitter »). Aucune signature numérique n'est nécessaire : le lanceur passe par `wsl.exe`, signé par Microsoft.
 
-> ⚠️ L'exécutable n'est pas encore signé numériquement. Sur un poste où **Smart App Control** ou une stratégie de contrôle d'application est active, Windows le bloque (« Une stratégie de contrôle d'application a bloqué ce fichier »). En attendant la signature, utiliser la version WSL ci-dessous.
+Prérequis : WSL (Ubuntu) et l'exécutable Linux `dist/meteo-equipe` (généré par `./build.sh`).
 
-**WSL / Linux** : `./dist/meteo-equipe` — l'outil s'ouvre dans le navigateur Windows.
+**Depuis un terminal WSL** : `./lancer.sh`.
+
+**Exécutable Windows** `MeteoEquipe.exe` : nécessite une signature numérique sur les postes où **Smart App Control** ou une stratégie de contrôle d'application est active (sinon : « Une stratégie de contrôle d'application a bloqué ce fichier »).
 
 Au premier lancement, choisissez un mot de passe, puis créez un profil client (URL Jira, adresse email, jeton d'API créé sur id.atlassian.com → Sécurité → Jetons d'API) et choisissez le board Scrum.
 
