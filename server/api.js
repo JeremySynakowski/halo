@@ -644,12 +644,11 @@ class App {
 
   // Objectifs avec leur météo à la dernière photo d'un jour précédent, pour afficher l'évolution en direct.
   objectivesView(t, prev) {
-    const before = new Map(((prev && prev.objectives) || []).map(o => [o.id, o.weather]));
     const today = L.dateStr(new Date());
     return (t.objectives || []).map(o => {
       const past = (o.comments || []).filter(c => c.date < today).sort((a, b) => (a.date < b.date ? 1 : -1));
       return { ...o, todayComment: L.objectiveComment(o, today), prevComment: past[0] || null,
-        prevWeather: L.referenceWeather(o, before), refFromPhoto: before.has(o.id), evolution: L.evolution(o.weather, L.referenceWeather(o, before)) };
+        ...(e => ({ prevWeather: e.ref, refSource: e.source, evolution: e.evolution }))(L.objectiveEvolution(o, prev)) };
     });
   }
 

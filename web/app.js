@@ -736,13 +736,13 @@ function renderObjectives() {
             <div class="wlabel">${W[o.weather].l}</div></td>
           <td><input type="date" class="inline" data-due value="${esc(o.dueDate)}" aria-label="Échéance">
             ${!o.achievedAt && o.dueDate && o.dueDate < today ? '<div><span class="chip late">Échéance dépassée</span></div>' : ''}</td>
-          <td style="text-align:right">${evoCell(o)}${!o.achievedAt && W[o.prevWeather] ? `<div class="muted small" title="${o.refFromPhoto ? 'Météo à la dernière photo du jour' : 'Météo saisie à la création'}">depuis ${W[o.prevWeather].i}${o.refFromPhoto ? '' : ' (création)'}</div>` : ''}</td>
+          <td style="text-align:right">${evoCell(o)}${!o.achievedAt && W[o.prevWeather] ? `<div class="muted small" title="${({ change: 'Météo avant le dernier changement', photo: 'Météo à la dernière photo du jour', creation: 'Météo saisie à la création' })[o.refSource] || ''}">depuis ${W[o.prevWeather].i}${o.refSource === 'creation' ? ' (création)' : ''}</div>` : ''}</td>
           <td class="cfg" style="white-space:nowrap">${o.achievedAt
             ? '<button class="btn small" data-ach="0" title="Remettre l\'objectif en cours">↺ Rouvrir</button>'
             : '<button class="btn small ach-btn" data-ach="1" title="Marquer l\'objectif comme atteint">🏆 Atteint</button>'}
             <button class="btn link" data-del title="Supprimer l'objectif" aria-label="Supprimer l'objectif">✕</button></td>
         </tr>`).join('')}</tbody></table>
-        <p class="muted small" style="margin-top:8px">L'évolution compare la météo actuelle à celle de la dernière photo du jour d'un jour précédent ; pour un objectif qui n'y figure pas encore, à la météo saisie à sa création.</p>`
+        <p class="muted small" style="margin-top:8px">L'évolution indique le sens du dernier changement de météo depuis la dernière photo du jour d'un jour précédent (ou depuis la création de l'objectif) ; sans changement, elle compare à cette photo (ou à la météo de création).</p>`
       : '<p class="muted">Aucun objectif pour l\'instant.</p>'}
     </div>`;
 

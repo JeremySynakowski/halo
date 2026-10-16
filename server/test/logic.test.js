@@ -112,6 +112,13 @@ test("objectifs : évolution de la météo par rapport à la photo précédente"
   assert.equal(p.objectives[1].comment, '');
   assert.deepEqual(p.objectives.map(o => o.achieved), [false, false, true, false, false, false]);
   assert.equal(p.objectives[2].achievedAt, '2030-01-08');
+  // Dernier changement de la journée : Nuage → Orage puis Orage → Brouillard = amélioration, même si Brouillard < Nuage.
+  const zig = { id: 'z', title: 'Zigzag', weather: 'brouillard', initialWeather: 'nuage', dueDate: '2030-02-01', createdAt: '2030-01-08T08:00:00Z',
+    history: [{ field: 'météo', from: 'nuage', to: 'orage', at: '2030-01-08T09:00:00Z' }, { field: 'météo', from: 'orage', to: 'brouillard', at: '2030-01-08T10:00:00Z' }] };
+  assert.deepEqual(L.objectiveEvolution(zig, null), { ref: 'orage', evolution: 'up', source: 'change' });
+  // Changements antérieurs à la photo de référence : ignorés, comparaison à la photo.
+  const prevPhoto = { takenAt: '2030-01-08T11:00:00Z', objectives: [{ id: 'z', weather: 'brouillard' }] };
+  assert.deepEqual(L.objectiveEvolution(zig, prevPhoto), { ref: 'brouillard', evolution: 'same', source: 'photo' });
   // Première photo : référence = météo à la création.
   assert.deepEqual(L.buildPhoto({ name: 'X' }, { ...t, photos: [] }, now, '').objectives.map(o => o.evolution), ['same', 'same', 'same', 'same', 'up', 'down']);
 });

@@ -154,22 +154,36 @@ function evolution(weather, prevWeather) {
   return d > 0 ? 'up' : d < 0 ? 'down' : 'same';
 }
 
-// Météo de référence d'un objectif pour son évolution : celle de la photo d'un jour précédent si l'objectif
-// y figure, sinon la météo saisie à sa création (un objectif créé dans la journée évolue dès qu'on change sa météo).
-function referenceWeather(o, before) {
-  if (before.has(o.id)) return before.get(o.id);
-  if (o.initialWeather) return o.initialWeather;
-  const first = (o.history || []).find(h => h.field === 'météo');
-  return first ? first.from : o.weather;
+// Évolution d'un objectif. Point de départ : la dernière photo d'un jour précédent qui contient l'objectif,
+// sinon sa création. Si sa météo a changé depuis, l'évolution reflète le DERNIER changement
+// (Orage → Brouillard donne ▲ même après un Nuage → Orage) ; sinon elle compare à la météo de départ.
+// Renvoie { ref, evolution, source } avec source = 'change' | 'photo' | 'creation'.
+function objectiveEvolution(o, prev) {
+  const inPrev = prev && (prev.objectives || []).find(x => x.id === o.id);
+  const since = inPrev ? new Date(prev.takenAt) : new Date(o.createdAt || 0);
+  const changes = (o.history || []).filter(h => h.field === 'météo' && h.at && new Date(h.at) > since);
+  if (changes.length) {
+    const last = changes[changes.length - 1];
+    return { ref: last.from, evolution: evolution(o.weather, last.from), source: 'change' };
+  }
+  let ref;
+  if (inPrev) ref = inPrev.weather;
+  else if (o.initialWeather) ref = o.initialWeather;
+  else { const first = (o.history || []).find(h => h.field === 'météo'); ref = first ? first.from : o.weather; }
+  return { ref, evolution: evolution(o.weather, ref), source: inPrev ? 'photo' : 'creation' };
 }
 
 // Objectifs de l'équipe figés dans la photo, avec leur évolution depuis la photo précédente.
 function objectivesSnapshot(t, prev) {
-  const before = new Map(((prev && prev.objectives) || []).map(o => [o.id, o.weather]));
   const today = t.daily && t.daily.date;
-  return (t.objectives || []).map(o => ({ id: o.id, title: o.title, weather: o.weather, dueDate: o.dueDate || '',
+  return (t.objectives || []).map(o => ({ ...objectiveSnap(o, prev), id: o.id, title: o.title, weather: o.weather, dueDate: o.dueDate || '',
     comment: objectiveComment(o, today), achieved: !!o.achievedAt, achievedAt: o.achievedAt || '',
-    prevWeather: referenceWeather(o, before), evolution: evolution(o.weather, referenceWeather(o, before)) }));
+  }));
+}
+
+function objectiveSnap(o, prev) {
+  const e = objectiveEvolution(o, prev);
+  return { prevWeather: e.ref, evolution: e.evolution };
 }
 
 // Commentaire d'un objectif pour une date donnée (un commentaire par jour).
@@ -244,5 +258,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone,
-  applySync, daysLeft, teamStats, buildPhoto, evolution, objectiveComment, referenceWeather,
+  applySync, daysLeft, teamStats, buildPhoto, evolution, objectiveComment, objectiveEvolution,
 };
