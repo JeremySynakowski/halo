@@ -78,7 +78,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
   const byKey = new Map(t.subjects.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
   const seen = new Set();
   const base = String(jiraURL).replace(/\/+$/, '');
-  for (const is of issues) {
+  issues.forEach((is, rank) => {
     seen.add(is.key);
     let s = byKey.get(is.key);
     if (!s) {
@@ -89,6 +89,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
       t.subjects.push(s);
     }
     addSprint(s, sprint.id);
+    s.rank = rank; // position dans l'ordre de priorité Jira du sprint
     s.jiraUrl = `${base}/browse/${is.key}`;
     s.jiraStatus = is.status;
     s.jiraType = is.type;
@@ -99,7 +100,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
       s.owner = is.assignee;
     }
     if (s.status === 'hors_sprint') s.status = 'actif';
-  }
+  });
   for (const s of t.subjects) {
     if (s.jiraKey && !seen.has(s.jiraKey) && s.status === 'actif' && inSprint(s, t)) s.status = 'hors_sprint';
   }
@@ -168,7 +169,7 @@ function buildPhoto(c, t, now, syncWarning) {
       id: s.id, jiraKey: s.jiraKey || '', jiraType: s.jiraType || '', title: s.title, owner: s.owner || '', weather: s.weather,
       weatherComment: s.weatherComment || '', objective: s.objective || '', dailyObjective: s.dailyObjective || '',
       targetDate: s.targetDate || '', initialTargetDate: s.initialTargetDate || '', revisionCount: (s.revisions || []).length,
-      overdue: !!s.targetDate && s.targetDate < today, openAlerts: openAlerts(s).map(a => a.reason),
+      overdue: !!s.targetDate && s.targetDate < today, openAlerts: openAlerts(s).map(a => a.reason), rank: s.rank ?? null,
     });
   }
   // Tri par gravité ; à météo égale, les sujets avec alerte d'abord (tri stable).

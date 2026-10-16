@@ -47,6 +47,7 @@ test('synchronisation : création, passage hors sprint et assignés inconnus', (
   assert.equal(t.subjects.length, 2);
   assert.equal(t.subjects[0].targetDate, '2030-01-10');
   assert.equal(t.subjects[0].jiraUrl, 'https://x.atlassian.net/browse/A-1');
+  assert.deepEqual(t.subjects.map(s => s.rank), [0, 1]); // ordre de priorité Jira
   L.applySync(t, 'https://x.atlassian.net', sprint, [{ key: 'A-1', type: 'Story', summary: 'Un', status: 'Fini', assignee: 'Alice' }]);
   assert.equal(t.subjects[1].status, 'hors_sprint');
 });

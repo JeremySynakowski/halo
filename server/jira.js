@@ -105,7 +105,8 @@ class JiraClient {
   async sprintIssues(sprint, signal) {
     const out = [];
     for (let start = 0; start < 2000;) {
-      const q = new URLSearchParams({ fields: 'summary,status,assignee,duedate,issuetype', maxResults: '100', startAt: String(start) });
+      // Ordre du board (Rank) : c'est l'ordre de priorité des sujets dans Jira.
+      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: 'summary,status,assignee,duedate,issuetype', maxResults: '100', startAt: String(start) });
       const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
       const issues = page.issues || [];
       for (const is of issues) {

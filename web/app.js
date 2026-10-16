@@ -14,7 +14,7 @@ const GRAV = { orage: 0, brouillard: 1, nuage: 2, soleil: 3 };
 function pref(key, def) { try { return localStorage.getItem('meteo.' + key) ?? def; } catch (e) { return def; } }
 function savePref(key, v) { try { localStorage.setItem('meteo.' + key, v); } catch (e) { /* stockage indisponible */ } }
 
-const S = { state: null, view: 'board', presenting: false, filter: '', typeFilter: pref('typeFilter', ''), sort: pref('sort', 'meteo'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
+const S = { state: null, view: 'board', presenting: false, filter: '', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -345,6 +345,12 @@ async function chooseBoard(clientId) {
 function kind(s) { const k = ticketKind(s.jiraType); return k === 'us' || k === 'bug' ? k : 'autre'; }
 function keyNum(s) { const m = /-(\d+)$/.exec(s.jiraKey || ''); return m ? Number(m[1]) : 0; }
 
+// Ordre de priorité Jira (Rank du board) ; les sujets sans rang (créés à la main) viennent ensuite.
+function byJiraRank(x, y) {
+  const rx = x.rank ?? Infinity, ry = y.rank ?? Infinity;
+  return rx !== ry ? rx - ry : x.title.localeCompare(y.title);
+}
+
 function visibleSubjects(a) {
   let list = a.subjects.filter(s => s.status === 'actif' || s.status === 'hors_sprint');
   if (S.filter === 'alerte') list = list.filter(s => (s.alerts || []).some(x => !x.resolvedAt));
@@ -352,6 +358,7 @@ function visibleSubjects(a) {
   if (S.typeFilter) list = list.filter(s => kind(s) === S.typeFilter);
   const byWeather = (x, y) => (GRAV[x.weather] - GRAV[y.weather]) || (x.status === 'hors_sprint') - (y.status === 'hors_sprint') || x.title.localeCompare(y.title);
   if (S.sort === 'meteo') return list.sort(byWeather);
+  if (S.sort === 'jira') return list.sort(byJiraRank);
   // Classement par type : le type choisi en premier, puis les autres ; dans chaque groupe, du ticket le plus récent au plus ancien.
   const rank = S.sort === 'bug' ? { bug: 0, us: 1, autre: 2 } : { us: 0, bug: 1, autre: 2 };
   return list.sort((x, y) => (rank[kind(x)] - rank[kind(y)]) || (keyNum(y) - keyNum(x)) || byWeather(x, y));
@@ -399,6 +406,7 @@ function renderBoard() {
           <option value="bug" ${S.typeFilter === 'bug' ? 'selected' : ''}>🐞 Bugs</option>
         </select>
         <select id="sortSel" style="width:auto" aria-label="Classer le tableau">
+          <option value="jira" ${S.sort === 'jira' ? 'selected' : ''}>Tri : ordre Jira (priorité)</option>
           <option value="meteo" ${S.sort === 'meteo' ? 'selected' : ''}>Tri : météo (plus grave d'abord)</option>
           <option value="us" ${S.sort === 'us' ? 'selected' : ''}>Tri : US puis bugs ↓</option>
           <option value="bug" ${S.sort === 'bug' ? 'selected' : ''}>Tri : bugs puis US ↓</option>
@@ -422,7 +430,7 @@ function renderBoard() {
 
   $('#filter').addEventListener('change', e => { S.filter = e.target.value; renderBoard(); });
   $('#typeFilter').addEventListener('change', e => { S.typeFilter = e.target.value; savePref('typeFilter', S.typeFilter); renderBoard(); });
-  $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; savePref('sort', S.sort); renderBoard(); });
+  $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; savePref('tri', S.sort); renderBoard(); });
   $('#addSubject').addEventListener('click', newSubject);
   $('#typesBtn').addEventListener('click', chooseTypes);
   $('#typesBtn2')?.addEventListener('click', chooseTypes);
@@ -882,7 +890,9 @@ async function renderHistory() {
   }
   const subj = new Map();
   ps.forEach(p => (p.subjects || []).forEach(s => subj.set(s.id, s)));
-  const rows = [...subj.values()].sort((x, y) => x.title.localeCompare(y.title));
+  // Lignes dans l'ordre de priorité Jira : rang de la photo la plus récente, sinon rang actuel du sujet.
+  const currentRank = Object.fromEntries((a.subjects || []).map(s => [s.id, s.rank]));
+  const rows = [...subj.values()].map(s => ({ ...s, rank: s.rank ?? currentRank[s.id] })).sort(byJiraRank);
   const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
   const cell = (d, f) => { const p = byDate[d]; return p ? f(p) : '<span class="empty" title="Pas de photo ce jour">–</span>'; };
 
