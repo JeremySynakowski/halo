@@ -209,6 +209,7 @@ body.presenting { font-size: 17px; }
 .synthese .s-card.objs th { background: none; padding: 4px 8px; border-bottom: 1px solid #d9dee8; }
 .synthese .s-card.objs td { padding: 6px 8px; }
 .synthese .evo-col { text-align: right; width: 110px; }
+.synthese .obj-comment { font-size: 12px; color: #4a5568; font-style: italic; margin-top: 2px; white-space: pre-wrap; }
 .synthese .evo { font-size: 18px; }
 .synthese .closed-at.ignored { color: #4a5263; }
 .synthese .muted-cell { color: #8a93a6; }

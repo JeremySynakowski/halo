@@ -91,9 +91,10 @@ test('photo du jour : sujets terminés (outil ou Jira) inclus, marqués, en dern
 test("objectifs : évolution de la météo par rapport à la photo précédente", () => {
   const now = new Date(2030, 0, 8, 10);
   const t = {
-    sprint: null, members: [], daily: {}, subjects: [],
+    sprint: null, members: [], daily: { date: '2030-01-08' }, subjects: [],
     objectives: [
-      { id: 'o1', title: 'Livrer le paiement', weather: 'soleil', dueDate: '2030-01-20' },
+      { id: 'o1', title: 'Livrer le paiement', weather: 'soleil', dueDate: '2030-01-20',
+        comments: [{ date: '2030-01-07', text: 'hier' }, { date: '2030-01-08', text: 'Recette validée ce matin' }] },
       { id: 'o2', title: 'Stabiliser la recette', weather: 'orage', dueDate: '2030-01-15' },
       { id: 'o3', title: 'Former l\'équipe', weather: 'nuage', dueDate: '2030-01-31' },
       { id: 'o4', title: 'Nouvel objectif', weather: 'brouillard', dueDate: '2030-02-01' },
@@ -104,6 +105,8 @@ test("objectifs : évolution de la météo par rapport à la photo précédente"
   const p = L.buildPhoto({ name: 'X' }, t, now, '');
   assert.deepEqual(p.objectives.map(o => [o.id, o.evolution]), [['o1', 'up'], ['o2', 'down'], ['o3', 'same'], ['o4', 'same']]);
   assert.equal(p.objectives[0].dueDate, '2030-01-20');
+  assert.equal(p.objectives[0].comment, 'Recette validée ce matin'); // commentaire du jour seulement
+  assert.equal(p.objectives[1].comment, '');
   // Première photo : pas de référence, évolution « = ».
   assert.deepEqual(L.buildPhoto({ name: 'X' }, { ...t, photos: [] }, now, '').objectives.map(o => o.evolution), ['same', 'same', 'same', 'same']);
 });

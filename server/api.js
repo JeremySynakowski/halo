@@ -645,7 +645,12 @@ class App {
   // Objectifs avec leur météo à la dernière photo d'un jour précédent, pour afficher l'évolution en direct.
   objectivesView(t, prev) {
     const before = new Map(((prev && prev.objectives) || []).map(o => [o.id, o.weather]));
-    return (t.objectives || []).map(o => ({ ...o, prevWeather: before.get(o.id) || '', evolution: L.evolution(o.weather, before.get(o.id)) }));
+    const today = L.dateStr(new Date());
+    return (t.objectives || []).map(o => {
+      const past = (o.comments || []).filter(c => c.date < today).sort((a, b) => (a.date < b.date ? 1 : -1));
+      return { ...o, todayComment: L.objectiveComment(o, today), prevComment: past[0] || null,
+        prevWeather: before.get(o.id) || '', evolution: L.evolution(o.weather, before.get(o.id)) };
+    });
   }
 
   objective(t, id) {
@@ -660,7 +665,8 @@ class App {
     if (!title) throw bad("Le libellé de l'objectif est obligatoire.");
     if (!dueDate) throw bad("La date d'échéance est obligatoire.");
     if (!L.validWeather(weather)) throw bad('Météo inconnue.');
-    const o = { id: L.newID(), title, weather, dueDate, createdAt: L.nowISO(), history: [] };
+    const o = { id: L.newID(), title, weather, dueDate, createdAt: L.nowISO(), history: [], comments: [] };
+    if (trim(body.comment)) o.comments.push({ date: L.dateStr(new Date()), text: trim(body.comment), at: L.nowISO() });
     t.objectives = t.objectives || [];
     t.objectives.push(o);
     this.save();
@@ -679,6 +685,12 @@ class App {
       if (!L.validWeather(body.weather)) throw bad('Météo inconnue.');
       if (body.weather !== o.weather) o.history.push({ at: now, field: 'météo', from: o.weather, to: body.weather });
       o.weather = body.weather;
+    }
+    if (body.comment !== undefined) {
+      // Un commentaire par jour : celui du jour est créé, remplacé, ou retiré s'il est vidé.
+      const today = L.dateStr(new Date()), text = trim(body.comment);
+      o.comments = (o.comments || []).filter(c => c.date !== today);
+      if (text) o.comments.push({ date: today, text, at: now });
     }
     if (body.dueDate !== undefined) {
       if (!trim(body.dueDate)) throw bad("La date d'échéance est obligatoire.");

@@ -157,8 +157,15 @@ function evolution(weather, prevWeather) {
 // Objectifs de l'équipe figés dans la photo, avec leur évolution depuis la photo précédente.
 function objectivesSnapshot(t, prev) {
   const before = new Map(((prev && prev.objectives) || []).map(o => [o.id, o.weather]));
+  const today = t.daily && t.daily.date;
   return (t.objectives || []).map(o => ({ id: o.id, title: o.title, weather: o.weather, dueDate: o.dueDate || '',
-    prevWeather: before.get(o.id) || '', evolution: evolution(o.weather, before.get(o.id)) }));
+    comment: objectiveComment(o, today), prevWeather: before.get(o.id) || '', evolution: evolution(o.weather, before.get(o.id)) }));
+}
+
+// Commentaire d'un objectif pour une date donnée (un commentaire par jour).
+function objectiveComment(o, date) {
+  const c = (o.comments || []).find(x => x.date === date);
+  return c ? c.text : '';
 }
 
 const subjectLabel = s => (s.jiraKey ? `${s.jiraKey} ${s.title}` : s.title);
@@ -227,5 +234,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone,
-  applySync, daysLeft, teamStats, buildPhoto, evolution,
+  applySync, daysLeft, teamStats, buildPhoto, evolution, objectiveComment,
 };

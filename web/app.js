@@ -656,9 +656,13 @@ function renderObjectives() {
         <button class="btn primary">＋ Ajouter l'objectif</button>
       </form>
       ${objs.length ? `<table class="subjects objectives"><thead><tr>
-          <th>Objectif</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:40px"></th>
+          <th style="width:26%">Objectif</th><th>Commentaire du jour</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:40px"></th>
         </tr></thead><tbody>${objs.map(o => `<tr data-o="${o.id}">
           <td><input class="inline" data-title value="${esc(o.title)}" aria-label="Libellé de l'objectif"></td>
+          <td><textarea class="inline" data-comment rows="2" placeholder="Commentaire du jour…" aria-label="Commentaire du jour">${esc(o.todayComment)}</textarea>
+            ${o.prevComment ? `<div class="prev">Précédent (${fmtShort(o.prevComment.date)}) : ${esc(o.prevComment.text)}</div>` : ''}
+            ${(o.comments || []).length ? `<details class="small"><summary class="muted">Historique des commentaires (${o.comments.length})</summary>
+              <ul>${[...o.comments].sort((x, y) => (x.date < y.date ? 1 : -1)).map(c => `<li><b>${fmtDate(c.date)}</b> : ${esc(c.text)}</li>`).join('')}</ul></details>` : ''}</td>
           <td><div class="wpicker" role="group" aria-label="Météo de l'objectif">${ORDER.map(w =>
             `<button data-w="${w}" class="${o.weather === w ? 'on' : ''}" title="${W[w].l}" aria-label="${W[w].l}" aria-pressed="${o.weather === w}">${W[w].i}</button>`).join('')}</div>
             <div class="wlabel">${W[o.weather].l}</div></td>
@@ -686,6 +690,7 @@ function renderObjectives() {
     const put = body => run(async () => { await api('PUT', `/objectives/${id}`, body); await load(); });
     $$('.wpicker button', tr).forEach(b => b.addEventListener('click', () => put({ weather: b.dataset.w })));
     $('[data-title]', tr).addEventListener('change', e => put({ title: e.target.value }));
+    $('[data-comment]', tr).addEventListener('change', e => put({ comment: e.target.value }));
     $('[data-due]', tr).addEventListener('change', e => put({ dueDate: e.target.value }));
     $('[data-del]', tr).addEventListener('click', async () => {
       const o = objs.find(x => x.id === id);
@@ -876,7 +881,7 @@ function syntheseHTML(p) {
     </div>
     ${(p.objectives || []).length ? `<div class="s-card objs"><h3>Objectifs</h3><table>
       <thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th class="evo-col">Évolution</th></tr></thead>
-      <tbody>${p.objectives.map(o => `<tr><td>${esc(o.title)}</td><td class="w">${W[o.weather].i} ${W[o.weather].l}</td>
+      <tbody>${p.objectives.map(o => `<tr><td>${esc(o.title)}${o.comment ? `<div class="obj-comment">${esc(o.comment)}</div>` : ''}</td><td class="w">${W[o.weather].i} ${W[o.weather].l}</td>
         <td>${fmtDate(o.dueDate)}${o.dueDate && o.dueDate < p.date ? ' <span class="late">Échéance dépassée</span>' : ''}</td>
         <td class="evo-col">${evoHTML(o.evolution)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${p.keyPoints?.trim() ? `<h3 style="font-size:13px;text-transform:uppercase;color:#4a5568;margin-bottom:6px">Points clés du daily</h3><div class="kp">${esc(p.keyPoints.trim())}</div>` : ''}

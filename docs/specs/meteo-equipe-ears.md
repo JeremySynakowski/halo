@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.23 (brouillon) |
+| **Version** | 0.24 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -161,6 +161,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | OBJ-04 | Événementielle | Quand la photo du jour est prise, le système doit faire figurer dans la synthèse un encart « Objectifs » listant chaque objectif avec sa météo, sa date d'échéance et, dans une colonne « Évolution » tout à droite, l'évolution de sa météo depuis la photo précédente : flèche verte vers le haut si elle s'améliore, flèche rouge vers le bas si elle se dégrade, signe « = » gris si elle est inchangée ou s'il n'y a pas de photo précédente. |
 | OBJ-05 | Tant que | Tant que la date d'échéance d'un objectif est dépassée, le système doit l'indiquer dans l'onglet et dans la synthèse. |
 | OBJ-06 | Permanente | Le système doit afficher dans l'onglet « Objectifs » l'évolution de chaque objectif par rapport à la dernière photo d'un jour précédent. |
+| OBJ-07 | Permanente | Le système doit permettre de saisir, chaque jour, un commentaire sur un objectif (un commentaire par jour, modifiable dans la journée), d'afficher le commentaire précédent et l'historique daté des commentaires dans l'onglet, et de faire figurer le commentaire du jour sous le libellé de l'objectif dans la synthèse. |
 
 ### 4.7 Photo du jour et synthèse (PHO)
 
