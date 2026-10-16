@@ -1,0 +1,844 @@
+'use strict';
+
+// ---------- Référentiel météo ----------
+const W = {
+  soleil:     { i: '☀️', l: 'Soleil',     sujet: 'En bonne voie',            perso: 'Tout va bien, je suis serein' },
+  nuage:      { i: '☁️', l: 'Nuage',      sujet: 'Vigilance, risque léger',   perso: 'Quelques difficultés, mais je gère' },
+  brouillard: { i: '🌫️', l: 'Brouillard', sujet: 'Manque de visibilité',      perso: 'Je manque de visibilité' },
+  orage:      { i: '⛈️', l: 'Orage',      sujet: 'Bloqué ou en danger',       perso: 'Bloqué ou en surcharge' },
+};
+const ORDER = ['soleil', 'nuage', 'brouillard', 'orage'];
+const GRAV = { orage: 0, brouillard: 1, nuage: 2, soleil: 3 };
+
+const S = { state: null, view: 'board', presenting: false, filter: '', missingMembers: [], historySprint: null };
+
+// ---------- Utilitaires ----------
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+function esc(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtDate(d) { if (!d) return '—'; const [y, m, j] = d.split('-'); return `${j}/${m}/${y}`; }
+function fmtShort(d) { if (!d) return ''; const [, m, j] = d.split('-'); return `${j}/${m}`; }
+function fmtLong(d) {
+  const [y, m, j] = d.split('-').map(Number);
+  const s = new Date(y, m - 1, j).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function fmtTime(t) { const d = new Date(t); return d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); }
+function daysBetween(a, b) { return Math.round((new Date(b) - new Date(a)) / 86400000); }
+function avgWeather(avg) { return avg >= 3.5 ? 'soleil' : avg >= 2.5 ? 'nuage' : avg >= 1.5 ? 'brouillard' : 'orage'; }
+function fmtAvg(avg) { return avg.toFixed(1).replace('.', ','); }
+function wtag(w) { return w && W[w] ? `${W[w].i} ${W[w].l}` : '—'; }
+function prettyChange(s) { return esc(s).replace(/(soleil|nuage|brouillard|orage) → (soleil|nuage|brouillard|orage)$/, (_, a, b) => `${W[a].i} → ${W[b].i} ${W[b].l}`); }
+function slug(s) { return String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').toLowerCase(); }
+
+async function api(method, path, body) {
+  const r = await fetch('/api' + path, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  let data = null;
+  if ((r.headers.get('content-type') || '').includes('json')) data = await r.json();
+  if (r.status === 401 && path !== '/login') {
+    S.state = null;
+    renderAuth(false);
+    throw new Error(data?.error || 'Session expirée');
+  }
+  if (!r.ok) { const e = new Error(data?.error || `Erreur ${r.status}`); e.status = r.status; throw e; }
+  return data;
+}
+
+function toast(msg, error = false) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (error ? ' error' : '');
+  t.textContent = msg;
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.remove(), error ? 7000 : 3500);
+}
+async function run(fn) { try { return await fn(); } catch (e) { toast(e.message, true); } }
+
+function modal(html, { wide = false, onClose } = {}) {
+  const ov = document.createElement('div');
+  ov.className = 'overlay';
+  ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
+  $$('[data-close]', ov).forEach(b => b.addEventListener('click', close));
+  document.body.appendChild(ov);
+  const first = $('input, textarea, select', ov);
+  if (first) first.focus();
+  return { el: ov, close };
+}
+
+function confirmBox(title, text, okLabel = 'Confirmer', danger = false) {
+  return new Promise(resolve => {
+    let done = false;
+    const m = modal(`<h2>${esc(title)}</h2><p>${text}</p>
+      <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${esc(okLabel)}</button></div>`,
+      { onClose: () => { if (!done) resolve(false); } });
+    $('[data-ok]', m.el).addEventListener('click', () => { done = true; m.close(); resolve(true); });
+  });
+}
+
+// ---------- Démarrage et authentification ----------
+async function boot() {
+  const st = await api('GET', '/status');
+  if (st.needsSetup) return renderAuth(true);
+  if (!st.authenticated) return renderAuth(false);
+  await load();
+}
+
+function renderAuth(setup) {
+  document.body.classList.remove('presenting');
+  $('#app').innerHTML = `<div class="center"><form class="card auth" id="authForm">
+    <h1>⛅ Météo équipe</h1>
+    <p class="muted">${setup ? 'Bienvenue ! Choisissez le mot de passe qui protégera l\'outil. Vous seul pourrez vous connecter.' : 'Connectez-vous pour continuer.'}</p>
+    <label class="field"><span>Mot de passe</span><input type="password" name="pw" autocomplete="${setup ? 'new-password' : 'current-password'}" required minlength="${setup ? 8 : 1}"></label>
+    ${setup ? '<label class="field"><span>Confirmer le mot de passe</span><input type="password" name="pw2" autocomplete="new-password" required></label>' : ''}
+    <button class="btn primary big" style="width:100%">${setup ? 'Créer le mot de passe' : 'Se connecter'}</button>
+  </form></div>`;
+  const f = $('#authForm');
+  f.pw.focus();
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    if (setup && f.pw.value !== f.pw2.value) return toast('Les deux mots de passe ne correspondent pas.', true);
+    run(async () => { await api('POST', setup ? '/setup' : '/login', { password: f.pw.value }); await load(); });
+  });
+}
+
+async function load() {
+  S.state = await api('GET', '/state');
+  render();
+}
+async function refresh() { await run(load); }
+
+// ---------- Structure générale ----------
+function active() { return S.state && S.state.active; }
+
+function render() {
+  const a = active();
+  if (!a) return renderOnboarding();
+  const c = a.client;
+  const sprint = a.sprint;
+  const clients = S.state.clients || [];
+  $('#app').innerHTML = `
+  <header class="top">
+    <span class="brand">⛅ Météo équipe</span>
+    <span class="client" title="Client actif">${esc(c.name)}${c.archived ? ' (archivé)' : ''}</span>
+    ${clients.length > 1 ? `<select id="clientSel" class="cfg" aria-label="Changer de client" style="width:auto">
+      ${clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+    <span class="muted small">${sprint ? `${esc(sprint.name)} · fin le ${fmtDate(sprint.end)}` : 'Aucun sprint actif'}</span>
+    <span class="muted small cfg">Jira : ${a.lastSync && !a.lastSync.startsWith('0001') ? 'synchronisé le ' + fmtTime(a.lastSync) : 'jamais synchronisé'}</span>
+    <span class="spacer"></span>
+    <button class="btn cfg" id="syncBtn">🔄 Synchroniser</button>
+    <button class="btn" id="presentBtn">${S.presenting ? '✖ Quitter la présentation' : '🖥️ Mode présentation'}</button>
+    <button class="btn primary big" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>📸 Photo du jour${a.photoToday ? ' ✓' : ''}</button>
+    <button class="btn cfg" id="quitBtn" title="Arrêter l'outil">⏻ Quitter</button>
+  </header>
+  <nav class="tabs">
+    <button data-v="board">Tableau</button>
+    <button data-v="team">Tour de table</button>
+    <button data-v="history" class="cfg">Historique</button>
+    <button data-v="settings" class="cfg">Paramètres</button>
+  </nav>
+  <main id="main"></main>`;
+  if (S.presenting && (S.view === 'history' || S.view === 'settings')) S.view = 'board';
+  $$('nav.tabs button').forEach(b => {
+    b.classList.toggle('active', b.dataset.v === S.view);
+    b.addEventListener('click', () => { S.view = b.dataset.v; render(); });
+  });
+  $('#clientSel')?.addEventListener('change', e => run(async () => { await api('POST', `/clients/${e.target.value}/activate`); S.view = 'board'; await load(); doSync(true); }));
+  $('#syncBtn').addEventListener('click', () => doSync(false));
+  $('#presentBtn').addEventListener('click', togglePresent);
+  $('#photoBtn').addEventListener('click', takePhoto);
+  $('#quitBtn').addEventListener('click', quitApp);
+  ({ board: renderBoard, team: renderTeam, history: renderHistory, settings: renderSettings })[S.view]();
+}
+
+function togglePresent() {
+  S.presenting = !S.presenting;
+  document.body.classList.toggle('presenting', S.presenting);
+  if (S.presenting && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  if (!S.presenting && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  render();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.presenting) togglePresent(); });
+
+async function doSync(quiet) {
+  const btn = $('#syncBtn');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Synchronisation…'; }
+  try {
+    const r = await api('POST', '/sync');
+    S.missingMembers = r.missingMembers || [];
+    if (!quiet) toast('Synchronisation Jira terminée.');
+    if (S.missingMembers.length) toast(`${S.missingMembers.length} personne(s) du sprint ne sont pas dans la liste des membres : voir Paramètres.`);
+  } catch (e) { toast(e.message, true); }
+  await refresh();
+}
+
+async function quitApp() {
+  if (!await confirmBox('Quitter Météo équipe', 'L\'outil va s\'arrêter. Relancez l\'exécutable pour le rouvrir.', 'Quitter')) return;
+  await run(() => api('POST', '/quit'));
+  $('#app').innerHTML = '<div class="center"><div class="card auth"><h1>⛅ À bientôt !</h1><p class="muted">Météo équipe est arrêté. Vous pouvez fermer cet onglet.</p></div></div>';
+}
+
+// ---------- Premier lancement : création d'un profil client ----------
+function clientFormFields(c = {}) {
+  return `
+    <label class="field"><span>Nom du client</span><input type="text" name="name" value="${esc(c.name)}" required></label>
+    <label class="field"><span>URL de l'instance Jira</span><input type="url" name="jiraUrl" value="${esc(c.jiraUrl)}" placeholder="https://entreprise.atlassian.net" required></label>
+    <label class="field"><span>Adresse email du compte Atlassian</span><input type="email" name="email" value="${esc(c.email)}" required></label>
+    <label class="field"><span>Jeton d'API Jira ${c.tokenHint ? `(actuel : ${esc(c.tokenHint)} — laisser vide pour le conserver)` : ''}</span>
+      <input type="password" name="token" autocomplete="off" ${c.id ? '' : 'required'}></label>
+    <p class="small muted" style="margin-top:-6px">Créez un jeton sur <b>id.atlassian.com → Sécurité → Jetons d'API</b>. Il est chiffré sur ce poste et n'est plus jamais affiché.</p>
+    <label class="field"><span>Date d'expiration du jeton (facultatif, pour être prévenu 14 jours avant)</span><input type="date" name="tokenExpiry" value="${esc(c.tokenExpiry)}"></label>`;
+}
+function readClientForm(f) {
+  return { name: f.name.value, jiraUrl: f.jiraUrl.value, email: f.email.value, token: f.token.value, tokenExpiry: f.tokenExpiry.value };
+}
+
+function renderOnboarding() {
+  const has = (S.state.clients || []).length > 0;
+  $('#app').innerHTML = `<div class="center"><form class="card" id="cf" style="width:min(560px,100%)">
+    <h2 style="margin-bottom:6px">⛅ ${has ? 'Choisir un client' : 'Premier client'}</h2>
+    ${has ? `<div class="row" style="margin-bottom:16px">${S.state.clients.map(c => `<button type="button" class="btn" data-act="${c.id}">${esc(c.name)}</button>`).join('')}</div><h3 style="margin-bottom:10px">ou créer un nouveau client</h3>` :
+      '<p class="muted">Renseignez la connexion Jira du client. L\'outil testera la connexion puis vous proposera ses boards Scrum.</p>'}
+    ${clientFormFields()}
+    <button class="btn primary big" style="width:100%">Tester la connexion et continuer</button>
+  </form></div>`;
+  $$('[data-act]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', `/clients/${b.dataset.act}/activate`); await load(); })));
+  const f = $('#cf');
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    const btn = $('button.primary', f);
+    btn.disabled = true; btn.textContent = '⏳ Test de la connexion…';
+    run(async () => {
+      try {
+        const r = await api('POST', '/clients', readClientForm(f));
+        toast(`Connecté à Jira en tant que ${r.connectedAs}.`);
+        await load();
+        chooseBoard(r.id);
+      } finally { btn.disabled = false; btn.textContent = 'Tester la connexion et continuer'; }
+    });
+  });
+}
+
+async function chooseBoard(clientId) {
+  const m = modal(`<h2>Choisir le board Scrum</h2><p class="muted">⏳ Chargement des boards…</p>`);
+  let boards;
+  try { boards = await api('GET', `/clients/${clientId}/boards`); } catch (e) { m.close(); return toast(e.message, true); }
+  if (!boards.length) { m.close(); return toast('Aucun board Scrum accessible avec ce compte.', true); }
+  $('.modal', m.el).innerHTML = `<h2>Choisir le board Scrum</h2>
+    <label class="field"><span>Filtrer</span><input type="text" id="bf" placeholder="Nom du board…"></label>
+    <select id="bs" size="10" style="height:auto">${boards.map(b => `<option value="${b.id}">${esc(b.name)} (#${b.id})</option>`).join('')}</select>
+    <div class="actions"><button class="btn" data-close>Plus tard</button><button class="btn primary" id="bok">Utiliser ce board</button></div>`;
+  $$('[data-close]', m.el).forEach(b => b.addEventListener('click', m.close));
+  const sel = $('#bs', m.el);
+  sel.selectedIndex = 0;
+  $('#bf', m.el).focus();
+  $('#bf', m.el).addEventListener('input', e => {
+    const q = e.target.value.toLowerCase();
+    $$('option', sel).forEach(o => { o.hidden = !o.textContent.toLowerCase().includes(q); });
+  });
+  $('#bok', m.el).addEventListener('click', () => run(async () => {
+    const b = boards.find(x => String(x.id) === sel.value);
+    if (!b) return toast('Choisissez un board.', true);
+    await api('PUT', `/clients/${clientId}`, { boardId: b.id, boardName: b.name, tokenExpiry: (S.state.clients.find(c => c.id === clientId) || {}).tokenExpiry || '' });
+    m.close();
+    await doSync(false);
+  }));
+}
+
+// ---------- Tableau ----------
+function visibleSubjects(a) {
+  let list = a.subjects.filter(s => s.status === 'actif' || s.status === 'hors_sprint');
+  if (S.filter === 'alerte') list = list.filter(s => (s.alerts || []).some(x => !x.resolvedAt));
+  else if (S.filter) list = list.filter(s => s.weather === S.filter);
+  return list.sort((x, y) => (GRAV[x.weather] - GRAV[y.weather]) || (x.status === 'hors_sprint') - (y.status === 'hors_sprint') || x.title.localeCompare(y.title));
+}
+
+function countsHTML(counts) {
+  return `<div class="counts">${ORDER.map(w => `<span class="count" title="${W[w].l}">${W[w].i}<span class="n">${counts[w] || 0}</span><span class="muted small">${W[w].l}</span></span>`).join('')}</div>`;
+}
+
+function teamCardHTML(team) {
+  if (team.avg == null) return `<p class="muted">Météo de l'équipe non disponible : aucune météo personnelle saisie aujourd'hui.</p>`;
+  const w = avgWeather(team.avg);
+  return `<div class="row" style="gap:14px"><span style="font-size:2.4rem">${W[w].i}</span>
+    <div><div style="font-size:1.6rem;font-weight:700">${fmtAvg(team.avg)} <span class="muted small">/ 4</span></div>
+    <div class="muted small">${W[w].l} · ${team.responses} réponse(s) sur ${team.present} présent(s)</div></div></div>`;
+}
+
+function renderBoard() {
+  const a = active();
+  const today = S.state.today;
+  const list = visibleSubjects(a);
+  const all = a.subjects.filter(s => s.status === 'actif');
+  const counts = {}; all.forEach(s => { counts[s.weather] = (counts[s.weather] || 0) + 1; });
+  const done = a.subjects.filter(s => s.status === 'termine');
+  $('#main').innerHTML = `
+    ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
+    ${!a.client.boardId && !a.client.archived ? `<div class="banner cfg">Aucun board Jira choisi pour ce client. <button class="btn" id="pickBoard">Choisir le board</button></div>` : ''}
+    <div class="summary">
+      <div class="card"><h3>Sujets par météo</h3>${countsHTML(counts)}</div>
+      <div class="card"><h3>Météo de l'équipe</h3><div style="margin-top:8px">${teamCardHTML(a.team)}</div></div>
+      <div class="card"><h3>Photo du jour</h3><p class="muted" style="margin:8px 0 0">${S.state.weekend ? 'Pas de photo le week-end.' : a.photoToday ? '✓ Prise aujourd\'hui. Vous pouvez la reprendre si besoin.' : 'Pas encore prise : cliquez sur « Photo du jour » à la fin du daily.'}</p></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <h2>Sujets du sprint</h2><span class="muted small">(${list.length})</span>
+        <span class="spacer"></span>
+        <select id="filter" style="width:auto" aria-label="Filtrer">
+          <option value="">Toutes les météos</option>
+          ${ORDER.map(w => `<option value="${w}" ${S.filter === w ? 'selected' : ''}>${W[w].i} ${W[w].l}</option>`).join('')}
+          <option value="alerte" ${S.filter === 'alerte' ? 'selected' : ''}>⚠️ Avec alerte</option>
+        </select>
+        <button class="btn" id="addSubject">＋ Sujet</button>
+      </div>
+      ${list.length ? `<table class="subjects"><thead><tr>
+        <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th style="width:22%">Objectif du jour</th><th>Date cible</th><th></th>
+      </tr></thead><tbody>${list.map(s => subjectRow(s, a, today)).join('')}</tbody></table>`
+      : `<p class="muted">Aucun sujet${S.filter ? ' pour ce filtre' : ''}. ${a.client.boardId ? 'Lancez une synchronisation Jira ou ajoutez un sujet.' : ''}</p>`}
+      ${done.length ? `<details style="margin-top:12px"><summary class="muted">${done.length} sujet(s) terminé(s)</summary>
+        <ul>${done.map(s => `<li>${esc(s.jiraKey ? s.jiraKey + ' ' : '')}${esc(s.title)} <button class="btn link" data-reopen="${s.id}">Réactiver</button></li>`).join('')}</ul></details>` : ''}
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Points clés du daily</h3>
+      <p class="muted small" style="margin:4px 0 8px">Décisions, blocages, actions : repris dans la synthèse du jour.</p>
+      <textarea id="kp" rows="4" placeholder="- Décision : …&#10;- Blocage : …&#10;- Action : …">${esc(a.daily.keyPoints)}</textarea>
+    </div>`;
+
+  $('#pickBoard')?.addEventListener('click', () => chooseBoard(a.client.id));
+  $('#filter').addEventListener('change', e => { S.filter = e.target.value; renderBoard(); });
+  $('#addSubject').addEventListener('click', newSubject);
+  let kpTimer;
+  $('#kp').addEventListener('input', e => {
+    clearTimeout(kpTimer);
+    const text = e.target.value;
+    kpTimer = setTimeout(() => run(async () => { await api('PUT', '/keypoints', { text }); a.daily.keyPoints = text; }), 600);
+  });
+  $$('[data-reopen]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', `/subjects/${b.dataset.reopen}/status`, { status: 'actif' }); await refresh(); })));
+  $$('tr[data-id]').forEach(tr => {
+    const s = a.subjects.find(x => x.id === tr.dataset.id);
+    $$('.wpicker button', tr).forEach(b => b.addEventListener('click', () => setWeather(s, b.dataset.w)));
+    const daily = $('textarea[data-daily]', tr);
+    daily.addEventListener('change', () => run(async () => { await api('PUT', `/subjects/${s.id}`, { dailyObjective: daily.value }); s.dailyObjective = daily.value; }));
+    $('[data-detail]', tr).addEventListener('click', () => subjectDetail(s.id));
+  });
+}
+
+function subjectRow(s, a, today) {
+  const prev = a.prevWeather[s.id];
+  const worse = prev && GRAV[s.weather] < GRAV[prev];
+  const open = (s.alerts || []).filter(x => !x.resolvedAt);
+  const late = s.targetDate && s.targetDate < today;
+  const shift = s.initialTargetDate && s.targetDate !== s.initialTargetDate ? daysBetween(s.initialTargetDate, s.targetDate) : 0;
+  return `<tr data-id="${s.id}" class="${worse ? 'worse' : ''}">
+    <td><div class="wpicker" role="group" aria-label="Météo du sujet">${ORDER.map(w =>
+      `<button data-w="${w}" class="${s.weather === w ? 'on' : ''}" title="${W[w].l} : ${W[w].sujet}" aria-label="${W[w].l}" aria-pressed="${s.weather === w}">${W[w].i}</button>`).join('')}</div>
+      <div class="wlabel">${W[s.weather].l}${s.weatherComment ? ' · ' + esc(s.weatherComment) : ''}</div>
+      ${worse ? `<span class="chip worse" title="Météo à la dernière photo : ${W[prev].l}">↘ en baisse depuis ${W[prev].i}</span>` : ''}</td>
+    <td class="title">${s.jiraKey ? `<a href="${esc(s.jiraUrl)}" target="_blank" rel="noopener">${esc(s.jiraKey)}</a>` : '<span class="chip">Manuel</span>'}
+      <div>${esc(s.title)}</div>
+      <div class="row" style="margin-top:4px;gap:4px">
+        ${s.jiraStatus ? `<span class="chip">${esc(s.jiraStatus)}</span>` : ''}
+        ${s.status === 'hors_sprint' ? '<span class="chip">Hors sprint</span>' : ''}
+        ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
+      </div></td>
+    <td>${esc(s.owner) || '<span class="muted">—</span>'}</td>
+    <td>${s.objective ? esc(s.objective) : '<span class="muted">À définir</span>'}</td>
+    <td><textarea class="inline" data-daily rows="2" placeholder="Objectif du jour…" aria-label="Objectif du jour">${esc(s.dailyObjective)}</textarea>
+      ${s.prevDailyObjective ? `<div class="prev">Précédent : ${esc(s.prevDailyObjective)}</div>` : ''}</td>
+    <td>${fmtDate(s.targetDate)}
+      ${late ? '<div><span class="chip late">Date dépassée</span></div>' : ''}
+      ${s.revisions?.length ? `<div><span class="chip" title="Date initiale : ${fmtDate(s.initialTargetDate)}">📅 révisée ${s.revisions.length}× (${shift > 0 ? '+' : ''}${shift} j)</span></div>` : ''}</td>
+    <td><button class="btn link" data-detail>Détails</button></td>
+  </tr>`;
+}
+
+async function setWeather(s, w) {
+  if (s.weather === w) return;
+  let comment;
+  if (w === 'brouillard' || w === 'orage') {
+    comment = await new Promise(resolve => {
+      let done = false;
+      const m = modal(`<h2>${W[w].i} Passer « ${esc(s.title)} » en ${W[w].l}</h2>
+        <label class="field"><span>Commentaire obligatoire : que se passe-t-il ?</span><textarea id="wc">${esc(s.weatherComment)}</textarea></label>
+        <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="wok">Enregistrer</button></div>`,
+        { onClose: () => { if (!done) resolve(null); } });
+      $('#wok', m.el).addEventListener('click', () => {
+        const v = $('#wc', m.el).value.trim();
+        if (!v) return toast('Le commentaire est obligatoire.', true);
+        done = true; m.close(); resolve(v);
+      });
+    });
+    if (comment == null) return;
+  }
+  await run(async () => {
+    await api('PUT', `/subjects/${s.id}`, comment != null ? { weather: w, weatherComment: comment } : { weather: w });
+    await load();
+  });
+}
+
+function newSubject() {
+  const m = modal(`<h2>Nouveau sujet</h2><form id="nf">
+    <label class="field"><span>Titre</span><input type="text" name="title" required></label>
+    <label class="field"><span>Objectif</span><textarea name="objective" required></textarea></label>
+    <div class="row"><label class="field" style="flex:1"><span>Date cible</span><input type="date" name="targetDate" min="${S.state.today}" required></label>
+    <label class="field" style="flex:1"><span>Responsable</span><input type="text" name="owner" list="mlist"></label></div>
+    <datalist id="mlist">${active().members.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
+    <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">Créer</button></div></form>`);
+  $('#nf', m.el).addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    run(async () => {
+      await api('POST', '/subjects', { title: f.title.value, objective: f.objective.value, targetDate: f.targetDate.value, owner: f.owner.value });
+      m.close(); await refresh();
+    });
+  });
+}
+
+async function subjectDetail(id) {
+  const a = active();
+  const s = a.subjects.find(x => x.id === id);
+  if (!s) return;
+  let photos = [];
+  try { photos = await api('GET', '/photos'); } catch (e) { /* frise indisponible */ }
+  const sprintId = a.sprint ? a.sprint.id : null;
+  const frise = photos.filter(p => p.sprintId === sprintId).map(p => ({ d: p.date, w: (p.subjects || []).find(x => x.id === id)?.weather }));
+  const open = (s.alerts || []).filter(x => !x.resolvedAt);
+  const closed = (s.alerts || []).filter(x => x.resolvedAt);
+  const m = modal(`
+    <h2>${s.jiraKey ? `<a href="${esc(s.jiraUrl)}" target="_blank" rel="noopener">${esc(s.jiraKey)}</a> · ` : ''}${esc(s.title)}</h2>
+    <form id="sf">
+      ${s.jiraKey ? '' : `<label class="field"><span>Titre</span><input type="text" name="title" value="${esc(s.title)}"></label>`}
+      <label class="field"><span>Objectif</span><textarea name="objective">${esc(s.objective)}</textarea></label>
+      <label class="field"><span>Responsable</span><input type="text" name="owner" value="${esc(s.owner)}" list="mlist2"></label>
+      <datalist id="mlist2">${a.members.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
+      <label class="field"><span>Commentaire météo (${wtag(s.weather)})</span><input type="text" name="weatherComment" value="${esc(s.weatherComment)}"></label>
+      <div class="actions" style="margin-top:0"><button class="btn primary">Enregistrer</button></div>
+    </form>
+    <h3>Frise météo du sprint</h3>
+    <div class="row" style="margin:6px 0 14px">${frise.length ? frise.map(f => `<span class="chip" title="${f.w ? W[f.w].l : 'Absent de la photo'}">${fmtShort(f.d)} ${f.w ? W[f.w].i : '·'}</span>`).join('') : '<span class="muted small">Aucune photo pour l\'instant.</span>'}</div>
+
+    <h3>Date cible : ${fmtDate(s.targetDate)} <span class="muted small">(initiale : ${fmtDate(s.initialTargetDate)}, ${s.revisions?.length || 0} révision(s))</span></h3>
+    ${(s.revisions || []).length ? `<ul class="small">${s.revisions.map(r => `<li>${fmtTime(r.at)} : ${fmtDate(r.from)} → ${fmtDate(r.to)} — ${esc(r.reason)}${r.requestedBy ? ` (demandé par ${esc(r.requestedBy)})` : ''}</li>`).join('')}</ul>` : ''}
+    <form id="rf" class="row" style="margin:8px 0 16px;align-items:flex-end">
+      <label class="field" style="margin:0"><span>Nouvelle date</span><input type="date" name="date" required></label>
+      <label class="field" style="margin:0;flex:2"><span>Justification</span><input type="text" name="reason" required></label>
+      <label class="field" style="margin:0;flex:1"><span>Demandée par</span><input type="text" name="requestedBy" list="mlist2"></label>
+      <button class="btn">Réviser la date</button>
+    </form>
+
+    <h3>Alertes</h3>
+    ${open.length ? `<ul>${open.map(x => `<li>⚠️ ${esc(x.reason)} <span class="muted small">— remontée par ${esc(x.raisedBy)} le ${fmtTime(x.createdAt)}</span> <button class="btn link" data-resolve="${x.id}">Résoudre</button></li>`).join('')}</ul>` : '<p class="muted small">Aucune alerte ouverte.</p>'}
+    ${closed.length ? `<details><summary class="muted small">${closed.length} alerte(s) résolue(s)</summary><ul class="small">${closed.map(x => `<li>✅ ${esc(x.reason)} — ${esc(x.resolution || 'résolue')} (${fmtTime(x.resolvedAt)})</li>`).join('')}</ul></details>` : ''}
+    <form id="af" class="row" style="margin:8px 0 16px;align-items:flex-end">
+      <label class="field" style="margin:0;flex:2"><span>Motif de l'alerte</span><input type="text" name="reason" required></label>
+      <label class="field" style="margin:0;flex:1"><span>Remontée par</span><input type="text" name="raisedBy" list="mlist2" required></label>
+      <button class="btn">Lever une alerte</button>
+    </form>
+
+    ${(s.history || []).length ? `<details><summary class="muted small">Journal des modifications</summary><ul class="small">${s.history.slice(-30).reverse().map(h => `<li>${fmtTime(h.at)} · ${esc(h.field)} : ${esc(h.from) || '∅'} → ${esc(h.to) || '∅'}</li>`).join('')}</ul></details>` : ''}
+    <div class="actions">
+      <button class="btn" data-status="termine">✓ Marquer terminé</button>
+      ${s.jiraKey ? '' : '<button class="btn danger" data-status="archive">Archiver</button>'}
+      <span class="spacer"></span><button class="btn" data-close>Fermer</button>
+    </div>`, { wide: true, onClose: refresh });
+
+  const reopen = async () => { m.close(); };
+  $('#sf', m.el).addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    const body = { objective: f.objective.value, owner: f.owner.value, weatherComment: f.weatherComment.value };
+    if (f.title) body.title = f.title.value;
+    run(async () => { await api('PUT', `/subjects/${id}`, body); toast('Sujet enregistré.'); });
+  });
+  $('#rf', m.el).addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    run(async () => { await api('POST', `/subjects/${id}/revise`, { date: f.date.value, reason: f.reason.value, requestedBy: f.requestedBy.value }); toast('Date révisée.'); await load(); reopen(); subjectDetail(id); });
+  });
+  $('#af', m.el).addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    run(async () => { await api('POST', `/subjects/${id}/alerts`, { reason: f.reason.value, raisedBy: f.raisedBy.value }); toast('Alerte enregistrée.'); await load(); reopen(); subjectDetail(id); });
+  });
+  $$('[data-resolve]', m.el).forEach(b => b.addEventListener('click', async () => {
+    const comment = prompt('Comment l\'alerte a-t-elle été résolue ?') ?? '';
+    run(async () => { await api('POST', `/subjects/${id}/alerts/${b.dataset.resolve}/resolve`, { comment }); await load(); reopen(); subjectDetail(id); });
+  }));
+  $$('[data-status]', m.el).forEach(b => b.addEventListener('click', () => run(async () => {
+    await api('POST', `/subjects/${id}/status`, { status: b.dataset.status }); m.close();
+  })));
+}
+
+// ---------- Tour de table ----------
+function renderTeam() {
+  const a = active();
+  const members = a.members.filter(x => x.active);
+  const d = a.daily;
+  $('#main').innerHTML = `
+    <div class="summary">
+      <div class="card"><h3>Météo de l'équipe</h3><div style="margin-top:8px">${teamCardHTML(a.team)}</div></div>
+      <div class="card"><h3>Répartition</h3>${countsHTML(a.team.counts || {})}</div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:12px"><h2>Tour de table</h2><span class="muted small">Chacun clique sur son nom pour donner sa météo du jour.</span></div>
+      ${members.length ? `<div class="members">${members.map(mb => {
+        const p = d.personal?.[mb.id]; const abs = d.absent?.[mb.id];
+        return `<div class="card member ${abs ? 'absent' : ''}" data-m="${mb.id}" tabindex="0" role="button" aria-label="Saisir la météo de ${esc(mb.name)}">
+          ${p?.needHelp ? '<span class="help" title="A besoin d\'aide">🙋</span>' : ''}
+          <div class="icon">${abs ? '🏖️' : p ? W[p.weather].i : '❔'}</div>
+          <div class="name">${esc(mb.name)}</div>
+          <div class="muted small">${abs ? 'Absent' : p ? W[p.weather].l + (p.bySM ? ' · saisie SM' : '') : 'Non renseignée'}</div>
+          <div class="tools"><button class="btn link small" data-abs="${mb.id}">${abs ? 'Présent' : 'Absent'}</button></div>
+        </div>`;
+      }).join('')}</div>` : `<p class="muted">Aucun membre. Ajoutez l'équipe :</p>
+        <form id="qm" class="row"><input type="text" name="name" placeholder="Nom du membre" style="max-width:280px" required><button class="btn">Ajouter</button></form>`}
+    </div>`;
+  $$('[data-m]').forEach(el => {
+    const open = () => personalForm(members.find(x => x.id === el.dataset.m));
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+  });
+  $$('[data-abs]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const absent = !a.daily.absent?.[b.dataset.abs];
+    run(async () => { await api('POST', '/absent', { memberId: b.dataset.abs, absent }); await load(); });
+  }));
+  $('#qm')?.addEventListener('submit', e => {
+    e.preventDefault();
+    run(async () => { await api('POST', '/members', { name: e.target.name.value }); await load(); });
+  });
+}
+
+function personalForm(mb) {
+  const existing = active().daily.personal?.[mb.id];
+  let chosen = existing?.weather || '';
+  const ov = document.createElement('div');
+  ov.className = 'personal-overlay';
+  ov.innerHTML = `<div class="personal-form" role="dialog" aria-modal="true">
+    <h2>${esc(mb.name)}, quelle est ta météo du jour ?</h2>
+    <div class="bigweather">${ORDER.map(w => `<button type="button" data-w="${w}" class="${chosen === w ? 'on' : ''}" aria-pressed="${chosen === w}">
+      <span class="i">${W[w].i}</span><span class="l">${W[w].l}</span><span class="d">${W[w].perso}</span></button>`).join('')}</div>
+    <label class="row ${chosen === 'orage' ? '' : 'hidden'}" id="helpRow" style="justify-content:center;margin-bottom:12px;font-weight:600">
+      <input type="checkbox" id="help" ${existing?.needHelp ? 'checked' : ''}> 🙋 J'ai besoin d'aide</label>
+    <label class="field" style="text-align:left"><span>Commentaire (facultatif, visible uniquement par le Scrum Master)</span><textarea id="pc" rows="2">${esc(existing?.comment)}</textarea></label>
+    <label class="row small muted" style="justify-content:center"><input type="checkbox" id="bysm" ${existing?.bySM ? 'checked' : ''}> Saisie par le Scrum Master pour un membre à distance</label>
+    <div class="actions" style="justify-content:center"><button class="btn big" id="pcancel">Annuler</button><button class="btn primary big" id="pok" ${chosen ? '' : 'disabled'}>Valider</button></div>
+  </div>`;
+  document.body.appendChild(ov);
+  const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  $$('.bigweather button', ov).forEach(b => b.addEventListener('click', () => {
+    chosen = b.dataset.w;
+    $$('.bigweather button', ov).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+    $('#helpRow', ov).classList.toggle('hidden', chosen !== 'orage');
+    $('#pok', ov).disabled = false;
+  }));
+  $('.bigweather button', ov).focus();
+  $('#pcancel', ov).addEventListener('click', close);
+  $('#pok', ov).addEventListener('click', () => run(async () => {
+    await api('POST', '/personal', { memberId: mb.id, weather: chosen, comment: $('#pc', ov).value,
+      needHelp: chosen === 'orage' && $('#help', ov).checked, bySM: $('#bysm', ov).checked });
+    close();
+    toast(`Merci ${mb.name} !`);
+    await load();
+  }));
+}
+
+// ---------- Photo du jour et synthèse ----------
+async function takePhoto() {
+  const a = active();
+  const missing = a.members.filter(m => m.active && !a.daily.absent?.[m.id] && !a.daily.personal?.[m.id]);
+  if (missing.length && !await confirmBox('Météos personnelles manquantes',
+    `Ces membres n'ont pas encore donné leur météo : <b>${missing.map(m => esc(m.name)).join(', ')}</b>.<br>Prendre la photo quand même ?`, 'Prendre la photo')) {
+    S.view = 'team'; return render();
+  }
+  const btn = $('#photoBtn');
+  btn.disabled = true; btn.textContent = '⏳ Photo en cours…';
+  let photo;
+  try {
+    photo = await api('POST', '/photo', { replace: false });
+  } catch (e) {
+    if (e.status === 409 && await confirmBox('Photo déjà prise', 'Une photo du jour existe déjà. La remplacer ? L\'ancienne reste tracée.', 'Remplacer')) {
+      photo = await run(() => api('POST', '/photo', { replace: true }));
+    } else if (e.status !== 409) toast(e.message, true);
+  }
+  await refresh();
+  if (photo) { toast('📸 Photo du jour enregistrée.'); showSynthese(photo); }
+}
+
+function syntheseHTML(p) {
+  const counts = {}; (p.subjects || []).forEach(s => { counts[s.weather] = (counts[s.weather] || 0) + 1; });
+  const t = p.team || {};
+  const ch = p.changes || {};
+  const items = [];
+  if (!ch.first) {
+    if (t.avg != null && ch.teamAvgPrev != null) items.push(`🌡️ Météo de l'équipe : ${fmtAvg(ch.teamAvgPrev)} → <b>${fmtAvg(t.avg)}</b>`);
+    (ch.degraded || []).forEach(x => items.push(`↘ ${prettyChange(x)}`));
+    (ch.improved || []).forEach(x => items.push(`↗ ${prettyChange(x)}`));
+    (ch.revised || []).forEach(x => items.push(`📅 ${esc(x).replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1')}`));
+    (ch.alertsOpened || []).forEach(x => items.push(`⚠️ Nouvelle alerte — ${esc(x)}`));
+    (ch.alertsResolved || []).forEach(x => items.push(`✅ Alerte résolue — ${esc(x)}`));
+  }
+  const teamBlock = t.avg == null ? '<p>Météo de l\'équipe non disponible.</p>' : `
+    <div class="avg"><span class="i">${W[avgWeather(t.avg)].i}</span><div><div class="v">${fmtAvg(t.avg)} / 4</div><div>${W[avgWeather(t.avg)].l}</div></div></div>
+    <div style="margin-top:8px">${ORDER.map(w => `${W[w].i} ${t.counts?.[w] || 0}`).join(' &nbsp; ')}</div>
+    <div style="margin-top:4px;color:#4a5568">${t.responses} réponse(s) sur ${t.present} présent(s)</div>`;
+  return `<div class="synthese" id="synth">
+    <div class="s-head">
+      <div><h1>⛅ Météo du jour — ${esc(p.clientName)}</h1><div style="margin-top:4px;font-size:16px">${esc(p.sprintName)}</div></div>
+      <div class="meta"><b style="font-size:16px;color:#1c2433">${fmtLong(p.date)}</b><br>${p.sprintId ? `${p.daysLeft} jour(s) ouvré(s) restant(s) dans le sprint` : ''}</div>
+    </div>
+    ${p.syncWarning ? `<div class="warn">⚠️ ${esc(p.syncWarning)}</div>` : ''}
+    <div class="s-cards">
+      <div class="s-card"><h3>Sujets par météo</h3>${ORDER.map(w => `<div style="font-size:16px;margin-bottom:3px">${W[w].i} <b>${counts[w] || 0}</b> ${W[w].l}</div>`).join('')}</div>
+      <div class="s-card"><h3>Météo de l'équipe</h3>${teamBlock}</div>
+      <div class="s-card"><h3>Ce qui a changé${ch.prevDate ? ' depuis le ' + fmtDate(ch.prevDate) : ''}</h3>
+        ${ch.first ? '<p>Première photo : pas encore de comparaison.</p>' : items.length ? `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p>Aucun changement.</p>'}</div>
+    </div>
+    ${p.keyPoints?.trim() ? `<h3 style="font-size:13px;text-transform:uppercase;color:#4a5568;margin-bottom:6px">Points clés du daily</h3><div class="kp">${esc(p.keyPoints.trim())}</div>` : ''}
+    <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th>Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
+    <tbody>${(p.subjects || []).map(s => `<tr>
+      <td class="w">${W[s.weather].i} ${W[s.weather].l}${s.weatherComment ? `<div style="font-weight:400;color:#4a5568;font-size:12px;white-space:normal">${esc(s.weatherComment)}</div>` : ''}</td>
+      <td>${s.jiraKey ? `<b>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}</td>
+      <td>${esc(s.owner)}</td>
+      <td>${esc(s.objective) || '—'}</td>
+      <td>${esc(s.dailyObjective) || '—'}</td>
+      <td>${fmtDate(s.targetDate)}${s.overdue ? '<div class="late">Date dépassée</div>' : ''}${s.revisionCount ? `<div style="font-size:12px;color:#4a5568">révisée ${s.revisionCount}× (initiale ${fmtDate(s.initialTargetDate)})</div>` : ''}</td>
+      <td class="alert">${(s.openAlerts || []).map(x => '⚠️ ' + esc(x)).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="7">Aucun sujet actif.</td></tr>'}</tbody></table>
+    <div class="foot"><span>Photo prise le ${fmtTime(p.takenAt)}</span><span>Météo équipe</span></div>
+  </div>`;
+}
+
+function showSynthese(p) {
+  const m = modal(`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Synthèse du ${fmtDate(p.date)}</h2><span class="spacer"></span>
+      <button class="btn primary" id="dlPdf">⬇ PDF</button><button class="btn" id="dlPng">⬇ PNG</button><button class="btn" id="cpPng">📋 Copier l'image</button><button class="btn" data-close>Fermer</button></div>
+    <div class="synth-wrap">${syntheseHTML(p)}</div>`, { wide: true });
+  const el = $('#synth', m.el);
+  const base = `meteo-${slug(p.clientName)}-${p.date}`;
+  $('#dlPdf', m.el).addEventListener('click', () => run(() => exportPDF(el, base + '.pdf')));
+  $('#dlPng', m.el).addEventListener('click', () => run(() => exportPNG(el, base + '.png')));
+  $('#cpPng', m.el).addEventListener('click', () => run(() => copyPNG(el)));
+}
+
+async function snapshot(el) {
+  return html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+}
+function download(url, name) {
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+async function exportPNG(el, name) {
+  const canvas = await snapshot(el);
+  download(canvas.toDataURL('image/png'), name);
+}
+async function copyPNG(el) {
+  const canvas = await snapshot(el);
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+  toast('Image copiée : collez-la dans Teams, Slack ou un email.');
+}
+async function exportPDF(el, name) {
+  const canvas = await snapshot(el);
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const pageW = 297, pageH = 210;
+  const pxPerMm = canvas.width / pageW;
+  const pagePx = Math.floor(pageH * pxPerMm);
+  for (let y = 0, first = true; y < canvas.height; y += pagePx, first = false) {
+    const h = Math.min(pagePx, canvas.height - y);
+    const c = document.createElement('canvas');
+    c.width = canvas.width; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, h);
+    ctx.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+    if (!first) pdf.addPage();
+    pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, pageW, h / pxPerMm);
+  }
+  pdf.save(name);
+}
+
+// ---------- Historique ----------
+function weekdaysBetween(start, end) {
+  const out = [];
+  const d = new Date(start + 'T12:00:00'); const e = new Date(end + 'T12:00:00');
+  while (d <= e) {
+    if (d.getDay() !== 0 && d.getDay() !== 6) out.push(d.toISOString().slice(0, 10));
+    d.setDate(d.getDate() + 1);
+  }
+  return out;
+}
+
+async function renderHistory() {
+  const a = active();
+  $('#main').innerHTML = '<p class="muted">⏳ Chargement de l\'historique…</p>';
+  let photos;
+  try { photos = await api('GET', '/photos'); } catch (e) { return toast(e.message, true); }
+  if (!photos.length) { $('#main').innerHTML = '<div class="card"><h2>Historique</h2><p class="muted">Aucune photo pour l\'instant. Prenez la première à la fin du prochain daily.</p></div>'; return; }
+  const sprints = [];
+  photos.forEach(p => { const k = `${p.sprintId}|${p.sprintName}`; if (!sprints.find(s => s.k === k)) sprints.push({ k, id: p.sprintId, name: p.sprintName }); });
+  sprints.reverse();
+  if (!S.historySprint || !sprints.find(s => s.k === S.historySprint)) S.historySprint = sprints[0].k;
+  const cur = sprints.find(s => s.k === S.historySprint);
+  const ps = photos.filter(p => `${p.sprintId}|${p.sprintName}` === cur.k);
+  const byDate = Object.fromEntries(ps.map(p => [p.date, p]));
+  let dates = ps.map(p => p.date);
+  if (a.sprint && a.sprint.id === cur.id && a.sprint.start) {
+    const end = a.sprint.end < S.state.today ? a.sprint.end : S.state.today;
+    dates = [...new Set([...weekdaysBetween(a.sprint.start, end), ...dates])].sort();
+  }
+  const subj = new Map();
+  ps.forEach(p => (p.subjects || []).forEach(s => subj.set(s.id, s)));
+  const rows = [...subj.values()].sort((x, y) => x.title.localeCompare(y.title));
+  const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
+  const cell = (d, f) => { const p = byDate[d]; return p ? f(p) : '<span class="empty" title="Pas de photo ce jour">–</span>'; };
+
+  $('#main').innerHTML = `
+    <div class="card">
+      <div class="row" style="margin-bottom:12px"><h2>Historique</h2>
+        <select id="hs" style="width:auto">${sprints.map(s => `<option value="${esc(s.k)}" ${s.k === cur.k ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+        <span class="spacer"></span>
+        <button class="btn" id="ovPdf">⬇ Vue d'ensemble PDF</button><button class="btn" id="ovPng">⬇ PNG</button>
+        <a class="btn" href="/api/export.csv">⬇ CSV</a><a class="btn" href="/api/export.json">⬇ JSON</a>
+      </div>
+      <div class="synth-wrap"><div class="synthese" id="overview" style="width:auto;min-width:900px">
+        <div class="s-head"><div><h1>Vue d'ensemble — ${esc(cur.name)}</h1><div>${esc(a.client.name)}</div></div><div class="meta">${ps.length} photo(s)</div></div>
+        <div class="timeline"><table>
+          <thead><tr><th>Sujet</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}</tr></thead>
+          <tbody>
+            <tr><td><b>🌡️ Météo moyenne de l'équipe</b></td>${dates.map(d => `<td>${cell(d, p => p.team?.avg != null ? `${W[avgWeather(p.team.avg)].i}<div style="font-size:12px">${fmtAvg(p.team.avg)}</div>` : '·')}</td>`).join('')}</tr>
+            ${rows.map(s => `<tr><td>${s.jiraKey ? `<b>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}</td>${dates.map((d, i) => `<td>${cell(d, p => {
+              const x = (p.subjects || []).find(y => y.id === s.id);
+              if (!x) return '<span class="empty">·</span>';
+              const prevP = dates.slice(0, i).reverse().map(dd => byDate[dd]).find(Boolean);
+              const px = prevP && (prevP.subjects || []).find(y => y.id === s.id);
+              return `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${px && px.targetDate !== x.targetDate ? '<span title="Date révisée">📅</span>' : ''}${x.openAlerts?.length ? '<span title="Alerte ouverte">⚠️</span>' : ''}`;
+            })}</td>`).join('')}</tr>`).join('')}
+          </tbody></table></div>
+        <div class="foot"><span>📅 date cible révisée · ⚠️ alerte ouverte · – pas de photo ce jour</span><span>Météo équipe</span></div>
+      </div></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>Synthèses du sprint</h3>
+      <div class="photos-list" style="margin-top:8px">${ps.slice().reverse().map(p => `<button class="btn" data-ph="${p.id}">📸 ${fmtLong(p.date)}</button>`).join('')}</div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>Comparer deux photos</h3>
+      <div class="row" style="margin-top:8px">
+        <select id="c1" style="width:auto">${ps.map(p => `<option value="${p.id}">${fmtDate(p.date)}</option>`).join('')}</select> →
+        <select id="c2" style="width:auto">${ps.map((p, i) => `<option value="${p.id}" ${i === ps.length - 1 ? 'selected' : ''}>${fmtDate(p.date)}</option>`).join('')}</select>
+        <button class="btn" id="cmp">Comparer</button>
+      </div>
+      <div id="cmpOut" style="margin-top:10px"></div>
+    </div>
+
+    ${members.size ? `<div class="card" style="margin-top:16px">
+      <h3>Météo personnelle par membre</h3>
+      <p class="muted small">Visible uniquement par vous : jamais incluse dans les synthèses ni la vue d'ensemble exportée.</p>
+      <div class="timeline"><table><thead><tr><th>Membre</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}</tr></thead>
+      <tbody>${[...members].sort().map(n => `<tr><td>${esc(n)}</td>${dates.map(d => `<td>${cell(d, p => p.personal?.[n] ? W[p.personal[n]].i : '<span class="empty">·</span>')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    </div>` : ''}`;
+
+  $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory(); });
+  const ov = $('#overview');
+  $('#ovPdf').addEventListener('click', () => run(() => exportPDF(ov, `meteo-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
+  $('#ovPng').addEventListener('click', () => run(() => exportPNG(ov, `meteo-${slug(a.client.name)}-${slug(cur.name)}.png`)));
+  $$('[data-ph]').forEach(b => b.addEventListener('click', () => showSynthese(photos.find(p => p.id === b.dataset.ph))));
+  $('#cmp').addEventListener('click', () => {
+    const p1 = photos.find(p => p.id === $('#c1').value), p2 = photos.find(p => p.id === $('#c2').value);
+    const m1 = Object.fromEntries((p1.subjects || []).map(s => [s.id, s]));
+    const diffs = [];
+    (p2.subjects || []).forEach(s => {
+      const o = m1[s.id];
+      const label = `${s.jiraKey ? s.jiraKey + ' ' : ''}${s.title}`;
+      if (!o) return diffs.push(`🆕 ${esc(label)} (absent le ${fmtDate(p1.date)})`);
+      if (o.weather !== s.weather) diffs.push(`${GRAV[s.weather] < GRAV[o.weather] ? '↘' : '↗'} ${esc(label)} : ${wtag(o.weather)} → ${wtag(s.weather)}`);
+      if (o.targetDate !== s.targetDate) diffs.push(`📅 ${esc(label)} : ${fmtDate(o.targetDate)} → ${fmtDate(s.targetDate)}`);
+      if (o.objective !== s.objective) diffs.push(`🎯 ${esc(label)} : objectif modifié`);
+    });
+    $('#cmpOut').innerHTML = diffs.length ? `<ul>${diffs.map(d => `<li>${d}</li>`).join('')}</ul>` : '<p class="muted">Aucune différence de météo, de date cible ni d\'objectif.</p>';
+  });
+}
+
+// ---------- Paramètres ----------
+function renderSettings() {
+  const a = active();
+  const clients = S.state.clients;
+  const missing = S.missingMembers.filter(n => !a.members.some(m => m.name.toLowerCase() === n.toLowerCase()));
+  $('#main').innerHTML = `
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
+    <div class="card">
+      <div class="row" style="margin-bottom:10px"><h2>Profils client</h2><span class="spacer"></span><button class="btn primary" id="newClient">＋ Nouveau client</button></div>
+      ${clients.map(c => `<div class="card" style="margin-bottom:10px;box-shadow:none">
+        <div class="row"><b>${esc(c.name)}</b>${c.id === a.client.id ? '<span class="chip">Actif</span>' : ''}${c.archived ? '<span class="chip">Archivé</span>' : ''}</div>
+        <div class="small muted">${esc(c.jiraUrl)} · ${esc(c.email)} · jeton ${esc(c.tokenHint || 'aucun')}${c.tokenExpiry ? ` (expire le ${fmtDate(c.tokenExpiry)})` : ''}</div>
+        <div class="small muted">Board : ${c.boardName ? esc(c.boardName) + ' (#' + c.boardId + ')' : 'non choisi'}</div>
+        <div class="row" style="margin-top:8px">
+          ${c.id !== a.client.id ? `<button class="btn" data-activate="${c.id}">Activer</button>` : ''}
+          <button class="btn" data-edit="${c.id}">Modifier</button>
+          ${c.archived ? '' : `<button class="btn" data-board="${c.id}">Choisir le board</button><button class="btn" data-archive="${c.id}">Archiver</button>`}
+          <button class="btn danger" data-delete="${c.id}">Supprimer</button>
+        </div></div>`).join('')}
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:10px">Membres de l'équipe — ${esc(a.client.name)}</h2>
+      ${missing.length ? `<div class="banner">Présents dans le sprint Jira mais pas dans la liste : ${missing.map(n => `<button class="btn link" data-addm="${esc(n)}">＋ ${esc(n)}</button>`).join(' ')}</div>` : ''}
+      <form id="am" class="row" style="margin-bottom:12px"><input type="text" name="name" placeholder="Nom du membre" required style="flex:1"><button class="btn">Ajouter</button></form>
+      ${a.members.length ? `<table class="subjects"><tbody>${a.members.map(m => `<tr>
+        <td><input class="inline" data-rename="${m.id}" value="${esc(m.name)}" aria-label="Nom"></td>
+        <td style="width:140px"><label class="row small"><input type="checkbox" data-activem="${m.id}" ${m.active ? 'checked' : ''}> Actif</label></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Aucun membre.</p>'}
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:10px">Sauvegarde et session</h2>
+      <p class="muted small">Toutes les données sont dans le dossier <b>meteo-equipe-donnees</b>, à côté de l'exécutable : copiez-le pour sauvegarder ou changer de poste (le jeton Jira devra être ressaisi sur un autre compte Windows).</p>
+      <div class="row"><a class="btn" href="/api/export.json">⬇ Export JSON</a><a class="btn" href="/api/export.csv">⬇ Export CSV</a>
+      <span class="spacer"></span><button class="btn" id="logout">Se déconnecter</button></div>
+    </div>
+    </div>`;
+
+  $('#newClient').addEventListener('click', () => clientModal());
+  $$('[data-activate]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', `/clients/${b.dataset.activate}/activate`); await load(); doSync(true); })));
+  $$('[data-edit]').forEach(b => b.addEventListener('click', () => clientModal(clients.find(c => c.id === b.dataset.edit))));
+  $$('[data-board]').forEach(b => b.addEventListener('click', () => chooseBoard(b.dataset.board)));
+  $$('[data-archive]').forEach(b => b.addEventListener('click', async () => {
+    if (await confirmBox('Archiver le profil', 'Le jeton d\'API sera supprimé définitivement et la synchronisation arrêtée. L\'historique reste consultable.', 'Archiver', true))
+      run(async () => { await api('POST', `/clients/${b.dataset.archive}/archive`); await load(); });
+  }));
+  $$('[data-delete]').forEach(b => b.addEventListener('click', async () => {
+    const c = clients.find(x => x.id === b.dataset.delete);
+    if (await confirmBox('Supprimer le profil', `Toutes les données de <b>${esc(c.name)}</b> (sujets, photos, membres, jeton) seront supprimées définitivement. Pensez à exporter l'historique avant.`, 'Supprimer définitivement', true))
+      run(async () => { await api('DELETE', `/clients/${c.id}`); await load(); });
+  }));
+  $('#am').addEventListener('submit', e => { e.preventDefault(); run(async () => { await api('POST', '/members', { name: e.target.name.value }); await load(); }); });
+  $$('[data-addm]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', '/members', { name: b.dataset.addm }); await load(); })));
+  $$('[data-rename]').forEach(i => i.addEventListener('change', () => run(async () => { await api('PUT', `/members/${i.dataset.rename}`, { name: i.value }); await load(); })));
+  $$('[data-activem]').forEach(i => i.addEventListener('change', () => run(async () => { await api('PUT', `/members/${i.dataset.activem}`, { active: i.checked }); await load(); })));
+  $('#logout').addEventListener('click', () => run(async () => { await api('POST', '/logout'); renderAuth(false); }));
+}
+
+function clientModal(c) {
+  const m = modal(`<h2>${c ? 'Modifier ' + esc(c.name) : 'Nouveau client'}</h2><form id="cm">${clientFormFields(c || {})}
+    <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">${c ? 'Enregistrer' : 'Tester et créer'}</button></div></form>`);
+  $('#cm', m.el).addEventListener('submit', e => {
+    e.preventDefault();
+    const btn = $('button.primary', m.el);
+    btn.disabled = true;
+    run(async () => {
+      try {
+        if (c) { await api('PUT', `/clients/${c.id}`, readClientForm(e.target)); toast('Profil enregistré.'); m.close(); await load(); }
+        else { const r = await api('POST', '/clients', readClientForm(e.target)); toast(`Connecté en tant que ${r.connectedAs}.`); m.close(); await load(); chooseBoard(r.id); }
+      } finally { btn.disabled = false; }
+    });
+  });
+}
+
+boot().catch(e => toast(e.message, true));
