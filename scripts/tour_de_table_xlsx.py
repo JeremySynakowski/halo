@@ -7,6 +7,10 @@ formules et mises en forme conditionnelles uniquement, sans macro.
 
 Usage : python3 scripts/tour_de_table_xlsx.py SORTIE.xlsx [--donnees donnees.json] [--equipe NOM]
 Sans --donnees, le tableau est livré avec des lignes vides à compléter.
+
+Avant de déposer le fichier sur OneDrive / SharePoint, faites-le réenregistrer par Excel (Windows) :
+  powershell -ExecutionPolicy Bypass -File scripts\\normaliser-excel.ps1 SORTIE.xlsx
+Les résultats des formules y sont alors stockés et le fichier s'ouvre directement dans Excel en ligne.
 """
 import argparse
 import json
@@ -252,6 +256,9 @@ def build(out, team_name, members):
     for sheet in (ws, guide):
         sheet.sheet_properties.tabColor = ACCENT
     wb.active = 0
+    # Excel (bureau ou en ligne) recalcule toutes les formules à l'ouverture.
+    from openpyxl.workbook.properties import CalcProperties
+    wb.calculation = CalcProperties(fullCalcOnLoad=True)
     wb.save(out)
 
 
