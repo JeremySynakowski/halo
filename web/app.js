@@ -703,6 +703,11 @@ async function objectivesPDF() {
   $('#objPdfDl', m.el).addEventListener('click', () => run(() => exportPDF($('#objPdf', m.el), `objectifs-${slug(a.teamInfo.boardName)}-${today}.pdf`)));
 }
 
+function autoGrow(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = ta.scrollHeight + 2 + 'px';
+}
+
 function renderObjectives() {
   const a = active();
   const today = S.state.today;
@@ -721,8 +726,8 @@ function renderObjectives() {
       ${objs.length ? `<table class="subjects objectives"><thead><tr>
           <th style="width:26%">Objectif</th><th>Commentaire du jour</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:150px"></th>
         </tr></thead><tbody>${objs.map(o => `<tr data-o="${o.id}"${o.achievedAt ? ' class="achieved"' : ''}>
-          <td><input class="inline" data-title value="${esc(o.title)}" aria-label="Libellé de l'objectif">${o.achievedAt ? `<div>${achievedChip(o)}</div>` : ''}</td>
-          <td><textarea class="inline" data-comment rows="2" placeholder="Commentaire du jour…" aria-label="Commentaire du jour">${esc(o.todayComment)}</textarea>
+          <td><textarea class="inline autogrow obj-title" data-title rows="1" aria-label="Libellé de l'objectif">${esc(o.title)}</textarea>${o.achievedAt ? `<div>${achievedChip(o)}</div>` : ''}</td>
+          <td><textarea class="inline autogrow" data-comment rows="2" placeholder="Commentaire du jour…" aria-label="Commentaire du jour">${esc(o.todayComment)}</textarea>
             ${o.prevComment ? `<div class="prev">Précédent (${fmtShort(o.prevComment.date)}) : ${esc(o.prevComment.text)}</div>` : ''}
             ${(o.comments || []).length ? `<details class="small"><summary class="muted">Historique des commentaires (${o.comments.length})</summary>
               <ul>${[...o.comments].sort((x, y) => (x.date < y.date ? 1 : -1)).map(c => `<li><b>${fmtDate(c.date)}</b> : ${esc(c.text)}</li>`).join('')}</ul></details>` : ''}</td>
@@ -742,6 +747,10 @@ function renderObjectives() {
     </div>`;
 
   $('#objPdfBtn')?.addEventListener('click', () => run(objectivesPDF));
+  // Les zones de texte s'agrandissent pour afficher tout le libellé ou tout le commentaire.
+  $$('textarea.autogrow').forEach(ta => { autoGrow(ta); ta.addEventListener('input', () => autoGrow(ta)); });
+  // Le libellé reste sur un seul paragraphe : Entrée valide la saisie.
+  $$('textarea[data-title]').forEach(ta => ta.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ta.blur(); } }));
   let newWeather = 'soleil';
   $$('#newObjW button').forEach(b => b.addEventListener('click', () => {
     newWeather = b.dataset.w;

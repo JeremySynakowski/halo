@@ -93,6 +93,8 @@ table.objectives tr.achieved td { background: #f3faf5; }
 .evo-mini.same { color: #8a93a6; }
 .timeline tr.sep td { text-align: left; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #4a5568; background: #f4f6fa; }
 table.objectives td { vertical-align: middle; }
+textarea.inline.autogrow { resize: none; overflow: hidden; min-height: 0; }
+textarea.obj-title { font-weight: 600; line-height: 1.4; }
 /* Sujet terminé : titre barré, ligne atténuée. */
 tr.done .stitle { text-decoration: line-through; }
 table.subjects tr.done td { opacity: .6; }
