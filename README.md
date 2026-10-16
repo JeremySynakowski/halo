@@ -114,3 +114,7 @@ Prérequis : Node.js 22.15+ (aucune dépendance npm).
 Variables utiles : `METEO_DATA_DIR` (dossier de données), `METEO_NO_BROWSER=1` (ne pas ouvrir le navigateur).
 
 Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js`, `jira.js`, `store.js`, `secret.js`) qui sert l'interface web (`web/`). Le serveur n'écoute que sur 127.0.0.1.
+
+---
+
+Réalisé par Jérémy Synakowski sur une idée de Ludovic Piquet-Bacquet, octobre 2026.
