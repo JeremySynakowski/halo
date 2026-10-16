@@ -70,6 +70,7 @@ type Team struct {
 	BoardID          int       `json:"boardId"`
 	BoardName        string    `json:"boardName"`
 	SelectedSprintID int       `json:"selectedSprintId"` // 0 = suivre automatiquement le sprint actif
+	IssueTypes       []string  `json:"issueTypes"`       // types de tickets affichés ; vide = user stories
 	Sprint           *Sprint   `json:"sprint"`
 	LastSync         time.Time `json:"lastSync"`
 	LastSyncError    string    `json:"lastSyncError"`
@@ -93,6 +94,7 @@ type Subject struct {
 	JiraKey            string     `json:"jiraKey"`
 	JiraURL            string     `json:"jiraUrl"`
 	JiraStatus         string     `json:"jiraStatus"`
+	JiraType           string     `json:"jiraType"`
 	Title              string     `json:"title"`
 	Objective          string     `json:"objective"`
 	Owner              string     `json:"owner"`

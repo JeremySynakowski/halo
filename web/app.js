@@ -356,12 +356,14 @@ function renderBoard() {
           ${ORDER.map(w => `<option value="${w}" ${S.filter === w ? 'selected' : ''}>${W[w].i} ${W[w].l}</option>`).join('')}
           <option value="alerte" ${S.filter === 'alerte' ? 'selected' : ''}>⚠️ Avec alerte</option>
         </select>
+        <button class="btn cfg" id="typesBtn" title="Types de tickets Jira affichés">🏷️ ${typesLabel(a)}</button>
         <button class="btn" id="addSubject">＋ Sujet</button>
       </div>
       ${list.length ? `<table class="subjects"><thead><tr>
         <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th style="width:22%">Objectif du jour</th><th>Date cible</th><th></th>
       </tr></thead><tbody>${list.map(s => subjectRow(s, a, today)).join('')}</tbody></table>`
-      : `<p class="muted">Aucun sujet${S.filter ? ' pour ce filtre' : ''}. Lancez une synchronisation Jira ou ajoutez un sujet.</p>`}
+      : `<p class="muted">Aucun sujet${S.filter ? ' pour ce filtre' : ''}.
+          ${!S.filter && a.issueTypes.length && !a.issueTypes.some(t => t.shown) ? `Aucun ticket de ce sprint n'est du type affiché. Types présents : ${a.issueTypes.map(t => esc(t.name)).join(', ')} — <button class="btn link" id="typesBtn2">changer les types affichés</button>.` : 'Lancez une synchronisation Jira ou ajoutez un sujet.'}</p>`}
       ${done.length ? `<details style="margin-top:12px"><summary class="muted">${done.length} sujet(s) terminé(s)</summary>
         <ul>${done.map(s => `<li>${esc(s.jiraKey ? s.jiraKey + ' ' : '')}${esc(s.title)} <button class="btn link" data-reopen="${s.id}">Réactiver</button></li>`).join('')}</ul></details>` : ''}
     </div>
@@ -373,6 +375,8 @@ function renderBoard() {
 
   $('#filter').addEventListener('change', e => { S.filter = e.target.value; renderBoard(); });
   $('#addSubject').addEventListener('click', newSubject);
+  $('#typesBtn').addEventListener('click', chooseTypes);
+  $('#typesBtn2')?.addEventListener('click', chooseTypes);
   let kpTimer;
   $('#kp').addEventListener('input', e => {
     clearTimeout(kpTimer);
@@ -389,6 +393,28 @@ function renderBoard() {
   });
 }
 
+function typesLabel(a) {
+  const shown = a.issueTypes.filter(t => t.shown).map(t => t.name);
+  if (!a.typesCustom) return 'User stories';
+  return shown.length ? shown.join(', ') : 'Aucun type';
+}
+
+function chooseTypes() {
+  const a = active();
+  const types = a.issueTypes;
+  const m = modal(`<h2>Types de tickets affichés</h2>
+    <p class="muted small">Par défaut, seules les <b>user stories</b> sont affichées sur le tableau et dans la photo du jour. Les sujets créés à la main restent toujours visibles.</p>
+    ${types.length ? `<div class="grid" style="gap:8px;margin:12px 0">${types.map(t => `<label class="row"><input type="checkbox" value="${esc(t.name)}" ${t.shown ? 'checked' : ''}> ${esc(t.name)} <span class="muted small">(${t.count} dans ce sprint)</span></label>`).join('')}</div>`
+      : '<p class="muted">Aucun ticket Jira dans ce sprint pour l\'instant.</p>'}
+    <div class="actions"><button class="btn" id="tDefault">Revenir aux user stories</button><span class="spacer"></span><button class="btn" data-close>Annuler</button><button class="btn primary" id="tOk">Appliquer</button></div>`);
+  $('#tDefault', m.el).addEventListener('click', () => run(async () => { await api('PUT', '/issuetypes', { types: [] }); m.close(); await load(); }));
+  $('#tOk', m.el).addEventListener('click', () => run(async () => {
+    const sel = $$('input[type=checkbox]', m.el).filter(i => i.checked).map(i => i.value);
+    if (!sel.length) return toast('Cochez au moins un type.', true);
+    await api('PUT', '/issuetypes', { types: sel }); m.close(); await load();
+  }));
+}
+
 function subjectRow(s, a, today) {
   const prev = a.prevWeather[s.id];
   const worse = prev && GRAV[s.weather] < GRAV[prev];
@@ -403,6 +429,7 @@ function subjectRow(s, a, today) {
     <td class="title">${s.jiraKey ? `<a href="${esc(s.jiraUrl)}" target="_blank" rel="noopener">${esc(s.jiraKey)}</a>` : '<span class="chip">Manuel</span>'}
       <div>${esc(s.title)}</div>
       <div class="row" style="margin-top:4px;gap:4px">
+        ${s.jiraType && a.typesCustom ? `<span class="chip">${esc(s.jiraType)}</span>` : ''}
         ${s.jiraStatus ? `<span class="chip">${esc(s.jiraStatus)}</span>` : ''}
         ${s.status === 'hors_sprint' ? '<span class="chip">Hors sprint</span>' : ''}
         ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
@@ -556,8 +583,8 @@ function renderTeam() {
           <div class="muted small">${abs ? 'Absent' : p ? W[p.weather].l + (p.bySM ? ' · saisie SM' : '') : 'Non renseignée'}</div>
           <div class="tools"><button class="btn link small" data-abs="${mb.id}">${abs ? 'Présent' : 'Absent'}</button></div>
         </div>`;
-      }).join('')}</div>` : `<p class="muted">Aucun membre. Ajoutez l'équipe :</p>
-        <form id="qm" class="row"><input type="text" name="name" placeholder="Nom du membre" style="max-width:280px" required><button class="btn">Ajouter</button></form>`}
+      }).join('')}</div>` : `<p class="muted">Aucun membre pour l'instant. Ajoutez l'équipe :</p>`}
+      <form id="qm" class="row cfg" style="margin-top:14px"><input type="text" name="name" placeholder="Nom d'un nouveau membre" style="max-width:280px" required aria-label="Nom d'un nouveau membre"><button class="btn">＋ Ajouter</button></form>
     </div>`;
   $$('[data-m]').forEach(el => {
     const open = () => personalForm(members.find(x => x.id === el.dataset.m));
@@ -569,9 +596,13 @@ function renderTeam() {
     const absent = !a.daily.absent?.[b.dataset.abs];
     run(async () => { await api('POST', '/absent', { memberId: b.dataset.abs, absent }); await load(); });
   }));
-  $('#qm')?.addEventListener('submit', e => {
+  $('#qm').addEventListener('submit', e => {
     e.preventDefault();
-    run(async () => { await api('POST', '/members', { name: e.target.name.value }); await load(); });
+    run(async () => {
+      await api('POST', '/members', { name: e.target.name.value });
+      await load();
+      $('#qm input')?.focus();
+    });
   });
 }
 
@@ -888,7 +919,7 @@ function renderSettings() {
     if (await confirmBox('Supprimer le profil', `Toutes les données de <b>${esc(c.name)}</b> (sujets, photos, membres, jeton) seront supprimées définitivement. Pensez à exporter l'historique avant.`, 'Supprimer définitivement', true))
       run(async () => { await api('DELETE', `/clients/${c.id}`); await load(); });
   }));
-  $('#am').addEventListener('submit', e => { e.preventDefault(); run(async () => { await api('POST', '/members', { name: e.target.name.value }); await load(); }); });
+  $('#am').addEventListener('submit', e => { e.preventDefault(); run(async () => { await api('POST', '/members', { name: e.target.name.value }); await load(); $('#am input')?.focus(); }); });
   $$('[data-addm]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', '/members', { name: b.dataset.addm }); await load(); })));
   $$('[data-rename]').forEach(i => i.addEventListener('change', () => run(async () => { await api('PUT', `/members/${i.dataset.rename}`, { name: i.value }); await load(); })));
   $$('[data-activem]').forEach(i => i.addEventListener('change', () => run(async () => { await api('PUT', `/members/${i.dataset.activem}`, { active: i.checked }); await load(); })));

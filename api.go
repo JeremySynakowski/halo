@@ -71,6 +71,7 @@ func (a *App) Routes() http.Handler {
 	auth("GET /api/sprints", a.sprints)
 	auth("PUT /api/sprint", a.selectSprint)
 	auth("PUT /api/settings", a.setSettings)
+	auth("PUT /api/issuetypes", a.setIssueTypes)
 	auth("POST /api/sync", a.sync)
 	auth("POST /api/subjects", a.createSubject)
 	auth("PUT /api/subjects/{id}", a.updateSubject)
@@ -385,11 +386,29 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	subjects := []*Subject{}
+	typeCount := map[string]int{}
 	for _, s := range t.Subjects {
-		if inSprint(s, t) {
+		if !inSprint(s, t) {
+			continue
+		}
+		if s.JiraType != "" {
+			typeCount[s.JiraType]++
+		}
+		if shownType(s, t) {
 			subjects = append(subjects, s)
 		}
 	}
+	// Types présents dans le sprint, avec indication de ceux affichés.
+	type typeInfo struct {
+		Name  string `json:"name"`
+		Count int    `json:"count"`
+		Shown bool   `json:"shown"`
+	}
+	types := []typeInfo{}
+	for name, n := range typeCount {
+		types = append(types, typeInfo{name, n, shownType(&Subject{JiraKey: "x", JiraType: name}, t)})
+	}
+	sort.Slice(types, func(i, j int) bool { return types[i].Name < types[j].Name })
 	members := t.Members
 	if members == nil {
 		members = []*Member{}
@@ -401,6 +420,8 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 		"sprint":      t.Sprint,
 		"lastSync":    t.LastSync,
 		"subjects":    subjects,
+		"issueTypes":  types,
+		"typesCustom": len(t.IssueTypes) > 0,
 		"members":     members,
 		"daily":       t.Daily,
 		"team":        teamStats(t),
@@ -751,6 +772,25 @@ func (a *App) selectSprint(w http.ResponseWriter, r *http.Request) {
 	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
 		t.SelectedSprintID = in.SprintID
 		return summarizeTeam(t), 0, ""
+	})
+}
+
+func (a *App) setIssueTypes(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Types []string `json:"types"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		t.IssueTypes = nil
+		for _, ty := range in.Types {
+			if ty = strings.TrimSpace(ty); ty != "" {
+				t.IssueTypes = append(t.IssueTypes, ty)
+			}
+		}
+		return nil, 0, ""
 	})
 }
 

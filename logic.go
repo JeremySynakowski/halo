@@ -53,6 +53,32 @@ func inSprint(s *Subject, t *Team) bool {
 	return false
 }
 
+// isStoryType reconnaît les user stories, quelle que soit la langue de l'instance Jira.
+func isStoryType(name string) bool {
+	n := strings.ToLower(name)
+	return strings.Contains(n, "story") || strings.Contains(n, "récit") || strings.Contains(n, "recit") || strings.Contains(n, "histoire")
+}
+
+// shownType : le sujet est-il d'un type affiché pour l'équipe ? Par défaut, seulement les user stories.
+// Les sujets créés à la main sont toujours affichés.
+func shownType(s *Subject, t *Team) bool {
+	if s.JiraKey == "" {
+		return true
+	}
+	if len(t.IssueTypes) == 0 {
+		return isStoryType(s.JiraType)
+	}
+	for _, ty := range t.IssueTypes {
+		if strings.EqualFold(ty, s.JiraType) {
+			return true
+		}
+	}
+	return false
+}
+
+// visible : le sujet apparaît-il sur le tableau et dans la photo du jour ?
+func visible(s *Subject, t *Team) bool { return inSprint(s, t) && shownType(s, t) }
+
 func addSprint(s *Subject, id int) {
 	for _, x := range s.SprintIDs {
 		if x == id {
@@ -110,6 +136,7 @@ func applySync(t *Team, jiraURL string, sprint *Sprint, issues []Issue, now time
 		addSprint(s, sprint.ID)
 		s.JiraURL = base + "/browse/" + is.Key
 		s.JiraStatus = is.Status
+		s.JiraType = is.Type
 		s.record("titre", s.Title, is.Summary, now)
 		s.Title = is.Summary
 		if is.Assignee != "" {
@@ -192,7 +219,7 @@ func buildPhoto(c *Client, t *Team, now time.Time, syncWarning string) *Photo {
 		}
 	}
 	for _, s := range t.Subjects {
-		if s.Status != "actif" || !inSprint(s, t) {
+		if s.Status != "actif" || !visible(s, t) {
 			continue
 		}
 		ss := SnapSubject{ID: s.ID, JiraKey: s.JiraKey, Title: s.Title, Owner: s.Owner, Weather: s.Weather,
@@ -244,7 +271,7 @@ func buildPhoto(c *Client, t *Team, now time.Time, syncWarning string) *Photo {
 		}
 	}
 	for _, s := range t.Subjects {
-		if !inSprint(s, t) {
+		if !visible(s, t) {
 			continue
 		}
 		for _, a := range s.Alerts {

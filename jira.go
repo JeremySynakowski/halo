@@ -187,6 +187,7 @@ func (j *JiraClient) Sprints(ctx context.Context, board int) ([]*Sprint, error) 
 
 type Issue struct {
 	Key      string
+	Type     string
 	Summary  string
 	Status   string
 	Done     bool
@@ -202,7 +203,10 @@ func (j *JiraClient) SprintIssues(ctx context.Context, sprint int) ([]Issue, err
 			Issues []struct {
 				Key    string `json:"key"`
 				Fields struct {
-					Summary string `json:"summary"`
+					Summary   string `json:"summary"`
+					IssueType struct {
+						Name string `json:"name"`
+					} `json:"issuetype"`
 					DueDate string `json:"duedate"`
 					Status  struct {
 						Name           string `json:"name"`
@@ -217,14 +221,14 @@ func (j *JiraClient) SprintIssues(ctx context.Context, sprint int) ([]Issue, err
 			} `json:"issues"`
 		}
 		q := url.Values{}
-		q.Set("fields", "summary,status,assignee,duedate")
+		q.Set("fields", "summary,status,assignee,duedate,issuetype")
 		q.Set("maxResults", "100")
 		q.Set("startAt", strconv.Itoa(start))
 		if err := j.get(ctx, fmt.Sprintf("/rest/agile/1.0/sprint/%d/issue?%s", sprint, q.Encode()), &page); err != nil {
 			return nil, err
 		}
 		for _, is := range page.Issues {
-			it := Issue{Key: is.Key, Summary: is.Fields.Summary, Status: is.Fields.Status.Name,
+			it := Issue{Key: is.Key, Type: is.Fields.IssueType.Name, Summary: is.Fields.Summary, Status: is.Fields.Status.Name,
 				Done: is.Fields.Status.StatusCategory.Key == "done", DueDate: is.Fields.DueDate}
 			if is.Fields.Assignee != nil {
 				it.Assignee = is.Fields.Assignee.DisplayName
