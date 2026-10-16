@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.7 (brouillon) |
+| **Version** | 0.8 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -40,7 +40,9 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | **Synthèse du jour** | Document (PDF et PNG) généré à partir de la photo du jour, destiné à être diffusé à l'équipe. |
 | **Alerte** | Risque signalé par un membre de l'équipe sur un sujet, saisi par le Scrum Master avec le nom de la personne qui l'a remonté. |
 | **Révision de date** | Modification de la date cible, accompagnée d'une justification. |
-| **Profil client** | Ensemble des paramètres de connexion Jira d'un client (URL de l'instance, adresse email, jeton d'API, board) et des données qui lui sont rattachées (sujets, photos, alertes). |
+| **Profil client** | Paramètres de connexion à l'instance Jira d'un client (URL de l'instance, adresse email, jeton d'API) et équipes suivies chez ce client. |
+| **Équipe** | Board Scrum Jira suivi dans un profil client ; chaque équipe a ses propres sujets, membres, photos et historique. |
+| **Sprint affiché** | Sprint dont les sujets sont présentés pour l'équipe : le sprint actif du board (mode automatique) ou un sprint choisi par le Scrum Master. |
 | **Profil actif** | Profil client affiché dans l'outil à un instant donné. |
 | **Mode présentation** | Affichage destiné à être partagé à l'écran pendant le daily. |
 
@@ -205,8 +207,8 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 
 | ID | Type | Exigence |
 |---|---|---|
-| CLI-01 | Permanente | Le système doit permettre au Scrum Master de gérer plusieurs profils client, chacun contenant un nom de client, l'URL de l'instance Jira, l'adresse email du compte Atlassian, le jeton d'API Jira et l'identifiant du board. |
-| CLI-02 | Événementielle | Quand le Scrum Master crée un profil client, le système doit lui demander uniquement le nom du client, l'URL de l'instance, l'adresse email et le jeton d'API, puis lui proposer la liste des boards Scrum accessibles afin qu'il en choisisse un. |
+| CLI-01 | Permanente | Le système doit permettre au Scrum Master de gérer plusieurs profils client, chacun contenant un nom de client, l'URL de l'instance Jira, l'adresse email du compte Atlassian, le jeton d'API Jira et une ou plusieurs équipes. |
+| CLI-02 | Événementielle | Quand le Scrum Master crée un profil client, le système doit lui demander uniquement le nom du client, l'URL de l'instance, l'adresse email et le jeton d'API, tester la connexion, puis lui proposer de choisir l'équipe à suivre (EQS-01). |
 | CLI-03 | Événementielle | Quand le Scrum Master sélectionne un autre profil client, le système doit basculer en une seule action sur les sujets, l'historique et la connexion Jira de ce client, sans ressaisie d'identifiants. |
 | CLI-04 | Permanente | Le système doit isoler les données de chaque profil client : aucun sujet, membre, météo personnelle, photo, alerte ni identifiant d'un client ne doit apparaître dans la vue, le mode présentation ou les synthèses d'un autre client. |
 | CLI-05 | Tant que | Tant qu'un profil client est actif, le système doit afficher en permanence le nom du client dans l'interface. |
@@ -216,18 +218,33 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | CLI-09 | Événementielle | Quand le Scrum Master supprime un profil client, le système doit demander une confirmation explicite, proposer l'export de l'historique (NFR-06), puis supprimer définitivement le jeton et toutes les données du client. |
 | CLI-10 | Si / alors | Si l'échec de connexion Jira ne concerne qu'un profil client, alors le système doit continuer de fonctionner normalement pour les autres profils. |
 
-### 4.11 Intégration Jira (JIR)
+### 4.11 Équipes et sprints (EQS)
+
+| ID | Type | Exigence |
+|---|---|---|
+| EQS-01 | Événementielle | Quand la connexion au Jira d'un client est établie, le système doit proposer la liste des boards Scrum accessibles, filtrable par nom, afin que le Scrum Master choisisse l'équipe à suivre. |
+| EQS-02 | Permanente | Le système doit permettre de suivre plusieurs équipes par profil client, chacune avec ses propres sujets, membres, météos personnelles, photos et historique. |
+| EQS-03 | Permanente | Le système doit afficher en permanence dans l'en-tête un sélecteur d'équipe et un sélecteur de sprint, utilisables en un clic. |
+| EQS-04 | Événementielle | Quand le Scrum Master ouvre le sélecteur de sprint, le système doit proposer l'option « Sprint actif (automatique) », puis les sprints en cours, les sprints à venir et les 10 derniers sprints terminés du board, avec leurs dates. |
+| EQS-05 | Tant que | Tant que l'option « Sprint actif (automatique) » est choisie, le système doit afficher le sprint actif du board et basculer automatiquement sur le nouveau sprint actif lorsqu'il démarre dans Jira. |
+| EQS-06 | Événementielle | Quand le Scrum Master choisit une autre équipe ou un autre sprint, le système doit synchroniser immédiatement les données Jira correspondantes et n'afficher que les sujets de ce sprint. |
+| EQS-07 | Permanente | Le système doit mémoriser, pour chaque équipe, le sprint choisi, et le rétablir au lancement suivant. |
+| EQS-08 | Tant que | Tant que l'outil est en cours d'exécution, le système doit synchroniser automatiquement l'équipe affichée à l'intervalle configuré par le Scrum Master (par défaut toutes les 15 minutes ; désactivable). |
+| EQS-09 | Tant que | Tant que l'outil est ouvert dans le navigateur, le système doit rafraîchir l'affichage chaque minute, sauf pendant une saisie ou lorsqu'une fenêtre de dialogue est ouverte. |
+| EQS-10 | Événementielle | Quand le Scrum Master retire une équipe, le système doit demander une confirmation explicite, puis supprimer définitivement ses sujets, membres et historique. |
+
+### 4.12 Intégration Jira (JIR)
 
 | ID | Type | Exigence |
 |---|---|---|
 | JIR-01 | Permanente | Le système doit se connecter à l'API REST de l'instance Jira du profil client actif en authentification HTTP Basic sur HTTPS, avec l'adresse email et le jeton d'API Jira enregistrés dans ce profil. |
-| JIR-02 | Événementielle | Quand une synchronisation est déclenchée, le système doit récupérer le sprint actif du board configuré (nom, dates de début et de fin) ainsi que la liste de ses tickets (clé, résumé, type, statut, assigné, date d'échéance, lien). |
+| JIR-02 | Événementielle | Quand une synchronisation est déclenchée, le système doit récupérer le sprint affiché de l'équipe active (nom, état, dates de début et de fin) ainsi que la liste de ses tickets (clé, résumé, type, statut, assigné, date d'échéance, lien). |
 | JIR-03 | Événementielle | Quand un ticket du sprint actif n'est lié à aucun sujet, le système doit créer un sujet correspondant, pré-rempli avec le résumé, l'assigné (comme responsable) et la date d'échéance du ticket. |
 | JIR-04 | Événementielle | Quand un ticket Jira déjà lié à un sujet est modifié dans Jira, le système doit mettre à jour les champs issus de Jira sans écraser l'objectif, l'objectif du jour, la météo, les alertes ni les commentaires saisis dans l'outil. |
 | JIR-05 | Permanente | Le système doit afficher sur chaque sujet importé la clé du ticket Jira sous forme de lien vers le ticket. |
 | JIR-06 | Événementielle | Quand un ticket est retiré du sprint actif dans Jira, le système doit marquer le sujet correspondant comme « Hors sprint » sans le supprimer. |
 | JIR-07 | Événementielle | Quand un nouveau sprint devient actif dans Jira, le système doit importer ses tickets et rattacher les sujets non terminés reportés depuis le sprint précédent en conservant leur historique. |
-| JIR-08 | Événementielle | Quand le Scrum Master ouvre l'outil, sélectionne un profil client ou prend la photo du jour, le système doit synchroniser les données Jira du profil actif. |
+| JIR-08 | Événementielle | Quand le Scrum Master ouvre l'outil, change de profil client, d'équipe ou de sprint, ou prend la photo du jour, le système doit synchroniser les données Jira de l'équipe active. |
 | JIR-09 | Événementielle | Quand le Scrum Master clique sur « Synchroniser maintenant », le système doit lancer immédiatement une synchronisation Jira. |
 | JIR-10 | Si / alors | Si l'API Jira est injoignable ou renvoie une erreur, alors le système doit continuer d'afficher les dernières données synchronisées accompagnées de la date de dernière synchronisation réussie et d'un avertissement. |
 | JIR-11 | Si / alors | Si les identifiants Jira sont invalides ou expirés, alors le système doit suspendre la synchronisation du profil concerné et afficher un avertissement au Scrum Master. |

@@ -115,14 +115,21 @@ func (j *JiraClient) Boards(ctx context.Context) ([]Board, error) {
 	return all, nil
 }
 
+type jiraSprint struct {
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	State     string `json:"state"`
+	StartDate string `json:"startDate"`
+	EndDate   string `json:"endDate"`
+}
+
+func (v jiraSprint) toSprint() *Sprint {
+	return &Sprint{ID: v.ID, Name: v.Name, State: v.State, Start: dateOnly(v.StartDate), End: dateOnly(v.EndDate)}
+}
+
 func (j *JiraClient) ActiveSprint(ctx context.Context, board int) (*Sprint, error) {
 	var page struct {
-		Values []struct {
-			ID        int    `json:"id"`
-			Name      string `json:"name"`
-			StartDate string `json:"startDate"`
-			EndDate   string `json:"endDate"`
-		} `json:"values"`
+		Values []jiraSprint `json:"values"`
 	}
 	if err := j.get(ctx, fmt.Sprintf("/rest/agile/1.0/board/%d/sprint?state=active", board), &page); err != nil {
 		return nil, err
@@ -130,8 +137,52 @@ func (j *JiraClient) ActiveSprint(ctx context.Context, board int) (*Sprint, erro
 	if len(page.Values) == 0 {
 		return nil, nil
 	}
-	v := page.Values[0]
-	return &Sprint{ID: v.ID, Name: v.Name, Start: dateOnly(v.StartDate), End: dateOnly(v.EndDate)}, nil
+	return page.Values[0].toSprint(), nil
+}
+
+func (j *JiraClient) Sprint(ctx context.Context, id int) (*Sprint, error) {
+	var v jiraSprint
+	if err := j.get(ctx, fmt.Sprintf("/rest/agile/1.0/sprint/%d", id), &v); err != nil {
+		return nil, err
+	}
+	return v.toSprint(), nil
+}
+
+// Sprints renvoie les sprints actifs et à venir du board, puis les 10 derniers sprints terminés.
+func (j *JiraClient) Sprints(ctx context.Context, board int) ([]*Sprint, error) {
+	var all []*Sprint
+	for start := 0; start < 1000; {
+		var page struct {
+			Values []jiraSprint `json:"values"`
+			IsLast bool         `json:"isLast"`
+		}
+		path := fmt.Sprintf("/rest/agile/1.0/board/%d/sprint?state=active,future,closed&maxResults=50&startAt=%d", board, start)
+		if err := j.get(ctx, path, &page); err != nil {
+			return nil, err
+		}
+		for _, v := range page.Values {
+			all = append(all, v.toSprint())
+		}
+		if page.IsLast || len(page.Values) == 0 {
+			break
+		}
+		start += len(page.Values)
+	}
+	var open, closed []*Sprint
+	for _, s := range all {
+		if s.State == "closed" {
+			closed = append(closed, s)
+		} else {
+			open = append(open, s)
+		}
+	}
+	for i, k := 0, len(closed)-1; i < k; i, k = i+1, k-1 {
+		closed[i], closed[k] = closed[k], closed[i]
+	}
+	if len(closed) > 10 {
+		closed = closed[:10]
+	}
+	return append(open, closed...), nil
 }
 
 type Issue struct {

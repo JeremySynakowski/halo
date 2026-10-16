@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log"
 	"math"
 	"net/http"
 	"sort"
@@ -64,6 +65,12 @@ func (a *App) Routes() http.Handler {
 	auth("POST /api/clients/{id}/activate", a.activateClient)
 	auth("POST /api/clients/{id}/archive", a.archiveClient)
 	auth("DELETE /api/clients/{id}", a.deleteClient)
+	auth("POST /api/clients/{id}/teams", a.addTeam)
+	auth("POST /api/teams/{id}/activate", a.activateTeam)
+	auth("DELETE /api/teams/{id}", a.deleteTeam)
+	auth("GET /api/sprints", a.sprints)
+	auth("PUT /api/sprint", a.selectSprint)
+	auth("PUT /api/settings", a.setSettings)
 	auth("POST /api/sync", a.sync)
 	auth("POST /api/subjects", a.createSubject)
 	auth("PUT /api/subjects/{id}", a.updateSubject)
@@ -121,8 +128,8 @@ func readJSON(r *http.Request, v any) error {
 	return nil
 }
 
-// withClient exécute f sur le profil client actif, sous verrou, puis enregistre.
-func (a *App) withClient(w http.ResponseWriter, f func(c *Client) (any, int, string)) {
+// withTeam exécute f sur l'équipe active du profil client actif, sous verrou, puis enregistre.
+func (a *App) withTeam(w http.ResponseWriter, f func(c *Client, t *Team) (any, int, string)) {
 	a.st.mu.Lock()
 	defer a.st.mu.Unlock()
 	c := a.st.client(a.st.D.ActiveClient)
@@ -130,8 +137,13 @@ func (a *App) withClient(w http.ResponseWriter, f func(c *Client) (any, int, str
 		fail(w, 400, "Aucun profil client actif.")
 		return
 	}
-	rollover(c, time.Now())
-	res, code, msg := f(c)
+	t := c.team(c.ActiveTeam)
+	if t == nil {
+		fail(w, 400, "Aucune équipe choisie pour ce client.")
+		return
+	}
+	rollover(t, time.Now())
+	res, code, msg := f(c, t)
 	if code != 0 {
 		fail(w, code, msg)
 		return
@@ -275,16 +287,23 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) {
 
 // ---------- état ----------
 
+type teamSummary struct {
+	ID               string `json:"id"`
+	BoardID          int    `json:"boardId"`
+	BoardName        string `json:"boardName"`
+	SelectedSprintID int    `json:"selectedSprintId"`
+}
+
 type clientSummary struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	JiraURL     string `json:"jiraUrl"`
-	Email       string `json:"email"`
-	TokenHint   string `json:"tokenHint"`
-	TokenExpiry string `json:"tokenExpiry"`
-	BoardID     int    `json:"boardId"`
-	BoardName   string `json:"boardName"`
-	Archived    bool   `json:"archived"`
+	ID          string        `json:"id"`
+	Name        string        `json:"name"`
+	JiraURL     string        `json:"jiraUrl"`
+	Email       string        `json:"email"`
+	TokenHint   string        `json:"tokenHint"`
+	TokenExpiry string        `json:"tokenExpiry"`
+	Archived    bool          `json:"archived"`
+	ActiveTeam  string        `json:"activeTeam"`
+	Teams       []teamSummary `json:"teams"`
 }
 
 type photoSummary struct {
@@ -294,8 +313,16 @@ type photoSummary struct {
 	SprintName string `json:"sprintName"`
 }
 
+func summarizeTeam(t *Team) teamSummary {
+	return teamSummary{t.ID, t.BoardID, t.BoardName, t.SelectedSprintID}
+}
+
 func summarize(c *Client) clientSummary {
-	return clientSummary{c.ID, c.Name, c.JiraURL, c.Email, c.TokenHint, c.TokenExpiry, c.BoardID, c.BoardName, c.Archived}
+	teams := []teamSummary{}
+	for _, t := range c.Teams {
+		teams = append(teams, summarizeTeam(t))
+	}
+	return clientSummary{c.ID, c.Name, c.JiraURL, c.Email, c.TokenHint, c.TokenExpiry, c.Archived, c.ActiveTeam, teams}
 }
 
 func (a *App) state(w http.ResponseWriter, r *http.Request) {
@@ -303,10 +330,11 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 	defer a.st.mu.Unlock()
 	now := time.Now()
 	out := map[string]any{
-		"today":   now.Format(dateFmt),
-		"weekend": isWeekend(now),
+		"today":       now.Format(dateFmt),
+		"weekend":     isWeekend(now),
+		"syncMinutes": a.st.D.SyncMinutes,
 	}
-	var clients []clientSummary
+	clients := []clientSummary{}
 	for _, c := range a.st.D.Clients {
 		clients = append(clients, summarize(c))
 	}
@@ -316,9 +344,7 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, out)
 		return
 	}
-	if rollover(c, now) {
-		_ = a.st.Save()
-	}
+	out["client"] = summarize(c)
 	var warnings []string
 	if c.TokenExpiry != "" {
 		if exp, err := time.ParseInLocation(dateFmt, c.TokenExpiry, now.Location()); err == nil {
@@ -327,19 +353,28 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if c.LastSyncError != "" {
-		warnings = append(warnings, c.LastSyncError)
+	t := c.team(c.ActiveTeam)
+	if t == nil {
+		out["warnings"] = warnings
+		writeJSON(w, out)
+		return
 	}
-	var photos []photoSummary
-	for _, p := range c.Photos {
+	if rollover(t, now) {
+		_ = a.st.Save()
+	}
+	if t.LastSyncError != "" {
+		warnings = append(warnings, t.LastSyncError)
+	}
+	photos := []photoSummary{}
+	for _, p := range t.Photos {
 		photos = append(photos, photoSummary{p.ID, p.Date, p.SprintID, p.SprintName})
 	}
 	sort.Slice(photos, func(i, j int) bool { return photos[i].Date > photos[j].Date })
-	_, photoToday := a.photoOn(c, now.Format(dateFmt))
+	_, photoToday := photoOn(t, now.Format(dateFmt))
 	// Météo des sujets à la dernière photo d'un jour précédent, pour signaler les dégradations (MET-04).
 	prevWeather := map[string]string{}
 	var prev *Photo
-	for _, p := range c.Photos {
+	for _, p := range t.Photos {
 		if !p.Replaced && p.Date < now.Format(dateFmt) && (prev == nil || p.Date > prev.Date) {
 			prev = p
 		}
@@ -349,15 +384,26 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 			prevWeather[s.ID] = s.Weather
 		}
 	}
+	subjects := []*Subject{}
+	for _, s := range t.Subjects {
+		if inSprint(s, t) {
+			subjects = append(subjects, s)
+		}
+	}
+	members := t.Members
+	if members == nil {
+		members = []*Member{}
+	}
 	out["active"] = map[string]any{
 		"prevWeather": prevWeather,
 		"client":      summarize(c),
-		"sprint":      c.Sprint,
-		"lastSync":    c.LastSync,
-		"subjects":    c.Subjects,
-		"members":     c.Members,
-		"daily":       c.Daily,
-		"team":        teamStats(c),
+		"teamInfo":    summarizeTeam(t),
+		"sprint":      t.Sprint,
+		"lastSync":    t.LastSync,
+		"subjects":    subjects,
+		"members":     members,
+		"daily":       t.Daily,
+		"team":        teamStats(t),
 		"photos":      photos,
 		"photoToday":  photoToday,
 		"warnings":    warnings,
@@ -365,8 +411,8 @@ func (a *App) state(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
-func (a *App) photoOn(c *Client, date string) (int, bool) {
-	for i, p := range c.Photos {
+func photoOn(t *Team, date string) (int, bool) {
+	for i, p := range t.Photos {
 		if p.Date == date && !p.Replaced {
 			return i, true
 		}
@@ -382,8 +428,6 @@ type clientInput struct {
 	Email       string `json:"email"`
 	Token       string `json:"token"`
 	TokenExpiry string `json:"tokenExpiry"`
-	BoardID     int    `json:"boardId"`
-	BoardName   string `json:"boardName"`
 }
 
 func tokenHint(t string) string {
@@ -425,7 +469,6 @@ func (a *App) createClient(w http.ResponseWriter, r *http.Request) {
 	a.st.mu.Lock()
 	a.st.D.Clients = append(a.st.D.Clients, c)
 	a.st.D.ActiveClient = c.ID
-	rollover(c, time.Now())
 	err = a.st.Save()
 	a.st.mu.Unlock()
 	if err != nil {
@@ -521,12 +564,11 @@ func (a *App) updateClient(w http.ResponseWriter, r *http.Request) {
 		c.Name = strings.TrimSpace(in.Name)
 	}
 	c.TokenExpiry = in.TokenExpiry
-	if in.BoardID != 0 && in.BoardID != c.BoardID {
-		c.BoardID, c.BoardName, c.Sprint = in.BoardID, in.BoardName, nil
-	}
 	if credsChanged {
 		c.JiraURL, c.Email, c.TokenEnc, c.TokenHint, c.Archived = url, email, enc, hint, false
-		c.LastSyncError = ""
+		for _, t := range c.Teams {
+			t.LastSyncError = ""
+		}
 	}
 	if err := a.st.Save(); err != nil {
 		fail(w, 500, err.Error())
@@ -581,46 +623,241 @@ func (a *App) deleteClient(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
+// ---------- équipes et sprints ----------
+
+func (a *App) addTeam(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		BoardID   int    `json:"boardId"`
+		BoardName string `json:"boardName"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	a.st.mu.Lock()
+	defer a.st.mu.Unlock()
+	c := a.st.client(r.PathValue("id"))
+	if c == nil {
+		fail(w, 404, "Profil client introuvable.")
+		return
+	}
+	if in.BoardID == 0 {
+		fail(w, 400, "Choisissez un board.")
+		return
+	}
+	for _, t := range c.Teams {
+		if t.BoardID == in.BoardID {
+			c.ActiveTeam = t.ID
+			_ = a.st.Save()
+			writeJSON(w, summarizeTeam(t))
+			return
+		}
+	}
+	t := &Team{ID: newID(), BoardID: in.BoardID, BoardName: in.BoardName}
+	rollover(t, time.Now())
+	c.Teams = append(c.Teams, t)
+	c.ActiveTeam = t.ID
+	a.st.D.ActiveClient = c.ID
+	if err := a.st.Save(); err != nil {
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, summarizeTeam(t))
+}
+
+func (a *App) activateTeam(w http.ResponseWriter, r *http.Request) {
+	a.st.mu.Lock()
+	defer a.st.mu.Unlock()
+	c := a.st.client(a.st.D.ActiveClient)
+	if c == nil || c.team(r.PathValue("id")) == nil {
+		fail(w, 404, "Équipe introuvable.")
+		return
+	}
+	c.ActiveTeam = r.PathValue("id")
+	_ = a.st.Save()
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (a *App) deleteTeam(w http.ResponseWriter, r *http.Request) {
+	a.st.mu.Lock()
+	defer a.st.mu.Unlock()
+	c := a.st.client(a.st.D.ActiveClient)
+	if c == nil {
+		fail(w, 404, "Profil client introuvable.")
+		return
+	}
+	id := r.PathValue("id")
+	out := c.Teams[:0]
+	for _, t := range c.Teams {
+		if t.ID != id {
+			out = append(out, t)
+		}
+	}
+	c.Teams = out
+	if c.ActiveTeam == id {
+		c.ActiveTeam = ""
+		if len(out) > 0 {
+			c.ActiveTeam = out[0].ID
+		}
+	}
+	_ = a.st.Save()
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// activeIDs renvoie le client et l'équipe actifs, ainsi que le board de l'équipe.
+func (a *App) activeIDs() (clientID, teamID string, board int, err error) {
+	a.st.mu.Lock()
+	defer a.st.mu.Unlock()
+	c := a.st.client(a.st.D.ActiveClient)
+	if c == nil {
+		return "", "", 0, errors.New("Aucun profil client actif.")
+	}
+	t := c.team(c.ActiveTeam)
+	if t == nil {
+		return "", "", 0, errors.New("Aucune équipe choisie pour ce client.")
+	}
+	return c.ID, t.ID, t.BoardID, nil
+}
+
+func (a *App) sprints(w http.ResponseWriter, r *http.Request) {
+	cid, _, board, err := a.activeIDs()
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	j, err := a.credentials(cid)
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+	list, err := j.Sprints(ctx, board)
+	if err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, list)
+}
+
+func (a *App) selectSprint(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		SprintID int `json:"sprintId"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		t.SelectedSprintID = in.SprintID
+		return summarizeTeam(t), 0, ""
+	})
+}
+
+func (a *App) setSettings(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		SyncMinutes int `json:"syncMinutes"`
+	}
+	if err := readJSON(r, &in); err != nil {
+		fail(w, 400, err.Error())
+		return
+	}
+	if in.SyncMinutes < 0 || in.SyncMinutes > 240 {
+		fail(w, 400, "Intervalle de synchronisation invalide.")
+		return
+	}
+	a.st.mu.Lock()
+	defer a.st.mu.Unlock()
+	a.st.D.SyncMinutes = in.SyncMinutes
+	_ = a.st.Save()
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
 // ---------- synchronisation Jira ----------
 
+// runSync synchronise l'équipe active : le sprint choisi, ou le sprint actif du board en mode automatique.
 func (a *App) runSync(ctx context.Context) ([]string, error) {
-	a.st.mu.Lock()
-	id := a.st.D.ActiveClient
-	c := a.st.client(id)
-	if c == nil {
-		a.st.mu.Unlock()
-		return nil, errors.New("Aucun profil client actif.")
-	}
-	board := c.BoardID
-	a.st.mu.Unlock()
-	if board == 0 {
-		return nil, errors.New("Aucun board Jira choisi pour ce client.")
-	}
-	j, err := a.credentials(id)
+	cid, tid, board, err := a.activeIDs()
 	if err != nil {
 		return nil, err
 	}
-	sprint, err := j.ActiveSprint(ctx, board)
+	return a.syncTeam(ctx, cid, tid, board)
+}
+
+func (a *App) syncTeam(ctx context.Context, cid, tid string, board int) ([]string, error) {
+	j, err := a.credentials(cid)
+	if err != nil {
+		return nil, err
+	}
+	a.st.mu.Lock()
+	selected := 0
+	if c := a.st.client(cid); c != nil {
+		if t := c.team(tid); t != nil {
+			selected = t.SelectedSprintID
+		}
+	}
+	a.st.mu.Unlock()
+
+	var sprint *Sprint
+	if selected != 0 {
+		sprint, err = j.Sprint(ctx, selected)
+	} else {
+		sprint, err = j.ActiveSprint(ctx, board)
+	}
 	var issues []Issue
 	if err == nil && sprint != nil {
 		issues, err = j.SprintIssues(ctx, sprint.ID)
 	}
 	a.st.mu.Lock()
 	defer a.st.mu.Unlock()
-	c = a.st.client(id)
-	if c == nil {
-		return nil, errors.New("Profil client supprimé pendant la synchronisation.")
+	c := a.st.client(cid)
+	var t *Team
+	if c != nil {
+		t = c.team(tid)
+	}
+	if t == nil {
+		return nil, errors.New("Équipe supprimée pendant la synchronisation.")
 	}
 	if err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			err = errors.New("Jira n'a pas répondu à temps.")
 		}
-		c.LastSyncError = "Dernière synchronisation Jira en échec : " + err.Error()
+		t.LastSyncError = "Dernière synchronisation Jira en échec : " + err.Error()
 		_ = a.st.Save()
 		return nil, err
 	}
-	missing := applySync(c, sprint, issues, time.Now())
+	missing := applySync(t, c.JiraURL, sprint, issues, time.Now())
 	return missing, a.st.Save()
+}
+
+// autoSync synchronise périodiquement l'équipe affichée, tant que l'outil tourne.
+func (a *App) autoSync() {
+	var lastAttempt time.Time
+	for range time.Tick(30 * time.Second) {
+		a.st.mu.Lock()
+		minutes := a.st.D.SyncMinutes
+		var last time.Time
+		ok := false
+		if c := a.st.client(a.st.D.ActiveClient); c != nil && !c.Archived {
+			if t := c.team(c.ActiveTeam); t != nil {
+				last, ok = t.LastSync, true
+			}
+		}
+		a.st.mu.Unlock()
+		if !ok || minutes <= 0 {
+			continue
+		}
+		period := time.Duration(minutes) * time.Minute
+		if time.Since(last) < period || time.Since(lastAttempt) < period {
+			continue
+		}
+		lastAttempt = time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		if _, err := a.runSync(ctx); err != nil {
+			log.Printf("synchronisation automatique en échec : %v", err)
+		}
+		cancel()
+	}
 }
 
 func (a *App) sync(w http.ResponseWriter, r *http.Request) {
@@ -642,7 +879,7 @@ func (a *App) createSubject(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
 		now := time.Now()
 		if strings.TrimSpace(in.Title) == "" || strings.TrimSpace(in.Objective) == "" || in.TargetDate == "" {
 			return nil, 400, "Titre, objectif et date cible sont obligatoires."
@@ -659,7 +896,10 @@ func (a *App) createSubject(w http.ResponseWriter, r *http.Request) {
 		s := &Subject{ID: newID(), Title: strings.TrimSpace(in.Title), Objective: strings.TrimSpace(in.Objective),
 			Owner: strings.TrimSpace(in.Owner), TargetDate: in.TargetDate, InitialTargetDate: in.TargetDate,
 			Weather: in.Weather, Status: "actif", CreatedAt: now}
-		c.Subjects = append(c.Subjects, s)
+		if t.Sprint != nil {
+			s.SprintIDs = []int{t.Sprint.ID}
+		}
+		t.Subjects = append(t.Subjects, s)
 		return s, 0, ""
 	})
 }
@@ -672,8 +912,8 @@ func (a *App) updateSubject(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
-		s := c.subject(r.PathValue("id"))
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		s := t.subject(r.PathValue("id"))
 		if s == nil {
 			return nil, 404, "Sujet introuvable."
 		}
@@ -725,8 +965,8 @@ func (a *App) reviseSubject(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
-		s := c.subject(r.PathValue("id"))
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		s := t.subject(r.PathValue("id"))
 		if s == nil {
 			return nil, 404, "Sujet introuvable."
 		}
@@ -754,8 +994,8 @@ func (a *App) addAlert(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
-		s := c.subject(r.PathValue("id"))
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		s := t.subject(r.PathValue("id"))
 		if s == nil {
 			return nil, 404, "Sujet introuvable."
 		}
@@ -774,8 +1014,8 @@ func (a *App) resolveAlert(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
-		s := c.subject(r.PathValue("id"))
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		s := t.subject(r.PathValue("id"))
 		if s == nil {
 			return nil, 404, "Sujet introuvable."
 		}
@@ -796,8 +1036,8 @@ func (a *App) setSubjectStatus(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
-		s := c.subject(r.PathValue("id"))
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		s := t.subject(r.PathValue("id"))
 		if s == nil {
 			return nil, 404, "Sujet introuvable."
 		}
@@ -820,18 +1060,18 @@ func (a *App) addMember(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
 		name := strings.TrimSpace(in.Name)
 		if name == "" {
 			return nil, 400, "Le nom est obligatoire."
 		}
-		for _, m := range c.Members {
+		for _, m := range t.Members {
 			if strings.EqualFold(m.Name, name) {
 				return nil, 400, "Ce membre existe déjà."
 			}
 		}
 		m := &Member{ID: newID(), Name: name, Active: true}
-		c.Members = append(c.Members, m)
+		t.Members = append(t.Members, m)
 		return m, 0, ""
 	})
 }
@@ -845,8 +1085,8 @@ func (a *App) updateMember(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
-		m := c.member(r.PathValue("id"))
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		m := t.member(r.PathValue("id"))
 		if m == nil {
 			return nil, 404, "Membre introuvable."
 		}
@@ -869,17 +1109,17 @@ func (a *App) setPersonal(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
-		m := c.member(in.MemberID)
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		m := t.member(in.MemberID)
 		if m == nil || !m.Active {
 			return nil, 404, "Membre introuvable."
 		}
 		if !validWeather(in.Weather) {
 			return nil, 400, "Météo inconnue."
 		}
-		c.Daily.Personal[m.ID] = &Personal{Weather: in.Weather, Comment: strings.TrimSpace(in.Comment),
+		t.Daily.Personal[m.ID] = &Personal{Weather: in.Weather, Comment: strings.TrimSpace(in.Comment),
 			NeedHelp: in.NeedHelp && in.Weather == "orage", BySM: in.BySM, At: time.Now()}
-		delete(c.Daily.Absent, m.ID)
+		delete(t.Daily.Absent, m.ID)
 		return nil, 0, ""
 	})
 }
@@ -893,15 +1133,15 @@ func (a *App) setAbsent(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
-		if c.member(in.MemberID) == nil {
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		if t.member(in.MemberID) == nil {
 			return nil, 404, "Membre introuvable."
 		}
 		if in.Absent {
-			c.Daily.Absent[in.MemberID] = true
-			delete(c.Daily.Personal, in.MemberID)
+			t.Daily.Absent[in.MemberID] = true
+			delete(t.Daily.Personal, in.MemberID)
 		} else {
-			delete(c.Daily.Absent, in.MemberID)
+			delete(t.Daily.Absent, in.MemberID)
 		}
 		return nil, 0, ""
 	})
@@ -913,8 +1153,8 @@ func (a *App) setKeyPoints(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, err.Error())
 		return
 	}
-	a.withClient(w, func(c *Client) (any, int, string) {
-		c.Daily.KeyPoints = in.Text
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		t.Daily.KeyPoints = in.Text
 		return nil, 0, ""
 	})
 }
@@ -934,22 +1174,26 @@ func (a *App) takePhoto(w http.ResponseWriter, r *http.Request) {
 	}
 	a.st.mu.Lock()
 	c := a.st.client(a.st.D.ActiveClient)
-	if c == nil {
+	var t *Team
+	if c != nil {
+		t = c.team(c.ActiveTeam)
+	}
+	if t == nil {
 		a.st.mu.Unlock()
-		fail(w, 400, "Aucun profil client actif.")
+		fail(w, 400, "Aucune équipe choisie.")
 		return
 	}
-	if _, exists := a.photoOn(c, now.Format(dateFmt)); exists && !in.Replace {
+	if _, exists := photoOn(t, now.Format(dateFmt)); exists && !in.Replace {
 		a.st.mu.Unlock()
 		fail(w, 409, "Une photo du jour existe déjà pour aujourd'hui.")
 		return
 	}
-	hasBoard := c.BoardID != 0 && !c.Archived
+	canSync := !c.Archived
 	a.st.mu.Unlock()
 
 	// Synchronisation Jira préalable, limitée à 10 secondes (PHO-14).
 	warning := ""
-	if hasBoard {
+	if canSync {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		if _, err := a.runSync(ctx); err != nil {
 			warning = "Synchronisation Jira impossible au moment de la photo"
@@ -957,36 +1201,42 @@ func (a *App) takePhoto(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}
 
-	a.withClient(w, func(c *Client) (any, int, string) {
-		if i, exists := a.photoOn(c, now.Format(dateFmt)); exists {
-			c.Photos[i].Replaced = true
+	a.withTeam(w, func(c *Client, t *Team) (any, int, string) {
+		if i, exists := photoOn(t, now.Format(dateFmt)); exists {
+			t.Photos[i].Replaced = true
 		}
-		if warning != "" && !c.LastSync.IsZero() {
-			warning += " : données Jira du " + c.LastSync.Format("02/01/2006 à 15:04") + "."
+		if warning != "" && !t.LastSync.IsZero() {
+			warning += " : données Jira du " + t.LastSync.Format("02/01/2006 à 15:04") + "."
 		} else if warning != "" {
 			warning += "."
 		}
-		p := buildPhoto(c, now, warning)
-		c.Photos = append(c.Photos, p)
+		p := buildPhoto(c, t, now, warning)
+		t.Photos = append(t.Photos, p)
 		return p, 0, ""
 	})
+}
+
+// activeTeam renvoie l'équipe active ; l'appelant détient a.st.mu.
+func (a *App) activeTeam() (*Client, *Team) {
+	c := a.st.client(a.st.D.ActiveClient)
+	if c == nil {
+		return nil, nil
+	}
+	return c, c.team(c.ActiveTeam)
 }
 
 func (a *App) photos(w http.ResponseWriter, r *http.Request) {
 	a.st.mu.Lock()
 	defer a.st.mu.Unlock()
-	c := a.st.client(a.st.D.ActiveClient)
-	if c == nil {
-		writeJSON(w, []any{})
+	_, t := a.activeTeam()
+	out := []*Photo{}
+	if t == nil {
+		writeJSON(w, out)
 		return
 	}
 	id := r.URL.Query().Get("id")
-	var out []*Photo
-	for _, p := range c.Photos {
-		if p.Replaced {
-			continue
-		}
-		if id != "" && p.ID != id {
+	for _, p := range t.Photos {
+		if p.Replaced || (id != "" && p.ID != id) {
 			continue
 		}
 		out = append(out, p)
@@ -1000,23 +1250,21 @@ func (a *App) photos(w http.ResponseWriter, r *http.Request) {
 func (a *App) exportJSON(w http.ResponseWriter, r *http.Request) {
 	a.st.mu.Lock()
 	defer a.st.mu.Unlock()
-	c := a.st.client(a.st.D.ActiveClient)
-	if c == nil {
-		fail(w, 400, "Aucun profil client actif.")
+	c, t := a.activeTeam()
+	if t == nil {
+		fail(w, 400, "Aucune équipe active.")
 		return
 	}
-	cp := *c
-	cp.TokenEnc, cp.TokenHint = "", ""
 	w.Header().Set("Content-Disposition", `attachment; filename="meteo-equipe-historique.json"`)
-	writeJSON(w, cp)
+	writeJSON(w, map[string]any{"client": c.Name, "jiraUrl": c.JiraURL, "equipe": t})
 }
 
 func (a *App) exportCSV(w http.ResponseWriter, r *http.Request) {
 	a.st.mu.Lock()
 	defer a.st.mu.Unlock()
-	c := a.st.client(a.st.D.ActiveClient)
-	if c == nil {
-		fail(w, 400, "Aucun profil client actif.")
+	_, t := a.activeTeam()
+	if t == nil {
+		fail(w, 400, "Aucune équipe active.")
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
@@ -1025,7 +1273,7 @@ func (a *App) exportCSV(w http.ResponseWriter, r *http.Request) {
 	cw := csv.NewWriter(w)
 	cw.Comma = ';'
 	cw.Write([]string{"date", "sprint", "type", "nom", "cle_jira", "meteo", "objectif_du_jour", "date_cible", "date_cible_initiale", "revisions", "alertes_ouvertes"})
-	for _, p := range c.Photos {
+	for _, p := range t.Photos {
 		if p.Replaced {
 			continue
 		}

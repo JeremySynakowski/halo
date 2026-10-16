@@ -10,7 +10,7 @@ const W = {
 const ORDER = ['soleil', 'nuage', 'brouillard', 'orage'];
 const GRAV = { orage: 0, brouillard: 1, nuage: 2, soleil: 3 };
 
-const S = { state: null, view: 'board', presenting: false, filter: '', missingMembers: [], historySprint: null };
+const S = { state: null, view: 'board', presenting: false, filter: '', missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -113,26 +113,48 @@ function renderAuth(setup) {
 async function load() {
   S.state = await api('GET', '/state');
   render();
+  if (!S.synced && active()) { S.synced = true; doSync(true); }
 }
+
+// Rafraîchit l'affichage chaque minute (la synchronisation Jira automatique tourne côté serveur),
+// sauf pendant une saisie ou quand une fenêtre est ouverte.
+setInterval(() => {
+  if (!S.state || !active() || document.hidden) return;
+  if (document.querySelector('.overlay, .personal-overlay')) return;
+  const el = document.activeElement;
+  if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
+  if (S.view === 'history') return;
+  api('GET', '/state').then(st => { S.state = st; render(); }).catch(() => {});
+}, 60000);
 async function refresh() { await run(load); }
 
 // ---------- Structure générale ----------
 function active() { return S.state && S.state.active; }
 
 function render() {
+  if (!S.state.client) return renderOnboarding();
   const a = active();
-  if (!a) return renderOnboarding();
+  if (!a) return renderNoTeam();
   const c = a.client;
   const sprint = a.sprint;
+  const ti = a.teamInfo;
   const clients = S.state.clients || [];
+  const auto = ti.selectedSprintId === 0;
   $('#app').innerHTML = `
   <header class="top">
     <span class="brand">⛅ Météo équipe</span>
     <span class="client" title="Client actif">${esc(c.name)}${c.archived ? ' (archivé)' : ''}</span>
     ${clients.length > 1 ? `<select id="clientSel" class="cfg" aria-label="Changer de client" style="width:auto">
       ${clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-    <span class="muted small">${sprint ? `${esc(sprint.name)} · fin le ${fmtDate(sprint.end)}` : 'Aucun sprint actif'}</span>
-    <span class="muted small cfg">Jira : ${a.lastSync && !a.lastSync.startsWith('0001') ? 'synchronisé le ' + fmtTime(a.lastSync) : 'jamais synchronisé'}</span>
+    <select id="teamSel" aria-label="Équipe" style="width:auto;max-width:220px" title="Équipe (board Jira)">
+      ${c.teams.map(t => `<option value="${t.id}" ${t.id === ti.id ? 'selected' : ''}>👥 ${esc(t.boardName)}</option>`).join('')}
+      <option value="__add" class="cfg">＋ Ajouter une équipe…</option></select>
+    <select id="sprintSel" aria-label="Sprint" style="width:auto;max-width:300px" title="Sprint affiché">
+      <option value="0" ${auto ? 'selected' : ''}>🔁 Sprint actif (auto)${auto && sprint ? ' : ' + esc(sprint.name) : ''}</option>
+      ${!auto && sprint ? `<option value="${sprint.id}" selected>${esc(sprint.name)}</option>` : ''}
+    </select>
+    <span class="muted small">${sprint ? `fin le ${fmtDate(sprint.end)}${sprint.state === 'closed' ? ' (terminé)' : sprint.state === 'future' ? ' (à venir)' : ''}` : 'Aucun sprint actif'}</span>
+    <span class="muted small cfg" title="Synchronisation automatique ${S.state.syncMinutes ? 'toutes les ' + S.state.syncMinutes + ' min' : 'désactivée'}">Jira : ${a.lastSync && !a.lastSync.startsWith('0001') ? 'synchronisé à ' + new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais synchronisé'}${S.state.syncMinutes ? ' · auto ' + S.state.syncMinutes + ' min' : ''}</span>
     <span class="spacer"></span>
     <button class="btn cfg" id="syncBtn">🔄 Synchroniser</button>
     <button class="btn" id="presentBtn">${S.presenting ? '✖ Quitter la présentation' : '🖥️ Mode présentation'}</button>
@@ -151,7 +173,17 @@ function render() {
     b.classList.toggle('active', b.dataset.v === S.view);
     b.addEventListener('click', () => { S.view = b.dataset.v; render(); });
   });
-  $('#clientSel')?.addEventListener('change', e => run(async () => { await api('POST', `/clients/${e.target.value}/activate`); S.view = 'board'; await load(); doSync(true); }));
+  $('#clientSel')?.addEventListener('change', e => run(async () => { await api('POST', `/clients/${e.target.value}/activate`); S.view = 'board'; S.historySprint = null; await load(); doSync(true); }));
+  $('#teamSel').addEventListener('change', e => {
+    if (e.target.value === '__add') { e.target.value = ti.id; return chooseBoard(c.id); }
+    run(async () => { await api('POST', `/teams/${e.target.value}/activate`); S.historySprint = null; await load(); doSync(true); });
+  });
+  $('#sprintSel').addEventListener('change', e => run(async () => {
+    await api('PUT', '/sprint', { sprintId: Number(e.target.value) });
+    S.historySprint = null;
+    await doSync(true);
+  }));
+  fillSprints(ti, sprint);
   $('#syncBtn').addEventListener('click', () => doSync(false));
   $('#presentBtn').addEventListener('click', togglePresent);
   $('#photoBtn').addEventListener('click', takePhoto);
@@ -174,7 +206,7 @@ async function doSync(quiet) {
   try {
     const r = await api('POST', '/sync');
     S.missingMembers = r.missingMembers || [];
-    if (!quiet) toast('Synchronisation Jira terminée.');
+    if (!quiet) { toast('Synchronisation Jira terminée.'); delete S.sprints[active()?.teamInfo?.id]; }
     if (S.missingMembers.length) toast(`${S.missingMembers.length} personne(s) du sprint ne sont pas dans la liste des membres : voir Paramètres.`);
   } catch (e) { toast(e.message, true); }
   await refresh();
@@ -199,6 +231,31 @@ function clientFormFields(c = {}) {
 }
 function readClientForm(f) {
   return { name: f.name.value, jiraUrl: f.jiraUrl.value, email: f.email.value, token: f.token.value, tokenExpiry: f.tokenExpiry.value };
+}
+
+async function fillSprints(ti, sprint) {
+  let list = S.sprints[ti.id];
+  if (!list) {
+    try { list = S.sprints[ti.id] = await api('GET', '/sprints'); } catch (e) { return; }
+  }
+  const sel = $('#sprintSel');
+  if (!sel) return;
+  const label = { active: 'en cours', future: 'à venir', closed: 'terminé' };
+  const opts = list.map(x => `<option value="${x.id}" ${ti.selectedSprintId === x.id ? 'selected' : ''}>${esc(x.name)} — ${label[x.state] || x.state}${x.start ? ' (' + fmtShort(x.start) + ' → ' + fmtShort(x.end) + ')' : ''}</option>`).join('');
+  sel.innerHTML = `<option value="0" ${ti.selectedSprintId === 0 ? 'selected' : ''}>🔁 Sprint actif (auto)${ti.selectedSprintId === 0 && sprint ? ' : ' + esc(sprint.name) : ''}</option>${opts}`;
+}
+
+function renderNoTeam() {
+  const c = S.state.client;
+  $('#app').innerHTML = `<div class="center"><div class="card" style="width:min(520px,100%)">
+    <h2 style="margin-bottom:6px">⛅ ${esc(c.name)}</h2>
+    <p class="muted">Connecté au Jira du client. Choisissez maintenant l'équipe (board Scrum) à suivre.</p>
+    ${(S.state.warnings || []).map(w => `<div class="banner">⚠️ ${esc(w)}</div>`).join('')}
+    <div class="row"><button class="btn primary big" id="pickTeam">Choisir l'équipe</button>
+    ${(S.state.clients || []).length > 1 ? '<button class="btn" id="otherClient">Changer de client</button>' : ''}</div>
+  </div></div>`;
+  $('#pickTeam').addEventListener('click', () => chooseBoard(c.id));
+  $('#otherClient')?.addEventListener('click', () => { S.state.client = null; renderOnboarding(); });
 }
 
 function renderOnboarding() {
@@ -228,14 +285,14 @@ function renderOnboarding() {
 }
 
 async function chooseBoard(clientId) {
-  const m = modal(`<h2>Choisir le board Scrum</h2><p class="muted">⏳ Chargement des boards…</p>`);
+  const m = modal(`<h2>Choisir l'équipe</h2><p class="muted">⏳ Chargement des boards Scrum…</p>`);
   let boards;
   try { boards = await api('GET', `/clients/${clientId}/boards`); } catch (e) { m.close(); return toast(e.message, true); }
   if (!boards.length) { m.close(); return toast('Aucun board Scrum accessible avec ce compte.', true); }
-  $('.modal', m.el).innerHTML = `<h2>Choisir le board Scrum</h2>
+  $('.modal', m.el).innerHTML = `<h2>Choisir l'équipe (board Scrum)</h2>
     <label class="field"><span>Filtrer</span><input type="text" id="bf" placeholder="Nom du board…"></label>
     <select id="bs" size="10" style="height:auto">${boards.map(b => `<option value="${b.id}">${esc(b.name)} (#${b.id})</option>`).join('')}</select>
-    <div class="actions"><button class="btn" data-close>Plus tard</button><button class="btn primary" id="bok">Utiliser ce board</button></div>`;
+    <div class="actions"><button class="btn" data-close>Plus tard</button><button class="btn primary" id="bok">Suivre cette équipe</button></div>`;
   $$('[data-close]', m.el).forEach(b => b.addEventListener('click', m.close));
   const sel = $('#bs', m.el);
   sel.selectedIndex = 0;
@@ -247,8 +304,10 @@ async function chooseBoard(clientId) {
   $('#bok', m.el).addEventListener('click', () => run(async () => {
     const b = boards.find(x => String(x.id) === sel.value);
     if (!b) return toast('Choisissez un board.', true);
-    await api('PUT', `/clients/${clientId}`, { boardId: b.id, boardName: b.name, tokenExpiry: (S.state.clients.find(c => c.id === clientId) || {}).tokenExpiry || '' });
+    await api('POST', `/clients/${clientId}/teams`, { boardId: b.id, boardName: b.name });
     m.close();
+    S.historySprint = null;
+    await load();
     await doSync(false);
   }));
 }
@@ -282,7 +341,7 @@ function renderBoard() {
   const done = a.subjects.filter(s => s.status === 'termine');
   $('#main').innerHTML = `
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
-    ${!a.client.boardId && !a.client.archived ? `<div class="banner cfg">Aucun board Jira choisi pour ce client. <button class="btn" id="pickBoard">Choisir le board</button></div>` : ''}
+
     <div class="summary">
       <div class="card"><h3>Sujets par météo</h3>${countsHTML(counts)}</div>
       <div class="card"><h3>Météo de l'équipe</h3><div style="margin-top:8px">${teamCardHTML(a.team)}</div></div>
@@ -302,7 +361,7 @@ function renderBoard() {
       ${list.length ? `<table class="subjects"><thead><tr>
         <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th style="width:22%">Objectif du jour</th><th>Date cible</th><th></th>
       </tr></thead><tbody>${list.map(s => subjectRow(s, a, today)).join('')}</tbody></table>`
-      : `<p class="muted">Aucun sujet${S.filter ? ' pour ce filtre' : ''}. ${a.client.boardId ? 'Lancez une synchronisation Jira ou ajoutez un sujet.' : ''}</p>`}
+      : `<p class="muted">Aucun sujet${S.filter ? ' pour ce filtre' : ''}. Lancez une synchronisation Jira ou ajoutez un sujet.</p>`}
       ${done.length ? `<details style="margin-top:12px"><summary class="muted">${done.length} sujet(s) terminé(s)</summary>
         <ul>${done.map(s => `<li>${esc(s.jiraKey ? s.jiraKey + ' ' : '')}${esc(s.title)} <button class="btn link" data-reopen="${s.id}">Réactiver</button></li>`).join('')}</ul></details>` : ''}
     </div>
@@ -312,7 +371,6 @@ function renderBoard() {
       <textarea id="kp" rows="4" placeholder="- Décision : …&#10;- Blocage : …&#10;- Action : …">${esc(a.daily.keyPoints)}</textarea>
     </div>`;
 
-  $('#pickBoard')?.addEventListener('click', () => chooseBoard(a.client.id));
   $('#filter').addEventListener('change', e => { S.filter = e.target.value; renderBoard(); });
   $('#addSubject').addEventListener('click', newSubject);
   let kpTimer;
@@ -594,7 +652,7 @@ function syntheseHTML(p) {
     <div style="margin-top:4px;color:#4a5568">${t.responses} réponse(s) sur ${t.present} présent(s)</div>`;
   return `<div class="synthese" id="synth">
     <div class="s-head">
-      <div><h1>⛅ Météo du jour — ${esc(p.clientName)}</h1><div style="margin-top:4px;font-size:16px">${esc(p.sprintName)}</div></div>
+      <div><h1>⛅ Météo du jour — ${esc(p.teamName || p.clientName)}</h1><div style="margin-top:4px;font-size:16px">${p.teamName ? esc(p.clientName) + ' · ' : ''}${esc(p.sprintName)}</div></div>
       <div class="meta"><b style="font-size:16px;color:#1c2433">${fmtLong(p.date)}</b><br>${p.sprintId ? `${p.daysLeft} jour(s) ouvré(s) restant(s) dans le sprint` : ''}</div>
     </div>
     ${p.syncWarning ? `<div class="warn">⚠️ ${esc(p.syncWarning)}</div>` : ''}
@@ -709,7 +767,7 @@ async function renderHistory() {
         <a class="btn" href="/api/export.csv">⬇ CSV</a><a class="btn" href="/api/export.json">⬇ JSON</a>
       </div>
       <div class="synth-wrap"><div class="synthese" id="overview" style="width:auto;min-width:900px">
-        <div class="s-head"><div><h1>Vue d'ensemble — ${esc(cur.name)}</h1><div>${esc(a.client.name)}</div></div><div class="meta">${ps.length} photo(s)</div></div>
+        <div class="s-head"><div><h1>Vue d'ensemble — ${esc(cur.name)}</h1><div>${esc(a.client.name)} · ${esc(a.teamInfo.boardName)}</div></div><div class="meta">${ps.length} photo(s)</div></div>
         <div class="timeline"><table>
           <thead><tr><th>Sujet</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}</tr></thead>
           <tbody>
@@ -781,21 +839,27 @@ function renderSettings() {
       ${clients.map(c => `<div class="card" style="margin-bottom:10px;box-shadow:none">
         <div class="row"><b>${esc(c.name)}</b>${c.id === a.client.id ? '<span class="chip">Actif</span>' : ''}${c.archived ? '<span class="chip">Archivé</span>' : ''}</div>
         <div class="small muted">${esc(c.jiraUrl)} · ${esc(c.email)} · jeton ${esc(c.tokenHint || 'aucun')}${c.tokenExpiry ? ` (expire le ${fmtDate(c.tokenExpiry)})` : ''}</div>
-        <div class="small muted">Board : ${c.boardName ? esc(c.boardName) + ' (#' + c.boardId + ')' : 'non choisi'}</div>
+        <div class="small" style="margin-top:6px">Équipes : ${c.teams.length ? c.teams.map(t => `<span class="chip">👥 ${esc(t.boardName)}${c.id === a.client.id ? ` <button class="btn link small" data-delteam="${t.id}" title="Retirer cette équipe" aria-label="Retirer ${esc(t.boardName)}">✕</button>` : ''}</span>`).join(' ') : '<span class="muted">aucune</span>'}</div>
         <div class="row" style="margin-top:8px">
           ${c.id !== a.client.id ? `<button class="btn" data-activate="${c.id}">Activer</button>` : ''}
           <button class="btn" data-edit="${c.id}">Modifier</button>
-          ${c.archived ? '' : `<button class="btn" data-board="${c.id}">Choisir le board</button><button class="btn" data-archive="${c.id}">Archiver</button>`}
+          ${c.archived ? '' : `<button class="btn" data-board="${c.id}">＋ Équipe</button><button class="btn" data-archive="${c.id}">Archiver</button>`}
           <button class="btn danger" data-delete="${c.id}">Supprimer</button>
         </div></div>`).join('')}
     </div>
     <div class="card">
-      <h2 style="margin-bottom:10px">Membres de l'équipe — ${esc(a.client.name)}</h2>
+      <h2 style="margin-bottom:10px">Membres — ${esc(a.teamInfo.boardName)}</h2>
       ${missing.length ? `<div class="banner">Présents dans le sprint Jira mais pas dans la liste : ${missing.map(n => `<button class="btn link" data-addm="${esc(n)}">＋ ${esc(n)}</button>`).join(' ')}</div>` : ''}
       <form id="am" class="row" style="margin-bottom:12px"><input type="text" name="name" placeholder="Nom du membre" required style="flex:1"><button class="btn">Ajouter</button></form>
       ${a.members.length ? `<table class="subjects"><tbody>${a.members.map(m => `<tr>
         <td><input class="inline" data-rename="${m.id}" value="${esc(m.name)}" aria-label="Nom"></td>
         <td style="width:140px"><label class="row small"><input type="checkbox" data-activem="${m.id}" ${m.active ? 'checked' : ''}> Actif</label></td></tr>`).join('')}</tbody></table>` : '<p class="muted">Aucun membre.</p>'}
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:10px">Synchronisation Jira</h2>
+      <label class="field"><span>Synchronisation automatique de l'équipe affichée (tant que l'outil est ouvert)</span>
+        <select id="syncMin">${[0, 5, 10, 15, 30, 60].map(n => `<option value="${n}" ${S.state.syncMinutes === n ? 'selected' : ''}>${n ? 'Toutes les ' + n + ' minutes' : 'Désactivée'}</option>`).join('')}</select></label>
+      <p class="muted small">Une synchronisation a aussi lieu à l'ouverture, au changement d'équipe ou de sprint, et avant chaque photo du jour.</p>
     </div>
     <div class="card">
       <h2 style="margin-bottom:10px">Sauvegarde et session</h2>
@@ -809,6 +873,12 @@ function renderSettings() {
   $$('[data-activate]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', `/clients/${b.dataset.activate}/activate`); await load(); doSync(true); })));
   $$('[data-edit]').forEach(b => b.addEventListener('click', () => clientModal(clients.find(c => c.id === b.dataset.edit))));
   $$('[data-board]').forEach(b => b.addEventListener('click', () => chooseBoard(b.dataset.board)));
+  $$('[data-delteam]').forEach(b => b.addEventListener('click', async () => {
+    const t = a.client.teams.find(x => x.id === b.dataset.delteam);
+    if (await confirmBox('Retirer l\'équipe', `Les sujets, membres, photos et l'historique de <b>${esc(t.boardName)}</b> seront supprimés définitivement. Pensez à exporter l'historique avant.`, 'Retirer définitivement', true))
+      run(async () => { await api('DELETE', `/teams/${t.id}`); await load(); });
+  }));
+  $('#syncMin').addEventListener('change', e => run(async () => { await api('PUT', '/settings', { syncMinutes: Number(e.target.value) }); toast('Réglage enregistré.'); await load(); }));
   $$('[data-archive]').forEach(b => b.addEventListener('click', async () => {
     if (await confirmBox('Archiver le profil', 'Le jeton d\'API sera supprimé définitivement et la synchronisation arrêtée. L\'historique reste consultable.', 'Archiver', true))
       run(async () => { await api('POST', `/clients/${b.dataset.archive}/archive`); await load(); });

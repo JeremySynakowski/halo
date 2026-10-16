@@ -63,6 +63,7 @@ func main() {
 		log.Print("arrêt demandé par le Scrum Master")
 		os.Exit(0)
 	})
+	go app.autoSync()
 	log.Printf("Météo équipe démarré sur %s (données : %s)", url, dataDir)
 	if os.Getenv("METEO_NO_BROWSER") == "" {
 		go func() {

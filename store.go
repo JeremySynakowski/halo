@@ -37,24 +37,42 @@ type Data struct {
 	PasswordHash string    `json:"passwordHash"`
 	PasswordSalt string    `json:"passwordSalt"`
 	ActiveClient string    `json:"activeClient"`
+	SyncMinutes  int       `json:"syncMinutes"`
 	Clients      []*Client `json:"clients"`
 }
 
+// Client : connexion à l'instance Jira d'un client ; contient une ou plusieurs équipes.
 type Client struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	JiraURL     string `json:"jiraUrl"`
-	Email       string `json:"email"`
-	TokenEnc    string `json:"tokenEnc"`
-	TokenHint   string `json:"tokenHint"`
-	TokenExpiry string `json:"tokenExpiry"`
-	BoardID     int    `json:"boardId"`
-	BoardName   string `json:"boardName"`
-	Archived    bool   `json:"archived"`
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	JiraURL     string  `json:"jiraUrl"`
+	Email       string  `json:"email"`
+	TokenEnc    string  `json:"tokenEnc"`
+	TokenHint   string  `json:"tokenHint"`
+	TokenExpiry string  `json:"tokenExpiry"`
+	Archived    bool    `json:"archived"`
+	ActiveTeam  string  `json:"activeTeam"`
+	Teams       []*Team `json:"teams"`
 
-	Sprint        *Sprint   `json:"sprint"`
-	LastSync      time.Time `json:"lastSync"`
-	LastSyncError string    `json:"lastSyncError"`
+	// Champs de la version 0.1 (un seul board par client), migrés vers Teams au chargement.
+	LegacyBoardID   int        `json:"boardId,omitempty"`
+	LegacyBoardName string     `json:"boardName,omitempty"`
+	LegacySprint    *Sprint    `json:"sprint,omitempty"`
+	LegacySubjects  []*Subject `json:"subjects,omitempty"`
+	LegacyMembers   []*Member  `json:"members,omitempty"`
+	LegacyDaily     *Daily     `json:"daily,omitempty"`
+	LegacyPhotos    []*Photo   `json:"photos,omitempty"`
+}
+
+// Team : une équipe = un board Scrum Jira, avec ses sujets, ses membres et son historique.
+type Team struct {
+	ID               string    `json:"id"`
+	BoardID          int       `json:"boardId"`
+	BoardName        string    `json:"boardName"`
+	SelectedSprintID int       `json:"selectedSprintId"` // 0 = suivre automatiquement le sprint actif
+	Sprint           *Sprint   `json:"sprint"`
+	LastSync         time.Time `json:"lastSync"`
+	LastSyncError    string    `json:"lastSyncError"`
 
 	Subjects []*Subject `json:"subjects"`
 	Members  []*Member  `json:"members"`
@@ -65,6 +83,7 @@ type Client struct {
 type Sprint struct {
 	ID    int    `json:"id"`
 	Name  string `json:"name"`
+	State string `json:"state"`
 	Start string `json:"start"`
 	End   string `json:"end"`
 }
@@ -84,6 +103,7 @@ type Subject struct {
 	DailyObjective     string     `json:"dailyObjective"`
 	PrevDailyObjective string     `json:"prevDailyObjective"`
 	Status             string     `json:"status"` // actif, termine, hors_sprint, archive
+	SprintIDs          []int      `json:"sprintIds"`
 	Revisions          []Revision `json:"revisions"`
 	Alerts             []*Alert   `json:"alerts"`
 	History            []Change   `json:"history"`
@@ -144,6 +164,7 @@ type Photo struct {
 	SprintEnd   string            `json:"sprintEnd"`
 	DaysLeft    int               `json:"daysLeft"`
 	ClientName  string            `json:"clientName"`
+	TeamName    string            `json:"teamName"`
 	Replaced    bool              `json:"replaced"`
 	LastSync    time.Time         `json:"lastSync"`
 	SyncWarning string            `json:"syncWarning"`
@@ -206,7 +227,32 @@ func LoadStore(path string) (*Store, error) {
 	if err := json.Unmarshal(b, &s.D); err != nil {
 		return nil, err
 	}
+	s.migrate()
 	return s, nil
+}
+
+func (s *Store) migrate() {
+	if s.D.SyncMinutes == 0 {
+		s.D.SyncMinutes = 15
+	}
+	for _, c := range s.D.Clients {
+		if len(c.Teams) == 0 && (c.LegacyBoardID != 0 || len(c.LegacySubjects) > 0 || len(c.LegacyMembers) > 0) {
+			t := &Team{ID: newID(), BoardID: c.LegacyBoardID, BoardName: c.LegacyBoardName, Sprint: c.LegacySprint,
+				Subjects: c.LegacySubjects, Members: c.LegacyMembers, Photos: c.LegacyPhotos}
+			if c.LegacyDaily != nil {
+				t.Daily = *c.LegacyDaily
+			}
+			for _, sub := range t.Subjects {
+				if t.Sprint != nil && sub.JiraKey != "" && len(sub.SprintIDs) == 0 {
+					sub.SprintIDs = []int{t.Sprint.ID}
+				}
+			}
+			c.Teams = []*Team{t}
+			c.ActiveTeam = t.ID
+		}
+		c.LegacyBoardID, c.LegacyBoardName, c.LegacySprint = 0, "", nil
+		c.LegacySubjects, c.LegacyMembers, c.LegacyDaily, c.LegacyPhotos = nil, nil, nil, nil
+	}
 }
 
 // Save écrit les données de façon atomique ; l'appelant détient s.mu.
@@ -231,8 +277,17 @@ func (s *Store) client(id string) *Client {
 	return nil
 }
 
-func (c *Client) subject(id string) *Subject {
-	for _, x := range c.Subjects {
+func (c *Client) team(id string) *Team {
+	for _, t := range c.Teams {
+		if t.ID == id {
+			return t
+		}
+	}
+	return nil
+}
+
+func (t *Team) subject(id string) *Subject {
+	for _, x := range t.Subjects {
 		if x.ID == id {
 			return x
 		}
@@ -240,8 +295,8 @@ func (c *Client) subject(id string) *Subject {
 	return nil
 }
 
-func (c *Client) member(id string) *Member {
-	for _, m := range c.Members {
+func (t *Team) member(id string) *Member {
+	for _, m := range t.Members {
 		if m.ID == id {
 			return m
 		}

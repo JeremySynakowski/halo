@@ -22,19 +22,44 @@ func isWeekend(t time.Time) bool {
 }
 
 // rollover remet à zéro les saisies du daily au premier accès d'une nouvelle journée (SUJ-09, MEP-12).
-func rollover(c *Client, now time.Time) bool {
+func rollover(t *Team, now time.Time) bool {
 	today := now.Format(dateFmt)
-	if c.Daily.Date == today {
+	if t.Daily.Date == today {
 		return false
 	}
-	for _, s := range c.Subjects {
+	for _, s := range t.Subjects {
 		if s.DailyObjective != "" {
 			s.PrevDailyObjective = s.DailyObjective
 		}
 		s.DailyObjective = ""
 	}
-	c.Daily = Daily{Date: today, Personal: map[string]*Personal{}, Absent: map[string]bool{}}
+	t.Daily = Daily{Date: today, Personal: map[string]*Personal{}, Absent: map[string]bool{}}
 	return true
+}
+
+// inSprint : le sujet appartient-il au sprint affiché ? Les sujets manuels sans sprint sont toujours visibles.
+func inSprint(s *Subject, t *Team) bool {
+	if len(s.SprintIDs) == 0 {
+		return true
+	}
+	if t.Sprint == nil {
+		return false
+	}
+	for _, id := range s.SprintIDs {
+		if id == t.Sprint.ID {
+			return true
+		}
+	}
+	return false
+}
+
+func addSprint(s *Subject, id int) {
+	for _, x := range s.SprintIDs {
+		if x == id {
+			return
+		}
+	}
+	s.SprintIDs = append(s.SprintIDs, id)
 }
 
 func (s *Subject) record(field, from, to string, now time.Time) {
@@ -54,22 +79,22 @@ func (s *Subject) openAlerts() []*Alert {
 	return out
 }
 
-// applySync intègre le sprint actif et ses tickets ; renvoie les assignés absents de la liste des membres (MEP-02).
-func applySync(c *Client, sprint *Sprint, issues []Issue, now time.Time) []string {
-	c.Sprint = sprint
-	c.LastSync = now
-	c.LastSyncError = ""
+// applySync intègre le sprint affiché et ses tickets ; renvoie les assignés absents de la liste des membres (MEP-02).
+func applySync(t *Team, jiraURL string, sprint *Sprint, issues []Issue, now time.Time) []string {
+	t.Sprint = sprint
+	t.LastSync = now
+	t.LastSyncError = ""
 	if sprint == nil {
 		return nil
 	}
 	byKey := map[string]*Subject{}
-	for _, s := range c.Subjects {
+	for _, s := range t.Subjects {
 		if s.JiraKey != "" {
 			byKey[s.JiraKey] = s
 		}
 	}
 	seen := map[string]bool{}
-	base := strings.TrimRight(c.JiraURL, "/")
+	base := strings.TrimRight(jiraURL, "/")
 	for _, is := range issues {
 		seen[is.Key] = true
 		s := byKey[is.Key]
@@ -80,8 +105,9 @@ func applySync(c *Client, sprint *Sprint, issues []Issue, now time.Time) []strin
 			}
 			s = &Subject{ID: newID(), JiraKey: is.Key, Weather: "soleil", Status: "actif",
 				TargetDate: target, InitialTargetDate: target, CreatedAt: now}
-			c.Subjects = append(c.Subjects, s)
+			t.Subjects = append(t.Subjects, s)
 		}
+		addSprint(s, sprint.ID)
 		s.JiraURL = base + "/browse/" + is.Key
 		s.JiraStatus = is.Status
 		s.record("titre", s.Title, is.Summary, now)
@@ -94,13 +120,13 @@ func applySync(c *Client, sprint *Sprint, issues []Issue, now time.Time) []strin
 			s.Status = "actif"
 		}
 	}
-	for _, s := range c.Subjects {
-		if s.JiraKey != "" && !seen[s.JiraKey] && s.Status == "actif" {
+	for _, s := range t.Subjects {
+		if s.JiraKey != "" && !seen[s.JiraKey] && s.Status == "actif" && inSprint(s, t) {
 			s.Status = "hors_sprint"
 		}
 	}
 	known := map[string]bool{}
-	for _, m := range c.Members {
+	for _, m := range t.Members {
 		known[strings.ToLower(m.Name)] = true
 	}
 	var missing []string
@@ -128,45 +154,45 @@ func daysLeft(now time.Time, end string) int {
 	return n
 }
 
-func teamStats(c *Client) TeamStats {
-	t := TeamStats{Counts: map[string]int{}}
+func teamStats(t *Team) TeamStats {
+	st := TeamStats{Counts: map[string]int{}}
 	sum := 0
-	for _, m := range c.Members {
-		if !m.Active || c.Daily.Absent[m.ID] {
+	for _, m := range t.Members {
+		if !m.Active || t.Daily.Absent[m.ID] {
 			continue
 		}
-		t.Present++
-		if p := c.Daily.Personal[m.ID]; p != nil && validWeather(p.Weather) {
-			t.Responses++
-			t.Counts[p.Weather]++
+		st.Present++
+		if p := t.Daily.Personal[m.ID]; p != nil && validWeather(p.Weather) {
+			st.Responses++
+			st.Counts[p.Weather]++
 			sum += score(p.Weather)
 		}
 	}
-	if t.Responses > 0 {
-		avg := math.Round(float64(sum)/float64(t.Responses)*10) / 10
-		t.Avg = &avg
+	if st.Responses > 0 {
+		avg := math.Round(float64(sum)/float64(st.Responses)*10) / 10
+		st.Avg = &avg
 	}
-	return t
+	return st
 }
 
-func buildPhoto(c *Client, now time.Time, syncWarning string) *Photo {
+func buildPhoto(c *Client, t *Team, now time.Time, syncWarning string) *Photo {
 	today := now.Format(dateFmt)
-	p := &Photo{ID: newID(), Date: today, TakenAt: now, ClientName: c.Name,
-		LastSync: c.LastSync, SyncWarning: syncWarning, KeyPoints: c.Daily.KeyPoints,
-		Team: teamStats(c), Personal: map[string]string{}}
-	if c.Sprint != nil {
-		p.SprintID, p.SprintName, p.SprintEnd = c.Sprint.ID, c.Sprint.Name, c.Sprint.End
-		p.DaysLeft = daysLeft(now, c.Sprint.End)
+	p := &Photo{ID: newID(), Date: today, TakenAt: now, ClientName: c.Name, TeamName: t.BoardName,
+		LastSync: t.LastSync, SyncWarning: syncWarning, KeyPoints: t.Daily.KeyPoints,
+		Team: teamStats(t), Personal: map[string]string{}}
+	if t.Sprint != nil {
+		p.SprintID, p.SprintName, p.SprintEnd = t.Sprint.ID, t.Sprint.Name, t.Sprint.End
+		p.DaysLeft = daysLeft(now, t.Sprint.End)
 	} else {
 		p.SprintName = "Hors sprint"
 	}
-	for _, m := range c.Members {
-		if per := c.Daily.Personal[m.ID]; per != nil && m.Active && !c.Daily.Absent[m.ID] {
+	for _, m := range t.Members {
+		if per := t.Daily.Personal[m.ID]; per != nil && m.Active && !t.Daily.Absent[m.ID] {
 			p.Personal[m.Name] = per.Weather
 		}
 	}
-	for _, s := range c.Subjects {
-		if s.Status != "actif" {
+	for _, s := range t.Subjects {
+		if s.Status != "actif" || !inSprint(s, t) {
 			continue
 		}
 		ss := SnapSubject{ID: s.ID, JiraKey: s.JiraKey, Title: s.Title, Owner: s.Owner, Weather: s.Weather,
@@ -187,7 +213,7 @@ func buildPhoto(c *Client, now time.Time, syncWarning string) *Photo {
 	})
 
 	var prev *Photo
-	for _, ph := range c.Photos {
+	for _, ph := range t.Photos {
 		if !ph.Replaced && ph.Date < today && (prev == nil || ph.Date > prev.Date) {
 			prev = ph
 		}
@@ -217,7 +243,10 @@ func buildPhoto(c *Client, now time.Time, syncWarning string) *Photo {
 			p.Changes.Revised = append(p.Changes.Revised, label+" : "+old.TargetDate+" → "+s.TargetDate)
 		}
 	}
-	for _, s := range c.Subjects {
+	for _, s := range t.Subjects {
+		if !inSprint(s, t) {
+			continue
+		}
 		for _, a := range s.Alerts {
 			if a.CreatedAt.After(prev.TakenAt) {
 				p.Changes.AlertsOpened = append(p.Changes.AlertsOpened, subjectLabel(SnapSubject{JiraKey: s.JiraKey, Title: s.Title})+" : "+a.Reason)
