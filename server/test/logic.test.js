@@ -96,7 +96,7 @@ test("objectifs : évolution de la météo par rapport à la photo précédente"
       { id: 'o1', title: 'Livrer le paiement', weather: 'soleil', dueDate: '2030-01-20',
         comments: [{ date: '2030-01-07', text: 'hier' }, { date: '2030-01-08', text: 'Recette validée ce matin' }] },
       { id: 'o2', title: 'Stabiliser la recette', weather: 'orage', dueDate: '2030-01-15' },
-      { id: 'o3', title: 'Former l\'équipe', weather: 'nuage', dueDate: '2030-01-31' },
+      { id: 'o3', title: 'Former l\'équipe', weather: 'nuage', dueDate: '2030-01-31', achievedAt: '2030-01-08' },
       { id: 'o4', title: 'Nouvel objectif', weather: 'brouillard', dueDate: '2030-02-01' },
     ],
     photos: [{ id: 'p0', date: '2030-01-07', takenAt: new Date(2030, 0, 7).toISOString(), subjects: [], team: {},
@@ -107,6 +107,8 @@ test("objectifs : évolution de la météo par rapport à la photo précédente"
   assert.equal(p.objectives[0].dueDate, '2030-01-20');
   assert.equal(p.objectives[0].comment, 'Recette validée ce matin'); // commentaire du jour seulement
   assert.equal(p.objectives[1].comment, '');
+  assert.deepEqual(p.objectives.map(o => o.achieved), [false, false, true, false]);
+  assert.equal(p.objectives[2].achievedAt, '2030-01-08');
   // Première photo : pas de référence, évolution « = ».
   assert.deepEqual(L.buildPhoto({ name: 'X' }, { ...t, photos: [] }, now, '').objectives.map(o => o.evolution), ['same', 'same', 'same', 'same']);
 });

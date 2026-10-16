@@ -647,6 +647,9 @@ function evoMini(e) {
   if (e === 'down') return '<span class="evo-mini down" title="En baisse">▼</span>';
   return '<span class="evo-mini same" title="Inchangée">=</span>';
 }
+// Objectif atteint : pastille verte avec la date, et 🏆 à la place de la flèche d'évolution.
+const achievedChip = o => (o.achievedAt || o.achieved ? `<span class="ach-chip">🏆 Atteint${o.achievedAt ? ' le ' + fmtShort(o.achievedAt) : ''}</span>` : '');
+const evoCell = o => (o.achievedAt || o.achieved ? '<span class="evo ach" title="Objectif atteint">🏆</span>' : evoHTML(o.evolution));
 const evoBetween = (w, prev) => (!prev || !W[prev] ? 'same' : GRAV[w] > GRAV[prev] ? 'up' : GRAV[w] < GRAV[prev] ? 'down' : 'same');
 
 // Cellules jour par jour d'un objectif : météo de chaque photo et flèche par rapport au jour précédent affiché.
@@ -657,7 +660,8 @@ function objectiveCells(o, dates, byDate) {
     if (!p) return '<td><span class="empty" title="Pas de photo ce jour">–</span></td>';
     const x = (p.objectives || []).find(y => y.id === o.id);
     if (!x) return '<td><span class="empty">·</span></td>';
-    const html = `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${prev ? evoMini(evoBetween(x.weather, prev)) : ''}`;
+    const html = x.achieved ? '<span title="Objectif atteint">🏆</span>'
+      : `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${prev ? evoMini(evoBetween(x.weather, prev)) : ''}`;
     prev = x.weather;
     return `<td>${html}</td>`;
   });
@@ -680,18 +684,18 @@ async function objectivesPDF() {
     </div>
     <div class="s-card objs"><h3>Situation au ${fmtDate(today)}</h3><table>
       <thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th class="evo-col">Évolution</th></tr></thead>
-      <tbody>${objs.map(o => `<tr><td>${esc(o.title)}${o.todayComment ? `<div class="obj-comment">${esc(o.todayComment)}</div>` : ''}</td>
+      <tbody>${objs.map(o => `<tr${o.achievedAt ? ' class="achieved"' : ''}><td>${esc(o.title)} ${achievedChip(o)}${o.todayComment ? `<div class="obj-comment">${esc(o.todayComment)}</div>` : ''}</td>
         <td class="w">${W[o.weather].i} ${W[o.weather].l}</td>
-        <td>${fmtDate(o.dueDate)}${o.dueDate && o.dueDate < today ? ' <span class="late">Échéance dépassée</span>' : ''}</td>
-        <td class="evo-col">${evoHTML(o.evolution)}</td></tr>`).join('')}</tbody></table></div>
+        <td>${fmtDate(o.dueDate)}${!o.achievedAt && o.dueDate && o.dueDate < today ? ' <span class="late">Échéance dépassée</span>' : ''}</td>
+        <td class="evo-col">${evoCell(o)}</td></tr>`).join('')}</tbody></table></div>
     <div class="s-card objs"><h3>Évolution jour après jour</h3>
       ${dates.length ? `<div class="timeline"><table>
         <thead><tr><th>Objectif</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}<th>Aujourd'hui</th></tr></thead>
         <tbody>${objs.map(o => `<tr><td>${esc(o.title)}</td>${objectiveCells(o, dates, byDate).join('')}
-          <td><span title="${W[o.weather].l}">${W[o.weather].i}</span>${evoMini(o.evolution)}</td></tr>`).join('')}</tbody></table></div>`
+          <td>${o.achievedAt ? '<span title="Objectif atteint">🏆</span>' : `<span title="${W[o.weather].l}">${W[o.weather].i}</span>${evoMini(o.evolution)}`}</td></tr>`).join('')}</tbody></table></div>`
       : '<p>Pas encore de photo du jour d\'un jour précédent : l\'évolution apparaîtra à partir de la prochaine photo.</p>'}
     </div>
-    <div class="foot"><span>▲ météo en amélioration · ▼ en baisse · = inchangée (par rapport à la photo précédente)</span><span>Météo équipe</span></div>
+    <div class="foot"><span>▲ météo en amélioration · ▼ en baisse · = inchangée (par rapport à la photo précédente) · 🏆 objectif atteint</span><span>Météo équipe</span></div>
   </div>`;
   const m = modal(`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">PDF des objectifs</h2><span class="spacer"></span>
       <button class="btn primary" id="objPdfDl">⬇ Télécharger le PDF</button><button class="btn" data-close>Fermer</button></div>
@@ -715,9 +719,9 @@ function renderObjectives() {
         <button class="btn primary">＋ Ajouter l'objectif</button>
       </form>
       ${objs.length ? `<table class="subjects objectives"><thead><tr>
-          <th style="width:26%">Objectif</th><th>Commentaire du jour</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:40px"></th>
-        </tr></thead><tbody>${objs.map(o => `<tr data-o="${o.id}">
-          <td><input class="inline" data-title value="${esc(o.title)}" aria-label="Libellé de l'objectif"></td>
+          <th style="width:26%">Objectif</th><th>Commentaire du jour</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:150px"></th>
+        </tr></thead><tbody>${objs.map(o => `<tr data-o="${o.id}"${o.achievedAt ? ' class="achieved"' : ''}>
+          <td><input class="inline" data-title value="${esc(o.title)}" aria-label="Libellé de l'objectif">${o.achievedAt ? `<div>${achievedChip(o)}</div>` : ''}</td>
           <td><textarea class="inline" data-comment rows="2" placeholder="Commentaire du jour…" aria-label="Commentaire du jour">${esc(o.todayComment)}</textarea>
             ${o.prevComment ? `<div class="prev">Précédent (${fmtShort(o.prevComment.date)}) : ${esc(o.prevComment.text)}</div>` : ''}
             ${(o.comments || []).length ? `<details class="small"><summary class="muted">Historique des commentaires (${o.comments.length})</summary>
@@ -726,9 +730,12 @@ function renderObjectives() {
             `<button data-w="${w}" class="${o.weather === w ? 'on' : ''}" title="${W[w].l}" aria-label="${W[w].l}" aria-pressed="${o.weather === w}">${W[w].i}</button>`).join('')}</div>
             <div class="wlabel">${W[o.weather].l}</div></td>
           <td><input type="date" class="inline" data-due value="${esc(o.dueDate)}" aria-label="Échéance">
-            ${o.dueDate && o.dueDate < today ? '<div><span class="chip late">Échéance dépassée</span></div>' : ''}</td>
-          <td style="text-align:right">${evoHTML(o.evolution)}${o.prevWeather ? `<div class="muted small">depuis ${W[o.prevWeather].i}</div>` : ''}</td>
-          <td class="cfg"><button class="btn link" data-del title="Supprimer l'objectif" aria-label="Supprimer l'objectif">✕</button></td>
+            ${!o.achievedAt && o.dueDate && o.dueDate < today ? '<div><span class="chip late">Échéance dépassée</span></div>' : ''}</td>
+          <td style="text-align:right">${evoCell(o)}${!o.achievedAt && o.prevWeather ? `<div class="muted small">depuis ${W[o.prevWeather].i}</div>` : ''}</td>
+          <td class="cfg" style="white-space:nowrap">${o.achievedAt
+            ? '<button class="btn small" data-ach="0" title="Remettre l\'objectif en cours">↺ Rouvrir</button>'
+            : '<button class="btn small ach-btn" data-ach="1" title="Marquer l\'objectif comme atteint">🏆 Atteint</button>'}
+            <button class="btn link" data-del title="Supprimer l'objectif" aria-label="Supprimer l'objectif">✕</button></td>
         </tr>`).join('')}</tbody></table>
         <p class="muted small" style="margin-top:8px">L'évolution compare la météo actuelle à celle de la dernière photo du jour d'un jour précédent.</p>`
       : '<p class="muted">Aucun objectif pour l\'instant.</p>'}
@@ -751,6 +758,7 @@ function renderObjectives() {
     $$('.wpicker button', tr).forEach(b => b.addEventListener('click', () => put({ weather: b.dataset.w })));
     $('[data-title]', tr).addEventListener('change', e => put({ title: e.target.value }));
     $('[data-comment]', tr).addEventListener('change', e => put({ comment: e.target.value }));
+    $('[data-ach]', tr).addEventListener('click', e => put({ achieved: e.currentTarget.dataset.ach === '1' }));
     $('[data-due]', tr).addEventListener('change', e => put({ dueDate: e.target.value }));
     $('[data-del]', tr).addEventListener('click', async () => {
       const o = objs.find(x => x.id === id);
@@ -941,9 +949,9 @@ function syntheseHTML(p) {
     </div>
     ${(p.objectives || []).length ? `<div class="s-card objs"><h3>Objectifs</h3><table>
       <thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th class="evo-col">Évolution</th></tr></thead>
-      <tbody>${p.objectives.map(o => `<tr><td>${esc(o.title)}${o.comment ? `<div class="obj-comment">${esc(o.comment)}</div>` : ''}</td><td class="w">${W[o.weather].i} ${W[o.weather].l}</td>
-        <td>${fmtDate(o.dueDate)}${o.dueDate && o.dueDate < p.date ? ' <span class="late">Échéance dépassée</span>' : ''}</td>
-        <td class="evo-col">${evoHTML(o.evolution)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+      <tbody>${p.objectives.map(o => `<tr${o.achieved ? ' class="achieved"' : ''}><td>${esc(o.title)} ${achievedChip(o)}${o.comment ? `<div class="obj-comment">${esc(o.comment)}</div>` : ''}</td><td class="w">${W[o.weather].i} ${W[o.weather].l}</td>
+        <td>${fmtDate(o.dueDate)}${!o.achieved && o.dueDate && o.dueDate < p.date ? ' <span class="late">Échéance dépassée</span>' : ''}</td>
+        <td class="evo-col">${evoCell(o)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${p.keyPoints?.trim() ? `<h3 style="font-size:13px;text-transform:uppercase;color:#4a5568;margin-bottom:6px">Points clés du daily</h3><div class="kp">${esc(p.keyPoints.trim())}</div>` : ''}
     <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th class="obj">Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
     <tbody>${(p.subjects || []).map(s => `<tr${s.done ? ' class="done"' : ''}>
@@ -1053,8 +1061,8 @@ async function renderHistory() {
   }).sort(byJiraRank);
   // Objectifs de l'équipe présents dans les photos du sprint (et objectifs actuels pour le sprint en cours).
   const objMap = new Map();
-  ps.forEach(p => (p.objectives || []).forEach(o => objMap.set(o.id, { id: o.id, title: o.title, dueDate: o.dueDate })));
-  if (isCurrentSprint) (a.objectives || []).forEach(o => objMap.set(o.id, { id: o.id, title: o.title, dueDate: o.dueDate }));
+  ps.forEach(p => (p.objectives || []).forEach(o => objMap.set(o.id, { id: o.id, title: o.title, dueDate: o.dueDate, achievedAt: o.achievedAt || '' })));
+  if (isCurrentSprint) (a.objectives || []).forEach(o => objMap.set(o.id, { id: o.id, title: o.title, dueDate: o.dueDate, achievedAt: o.achievedAt || '' }));
   const objRows = [...objMap.values()];
   const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
   const cell = (d, f) => { const p = byDate[d]; return p ? f(p) : '<span class="empty" title="Pas de photo ce jour">–</span>'; };
@@ -1074,7 +1082,7 @@ async function renderHistory() {
           <tbody>
             <tr><td><b>🌡️ Météo moyenne de l'équipe</b></td>${dates.map(d => `<td>${cell(d, p => p.team?.avg != null ? `${W[avgWeather(p.team.avg)].i}<div style="font-size:12px">${fmtAvg(p.team.avg)}</div>` : '·')}</td>`).join('')}</tr>
             ${objRows.length ? `<tr class="sep"><td colspan="${dates.length + 1}">🎯 Objectifs</td></tr>
-              ${objRows.map(o => `<tr><td>${esc(o.title)}${o.dueDate ? `<div class="muted small">échéance ${fmtDate(o.dueDate)}</div>` : ''}</td>${objectiveCells(o, dates, byDate).join('')}</tr>`).join('')}
+              ${objRows.map(o => `<tr><td>${esc(o.title)} ${achievedChip(o)}${o.dueDate ? `<div class="muted small">échéance ${fmtDate(o.dueDate)}</div>` : ''}</td>${objectiveCells(o, dates, byDate).join('')}</tr>`).join('')}
               <tr class="sep"><td colspan="${dates.length + 1}">Sujets</td></tr>` : ''}
             ${rows.map(s => `<tr${s.done ? ' class="done"' : ''}><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
               const x = (p.subjects || []).find(y => y.id === s.id);
@@ -1085,7 +1093,7 @@ async function renderHistory() {
               return `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${px && px.targetDate !== x.targetDate ? '<span title="Date révisée">📅</span>' : ''}${x.openAlerts?.length ? '<span title="Alerte ouverte">⚠️</span>' : ''}`;
             })}</td>`).join('')}</tr>`).join('')}
           </tbody></table></div>
-        <div class="foot"><span>▲▼= évolution d'un objectif · 📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · – pas de photo ce jour</span><span>Météo équipe</span></div>
+        <div class="foot"><span>▲▼= évolution d'un objectif · 🏆 objectif atteint · 📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · – pas de photo ce jour</span><span>Météo équipe</span></div>
       </div></div>
     </div>
 

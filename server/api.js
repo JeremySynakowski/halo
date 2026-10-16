@@ -686,6 +686,13 @@ class App {
       if (body.weather !== o.weather) o.history.push({ at: now, field: 'météo', from: o.weather, to: body.weather });
       o.weather = body.weather;
     }
+    if (body.achieved !== undefined) {
+      // Objectif atteint (date du jour) ou rouvert.
+      const was = o.achievedAt || '';
+      if (body.achieved) o.achievedAt = was || L.dateStr(new Date());
+      else delete o.achievedAt;
+      if ((o.achievedAt || '') !== was) o.history.push({ at: now, field: 'atteint', from: was, to: o.achievedAt || '' });
+    }
     if (body.comment !== undefined) {
       // Un commentaire par jour : celui du jour est créé, remplacé, ou retiré s'il est vidé.
       const today = L.dateStr(new Date()), text = trim(body.comment);

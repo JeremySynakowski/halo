@@ -159,7 +159,8 @@ function objectivesSnapshot(t, prev) {
   const before = new Map(((prev && prev.objectives) || []).map(o => [o.id, o.weather]));
   const today = t.daily && t.daily.date;
   return (t.objectives || []).map(o => ({ id: o.id, title: o.title, weather: o.weather, dueDate: o.dueDate || '',
-    comment: objectiveComment(o, today), prevWeather: before.get(o.id) || '', evolution: evolution(o.weather, before.get(o.id)) }));
+    comment: objectiveComment(o, today), achieved: !!o.achievedAt, achievedAt: o.achievedAt || '',
+    prevWeather: before.get(o.id) || '', evolution: evolution(o.weather, before.get(o.id)) }));
 }
 
 // Commentaire d'un objectif pour une date donnée (un commentaire par jour).

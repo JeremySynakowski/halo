@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.25 (brouillon) |
+| **Version** | 0.26 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -164,6 +164,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | OBJ-07 | Permanente | Le système doit permettre de saisir, chaque jour, un commentaire sur un objectif (un commentaire par jour, modifiable dans la journée), d'afficher le commentaire précédent et l'historique daté des commentaires dans l'onglet, et de faire figurer le commentaire du jour sous le libellé de l'objectif dans la synthèse. |
 | OBJ-08 | Permanente | Le système doit faire figurer les objectifs dans la vue d'ensemble de l'historique, dans un bloc « Objectifs » distinct des sujets : pour chaque objectif, son échéance et, jour par jour, sa météo à chaque photo avec une flèche d'évolution par rapport au jour précédent (▲ vert, ▼ rouge, = gris). |
 | OBJ-09 | Événementielle | Quand le Scrum Master clique sur « ⬇ PDF des objectifs », disponible uniquement dans l'onglet « Objectifs », le système doit afficher un aperçu puis générer un PDF reprenant uniquement les objectifs : situation du jour (météo, échéance, commentaire du jour, évolution) et évolution jour après jour sur les dix dernières photos. |
+| OBJ-10 | Événementielle | Quand le Scrum Master marque un objectif « Atteint », le système doit enregistrer la date, l'afficher comme atteint (pastille « 🏆 Atteint le … », 🏆 à la place de la flèche d'évolution, plus de signalement d'échéance dépassée) dans l'onglet Objectifs, la photo du jour, le PDF des objectifs et l'historique, et permettre de le rouvrir. |
 
 ### 4.7 Photo du jour et synthèse (PHO)
 
