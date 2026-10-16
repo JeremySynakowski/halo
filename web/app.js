@@ -641,13 +641,72 @@ function evoHTML(e) {
   return '<span class="evo same" title="Météo inchangée depuis la photo précédente">=</span>';
 }
 
+// Petite flèche d'évolution (vue d'ensemble, PDF des objectifs).
+function evoMini(e) {
+  if (e === 'up') return '<span class="evo-mini up" title="En amélioration">▲</span>';
+  if (e === 'down') return '<span class="evo-mini down" title="En baisse">▼</span>';
+  return '<span class="evo-mini same" title="Inchangée">=</span>';
+}
+const evoBetween = (w, prev) => (!prev || !W[prev] ? 'same' : GRAV[w] > GRAV[prev] ? 'up' : GRAV[w] < GRAV[prev] ? 'down' : 'same');
+
+// Cellules jour par jour d'un objectif : météo de chaque photo et flèche par rapport au jour précédent affiché.
+function objectiveCells(o, dates, byDate) {
+  let prev = null;
+  return dates.map(d => {
+    const p = byDate[d];
+    if (!p) return '<td><span class="empty" title="Pas de photo ce jour">–</span></td>';
+    const x = (p.objectives || []).find(y => y.id === o.id);
+    if (!x) return '<td><span class="empty">·</span></td>';
+    const html = `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${prev ? evoMini(evoBetween(x.weather, prev)) : ''}`;
+    prev = x.weather;
+    return `<td>${html}</td>`;
+  });
+}
+
+// PDF des objectifs : situation du jour, puis évolution jour après jour (photos des jours précédents).
+async function objectivesPDF() {
+  const a = active();
+  const objs = a.objectives || [];
+  if (!objs.length) return toast('Aucun objectif à exporter.', true);
+  const photos = await api('GET', '/photos');
+  const today = S.state.today;
+  const byDate = {};
+  photos.forEach(p => { if (p.date < today && (p.objectives || []).length) byDate[p.date] = p; });
+  const dates = Object.keys(byDate).sort().slice(-10);
+  const html = `<div class="synthese" id="objPdf">
+    <div class="s-head">
+      <div><h1>🎯 Objectifs — ${esc(a.teamInfo.boardName)}</h1><div style="margin-top:4px;font-size:16px">${esc(a.client.name)}${a.sprint ? ' · ' + esc(a.sprint.name) : ''}</div></div>
+      <div class="meta"><b style="font-size:16px;color:#1c2433">${fmtLong(today)}</b><br>${objs.length} objectif(s)</div>
+    </div>
+    <div class="s-card objs"><h3>Situation au ${fmtDate(today)}</h3><table>
+      <thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th class="evo-col">Évolution</th></tr></thead>
+      <tbody>${objs.map(o => `<tr><td>${esc(o.title)}${o.todayComment ? `<div class="obj-comment">${esc(o.todayComment)}</div>` : ''}</td>
+        <td class="w">${W[o.weather].i} ${W[o.weather].l}</td>
+        <td>${fmtDate(o.dueDate)}${o.dueDate && o.dueDate < today ? ' <span class="late">Échéance dépassée</span>' : ''}</td>
+        <td class="evo-col">${evoHTML(o.evolution)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="s-card objs"><h3>Évolution jour après jour</h3>
+      ${dates.length ? `<div class="timeline"><table>
+        <thead><tr><th>Objectif</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}<th>Aujourd'hui</th></tr></thead>
+        <tbody>${objs.map(o => `<tr><td>${esc(o.title)}</td>${objectiveCells(o, dates, byDate).join('')}
+          <td><span title="${W[o.weather].l}">${W[o.weather].i}</span>${evoMini(o.evolution)}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p>Pas encore de photo du jour d\'un jour précédent : l\'évolution apparaîtra à partir de la prochaine photo.</p>'}
+    </div>
+    <div class="foot"><span>▲ météo en amélioration · ▼ en baisse · = inchangée (par rapport à la photo précédente)</span><span>Météo équipe</span></div>
+  </div>`;
+  const m = modal(`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">PDF des objectifs</h2><span class="spacer"></span>
+      <button class="btn primary" id="objPdfDl">⬇ Télécharger le PDF</button><button class="btn" data-close>Fermer</button></div>
+    <div class="synth-wrap">${html}</div>`, { wide: true });
+  $('#objPdfDl', m.el).addEventListener('click', () => run(() => exportPDF($('#objPdf', m.el), `objectifs-${slug(a.teamInfo.boardName)}-${today}.pdf`)));
+}
+
 function renderObjectives() {
   const a = active();
   const today = S.state.today;
   const objs = a.objectives || [];
   $('#main').innerHTML = `
     <div class="card">
-      <div class="row" style="margin-bottom:6px"><h2>Objectifs</h2><span class="muted small">Ils figurent dans la synthèse du jour, avec leur météo et leur échéance.</span></div>
+      <div class="row" style="margin-bottom:6px"><h2>Objectifs</h2><span class="muted small">Ils figurent dans la synthèse du jour, avec leur météo et leur échéance.</span>
+        <span class="spacer"></span>${objs.length ? '<button class="btn" id="objPdfBtn">⬇ PDF des objectifs</button>' : ''}</div>
       <form id="newObj" class="row cfg" style="align-items:flex-end;margin:12px 0 16px">
         <label class="field" style="margin:0;flex:3;min-width:240px"><span>Objectif</span><input type="text" name="title" required placeholder="Ex. : Livrer le parcours de paiement en recette"></label>
         <div class="field" style="margin:0"><span>Météo</span><div class="wpicker" id="newObjW" role="group" aria-label="Météo de l'objectif">${ORDER.map(w =>
@@ -675,6 +734,7 @@ function renderObjectives() {
       : '<p class="muted">Aucun objectif pour l\'instant.</p>'}
     </div>`;
 
+  $('#objPdfBtn')?.addEventListener('click', () => run(objectivesPDF));
   let newWeather = 'soleil';
   $$('#newObjW button').forEach(b => b.addEventListener('click', () => {
     newWeather = b.dataset.w;
@@ -991,6 +1051,11 @@ async function renderHistory() {
     const now = current.get(s.id);
     return { ...s, jiraType: s.jiraType || now?.jiraType, jiraStatus: now?.jiraStatus || s.jiraStatus, rank: s.rank ?? currentRank[s.id], done: !!s.done || (!!now && isDone(now)) };
   }).sort(byJiraRank);
+  // Objectifs de l'équipe présents dans les photos du sprint (et objectifs actuels pour le sprint en cours).
+  const objMap = new Map();
+  ps.forEach(p => (p.objectives || []).forEach(o => objMap.set(o.id, { id: o.id, title: o.title, dueDate: o.dueDate })));
+  if (isCurrentSprint) (a.objectives || []).forEach(o => objMap.set(o.id, { id: o.id, title: o.title, dueDate: o.dueDate }));
+  const objRows = [...objMap.values()];
   const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
   const cell = (d, f) => { const p = byDate[d]; return p ? f(p) : '<span class="empty" title="Pas de photo ce jour">–</span>'; };
 
@@ -1008,6 +1073,9 @@ async function renderHistory() {
           <thead><tr><th>Sujet</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}</tr></thead>
           <tbody>
             <tr><td><b>🌡️ Météo moyenne de l'équipe</b></td>${dates.map(d => `<td>${cell(d, p => p.team?.avg != null ? `${W[avgWeather(p.team.avg)].i}<div style="font-size:12px">${fmtAvg(p.team.avg)}</div>` : '·')}</td>`).join('')}</tr>
+            ${objRows.length ? `<tr class="sep"><td colspan="${dates.length + 1}">🎯 Objectifs</td></tr>
+              ${objRows.map(o => `<tr><td>${esc(o.title)}${o.dueDate ? `<div class="muted small">échéance ${fmtDate(o.dueDate)}</div>` : ''}</td>${objectiveCells(o, dates, byDate).join('')}</tr>`).join('')}
+              <tr class="sep"><td colspan="${dates.length + 1}">Sujets</td></tr>` : ''}
             ${rows.map(s => `<tr${s.done ? ' class="done"' : ''}><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
               const x = (p.subjects || []).find(y => y.id === s.id);
               if (!x) return '<span class="empty">·</span>';
@@ -1017,7 +1085,7 @@ async function renderHistory() {
               return `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${px && px.targetDate !== x.targetDate ? '<span title="Date révisée">📅</span>' : ''}${x.openAlerts?.length ? '<span title="Alerte ouverte">⚠️</span>' : ''}`;
             })}</td>`).join('')}</tr>`).join('')}
           </tbody></table></div>
-        <div class="foot"><span>📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · – pas de photo ce jour</span><span>Météo équipe</span></div>
+        <div class="foot"><span>▲▼= évolution d'un objectif · 📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · – pas de photo ce jour</span><span>Météo équipe</span></div>
       </div></div>
     </div>
 
