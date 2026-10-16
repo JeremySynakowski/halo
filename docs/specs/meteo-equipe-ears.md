@@ -1,0 +1,275 @@
+# Météo équipe — Spécifications EARS
+
+| | |
+|---|---|
+| **Version** | 0.7 (brouillon) |
+| **Date** | 2026-10-16 |
+| **Auteur** | Scrum Master |
+| **Statut** | À valider |
+
+## 1. Objectif
+
+Fournir au Scrum Master un outil, **qu'il est le seul à administrer**, pour animer la visibilité de l'équipe sur les sujets du sprint et sur l'état de chacun. Pour chaque sujet, l'outil affiche son objectif, sa date cible, son objectif du jour et une **météo** (soleil, nuage, brouillard, orage). Il récupère automatiquement les sujets du **sprint Jira en cours**. Chaque membre de l'équipe renseigne lui-même sa **météo personnelle du jour** pendant le daily.
+
+À la fin de chaque daily, le Scrum Master clique sur le bouton **« Photo du jour »** : l'outil fige l'état de tous les sujets et génère une **synthèse visuelle** (PDF et image PNG) de ce qui est sorti du daily, à diffuser à l'équipe. Les photos sont prises **manuellement, du lundi au vendredi**. Elles constituent un **historique par sprint** qui permet de suivre l'évolution de la météo jour après jour et de préparer la rétrospective.
+
+L'outil est un **exécutable unique** qui se lance d'un double-clic sur le poste du Scrum Master, sans installation, et s'ouvre directement dans son **navigateur web**.
+
+L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master le partage à l'écran pendant le daily, puis reçoit la synthèse. Pendant le **tour de table**, chaque membre choisit son nom sur le poste du Scrum Master et saisit sa météo personnelle. Les membres remontent leurs alertes et leurs demandes de révision de date au Scrum Master, qui les saisit.
+
+## 2. Glossaire
+
+| Terme | Définition |
+|---|---|
+| **Scrum Master** | Seule personne qui se connecte à l'outil : il ouvre la session, gère les sujets et configure tout. |
+| **Équipe** | Personnes qui voient le tableau en partage d'écran et reçoivent la synthèse, sans se connecter. |
+| **Membre** | Personne de l'équipe inscrite dans la liste du profil client ; elle n'a pas de compte et saisit sa météo personnelle via le tour de table. |
+| **Météo personnelle** | Météo que chaque membre donne de sa propre journée (ressenti, charge, blocages), distincte de la météo des sujets. |
+| **Météo moyenne de l'équipe** | Moyenne des météos personnelles saisies un jour donné, calculée selon le barème Soleil = 4, Nuage = 3, Brouillard = 2, Orage = 1. |
+| **Tour de table** | Vue dans laquelle chaque membre choisit son nom et saisit sa météo personnelle sur le poste du Scrum Master. |
+| **Sujet** | Élément de travail suivi sur le tableau (importé depuis Jira ou créé manuellement). |
+| **Objectif** | Résultat attendu du sujet, rédigé en une ou quelques phrases. Il évolue rarement. |
+| **Objectif du jour** | Ce qui est attendu sur le sujet d'ici le prochain daily, annoncé pendant le daily. |
+| **Date cible** | Date à laquelle l'objectif doit être atteint. |
+| **Responsable** | Nom de la personne en charge du sujet (repris de l'assigné Jira ou saisi librement) ; ce n'est pas un compte utilisateur. |
+| **Météo d'un sujet** | Indicateur visuel de confiance sur l'atteinte de l'objectif à la date cible. |
+| **Points clés du daily** | Texte libre saisi par le Scrum Master : décisions, blocages, actions à mener. |
+| **Photo du jour** | Copie figée, horodatée et non modifiable de l'état de tous les sujets, déclenchée par le Scrum Master à la fin du daily, du lundi au vendredi. |
+| **Historique de sprint** | Ensemble des photos du jour, synthèses, alertes et révisions de date rattachées à un sprint Jira. |
+| **Dossier de données** | Dossier unique sur le poste du Scrum Master contenant toutes les données de l'outil. |
+| **Synthèse du jour** | Document (PDF et PNG) généré à partir de la photo du jour, destiné à être diffusé à l'équipe. |
+| **Alerte** | Risque signalé par un membre de l'équipe sur un sujet, saisi par le Scrum Master avec le nom de la personne qui l'a remonté. |
+| **Révision de date** | Modification de la date cible, accompagnée d'une justification. |
+| **Profil client** | Ensemble des paramètres de connexion Jira d'un client (URL de l'instance, adresse email, jeton d'API, board) et des données qui lui sont rattachées (sujets, photos, alertes). |
+| **Profil actif** | Profil client affiché dans l'outil à un instant donné. |
+| **Mode présentation** | Affichage destiné à être partagé à l'écran pendant le daily. |
+
+### Échelle météo
+
+| Météo | Icône | Pour un sujet | Pour une personne (météo personnelle) |
+|---|---|---|---|
+| Soleil | ☀️ | En bonne voie, aucun risque identifié. | Tout va bien, je suis serein. |
+| Nuage | ☁️ | Vigilance : risque léger, l'objectif reste atteignable. | Quelques difficultés, mais je gère. |
+| Brouillard | 🌫️ | Manque de visibilité : impossible d'évaluer l'avancement (dépendance, information manquante). | Je manque de visibilité sur ma journée ou mes priorités. |
+| Orage | ⛈️ | Bloqué ou en danger : l'objectif ou la date cible ne sera pas tenu sans action. | Je suis bloqué ou en surcharge, j'ai peut-être besoin d'aide. |
+
+## 3. Rappel de la syntaxe EARS
+
+| Type | Gabarit |
+|---|---|
+| Permanente (Ubiquitous) | Le système doit `<réponse>`. |
+| Événementielle (Event-driven) | **Quand** `<déclencheur>`, le système doit `<réponse>`. |
+| D'état (State-driven) | **Tant que** `<état>`, le système doit `<réponse>`. |
+| Comportement indésirable (Unwanted) | **Si** `<condition indésirable>`, **alors** le système doit `<réponse>`. |
+| Optionnelle (Optional feature) | **Lorsque** `<fonctionnalité présente>`, le système doit `<réponse>`. |
+| Complexe | Combinaison des mots-clés ci-dessus. |
+
+## 4. Exigences fonctionnelles
+
+### 4.1 Installation et exécution (INS)
+
+| ID | Type | Exigence |
+|---|---|---|
+| INS-01 | Permanente | Le système doit être distribué sous la forme d'un fichier exécutable unique pour Windows 10 et 11, sans programme d'installation. |
+| INS-02 | Permanente | Le système doit fonctionner sans aucun prérequis à installer (ni Python, ni Node.js, ni Java, ni serveur de base de données) et sans droits administrateur. |
+| INS-03 | Événementielle | Quand le Scrum Master lance l'exécutable par un double-clic, le système doit démarrer et ouvrir automatiquement l'interface dans un nouvel onglet du navigateur web par défaut, en moins de 10 secondes. |
+| INS-04 | Permanente | Le système doit présenter toute son interface dans le navigateur web, sans fenêtre applicative propre ni fenêtre de console visible. |
+| INS-05 | Tant que | Tant que l'outil est en cours d'exécution, le système doit continuer de fonctionner si l'onglet du navigateur est fermé, jusqu'à ce que le Scrum Master clique sur « Quitter ». |
+| INS-06 | Permanente | Le système doit n'être accessible que depuis le poste du Scrum Master (écoute sur l'adresse locale 127.0.0.1 uniquement), et jamais depuis le réseau. |
+| INS-07 | Permanente | Le système doit stocker toutes ses données (profils client, sujets, photos, synthèses) dans un unique dossier de données sur le poste, sauvegardable et transférable par simple copie. |
+| INS-08 | Si / alors | Si le port réseau local par défaut est déjà utilisé, alors le système doit choisir automatiquement un autre port libre. |
+| INS-09 | Si / alors | Si le Scrum Master lance l'exécutable alors que l'outil tourne déjà, alors le système doit ouvrir l'interface existante dans un nouvel onglet du navigateur au lieu de démarrer une seconde instance. |
+| INS-10 | Événementielle | Quand le Scrum Master clique sur « Quitter », le système doit enregistrer les données et s'arrêter proprement. |
+| INS-11 | Événementielle | Quand le Scrum Master remplace l'exécutable par une nouvelle version, le système doit conserver le dossier de données et le mettre à jour automatiquement au premier lancement. |
+
+### 4.2 Accès (ACC)
+
+| ID | Type | Exigence |
+|---|---|---|
+| ACC-01 | Permanente | Le système doit comporter un seul compte utilisateur : celui du Scrum Master. |
+| ACC-02 | Permanente | Le système doit exiger l'authentification du Scrum Master pour tout accès, en consultation comme en modification. |
+| ACC-03 | Permanente | Le système ne doit proposer ni création de compte, ni invitation, ni lien d'accès destiné à d'autres personnes ; les membres saisissent leur météo personnelle uniquement via le tour de table, sur la session ouverte par le Scrum Master. |
+| ACC-04 | Événementielle | Quand la session du Scrum Master reste inactive pendant la durée configurée (par défaut 8 heures), le système doit la fermer et redemander l'authentification. |
+| ACC-05 | Si / alors | Si 5 tentatives de connexion échouent consécutivement, alors le système doit bloquer les tentatives pendant 15 minutes. |
+
+### 4.3 Gestion des sujets (SUJ)
+
+| ID | Type | Exigence |
+|---|---|---|
+| SUJ-01 | Permanente | Le système doit permettre au Scrum Master de saisir, pour chaque sujet, un titre, un objectif, une date cible, un responsable, une météo et un objectif du jour. |
+| SUJ-02 | Événementielle | Quand le Scrum Master crée un sujet, le système doit exiger un titre, un objectif et une date cible avant de l'enregistrer. |
+| SUJ-03 | Événementielle | Quand le Scrum Master crée un sujet sans choisir de météo, le système doit lui attribuer la météo « Soleil » par défaut. |
+| SUJ-04 | Événementielle | Quand le Scrum Master modifie l'objectif, la date cible, le responsable ou la météo d'un sujet, le système doit enregistrer l'horodatage, l'ancienne valeur et la nouvelle valeur. |
+| SUJ-05 | Si / alors | Si le Scrum Master saisit une date cible antérieure à la date du jour lors de la création d'un sujet, alors le système doit refuser l'enregistrement et afficher un message explicatif. |
+| SUJ-06 | Événementielle | Quand le Scrum Master clôture un sujet, le système doit le marquer comme « Terminé », conserver son historique et le retirer de la vue principale du sprint en cours. |
+| SUJ-07 | Si / alors | Si le Scrum Master tente de supprimer un sujet qui figure dans au moins une photo du jour, alors le système doit refuser la suppression et proposer l'archivage à la place. |
+| SUJ-08 | Permanente | Le système doit permettre de modifier la météo et l'objectif du jour de chaque sujet directement depuis la vue principale, sans ouvrir de fiche, afin que la mise à jour se fasse en direct pendant le daily. |
+| SUJ-09 | Événementielle | Quand le Scrum Master ouvre l'outil pour la première fois un jour donné, le système doit vider l'objectif du jour de chaque sujet et afficher à côté l'objectif du jour de la photo précédente, pour rappel. |
+
+### 4.4 Météo des sujets (MET)
+
+| ID | Type | Exigence |
+|---|---|---|
+| MET-01 | Permanente | Le système doit proposer exactement quatre valeurs de météo : Soleil, Nuage, Brouillard, Orage. |
+| MET-02 | Permanente | Le système doit représenter chaque météo par une icône **et** un libellé texte, afin que l'information ne repose pas uniquement sur la couleur ou l'image. |
+| MET-03 | Événementielle | Quand le Scrum Master passe la météo d'un sujet à « Brouillard » ou « Orage », le système doit exiger un commentaire expliquant le changement. |
+| MET-04 | Tant que | Tant que la météo d'un sujet est moins bonne que dans la photo du jour précédente, le système doit mettre ce sujet en évidence sur le tableau. |
+| MET-05 | Tant que | Tant que la date cible d'un sujet non terminé est dépassée, le système doit afficher un indicateur « Date dépassée » sur ce sujet, quelle que soit sa météo. |
+
+### 4.5 Météo personnelle (MEP)
+
+| ID | Type | Exigence |
+|---|---|---|
+| MEP-01 | Permanente | Le système doit permettre au Scrum Master de gérer, pour chaque profil client, la liste des membres de l'équipe (nom, statut actif ou inactif). |
+| MEP-02 | Événementielle | Quand une synchronisation Jira trouve dans le sprint actif un assigné absent de la liste des membres, le système doit proposer au Scrum Master de l'ajouter. |
+| MEP-03 | Permanente | Le système doit proposer une vue « Tour de table », accessible en un clic depuis la vue principale et le mode présentation, affichant tous les membres actifs avec leur météo personnelle du jour ou la mention « Non renseignée ». |
+| MEP-04 | Événementielle | Quand un membre choisit son nom dans le tour de table, le système doit afficher un formulaire limité à sa météo personnelle : choix parmi les quatre météos et commentaire facultatif. |
+| MEP-05 | Permanente | Le système doit permettre à un membre de saisir sa météo personnelle en un seul clic, le commentaire restant facultatif quelle que soit la météo choisie. |
+| MEP-06 | Événementielle | Quand un membre choisit « Orage », le système doit lui proposer de cocher « J'ai besoin d'aide » ; s'il la coche, le système doit le signaler au Scrum Master par un indicateur dans le tour de table, sans l'ajouter aux points clés du daily ni à la synthèse. |
+| MEP-07 | Tant que | Tant que le formulaire de saisie d'un membre est ouvert, le système doit masquer la configuration, les profils client, les sujets en édition et la météo personnelle détaillée des autres membres, et ne permettre que la saisie de sa propre météo. |
+| MEP-08 | Événementielle | Quand un membre valide sa saisie, le système doit enregistrer sa météo personnelle avec l'horodatage et revenir au tour de table. |
+| MEP-09 | Événementielle | Quand un membre ayant déjà saisi sa météo du jour choisit à nouveau son nom, le système doit afficher sa saisie et lui permettre de la modifier jusqu'à la photo du jour. |
+| MEP-10 | Permanente | Le système doit permettre au Scrum Master de saisir ou corriger la météo personnelle d'un membre (par exemple d'un membre à distance qui la donne à l'oral), en l'indiquant comme « saisie par le Scrum Master ». |
+| MEP-11 | Permanente | Le système doit permettre au Scrum Master de marquer un membre « Absent » pour la journée ; un membre absent n'est pas compté comme « Non renseigné ». |
+| MEP-12 | Événementielle | Quand le Scrum Master ouvre l'outil pour la première fois un jour donné, le système doit remettre à « Non renseignée » la météo personnelle de chaque membre et retirer le statut « Absent ». |
+| MEP-13 | Permanente | Le système doit traiter la météo personnelle indépendamment de la météo des sujets : aucune des deux ne doit être calculée à partir de l'autre. |
+| MEP-14 | Si / alors | Si des membres actifs et non absents n'ont pas renseigné leur météo au moment où le Scrum Master clique sur « Photo du jour », alors le système doit afficher leurs noms et lui laisser le choix de compléter ou de prendre la photo en l'état. |
+| MEP-15 | Permanente | Le système ne doit faire figurer, dans la synthèse du jour comme dans tout export PDF ou PNG, aucun nom de membre ni commentaire associé à une météo personnelle : seules la répartition anonyme et la météo moyenne de l'équipe y apparaissent. |
+| MEP-16 | Permanente | Le système doit calculer la météo moyenne de l'équipe à partir des seules météos personnelles saisies, en excluant les membres absents et les météos non renseignées, et l'arrondir à une décimale. |
+| MEP-17 | Permanente | Le système doit représenter la météo moyenne de l'équipe par la valeur numérique (sur 4) **et** par l'icône de la météo correspondante : Soleil à partir de 3,5 ; Nuage de 2,5 à moins de 3,5 ; Brouillard de 1,5 à moins de 2,5 ; Orage en dessous de 1,5. |
+| MEP-18 | Si / alors | Si aucune météo personnelle n'a été saisie au moment de la photo du jour, alors le système doit indiquer « Météo de l'équipe non disponible » à la place de la moyenne et de la répartition. |
+| MEP-19 | Événementielle | Quand le Scrum Master ouvre la fiche d'un membre, le système doit afficher la frise de sa météo personnelle sur les jours du lundi au vendredi du sprint en cours. |
+
+### 4.6 Photo du jour et synthèse (PHO)
+
+| ID | Type | Exigence |
+|---|---|---|
+| PHO-01 | Permanente | Le système doit afficher en permanence un bouton « Photo du jour », dans la vue principale comme en mode présentation. |
+| PHO-02 | Tant que | Tant que le jour courant est un samedi ou un dimanche, le système doit désactiver le bouton « Photo du jour » et indiquer que les photos se prennent du lundi au vendredi. |
+| PHO-03 | Permanente | Le système doit permettre au Scrum Master de saisir, avant la photo, les points clés du daily (décisions, blocages, actions) dans une zone de texte libre. |
+| PHO-04 | Événementielle | Quand le Scrum Master clique sur « Photo du jour », le système doit lancer une synchronisation Jira, puis enregistrer une photo non modifiable de l'état de tous les sujets actifs et des points clés du daily. |
+| PHO-05 | Événementielle | Quand la photo du jour est enregistrée, le système doit générer une synthèse du jour au format **PDF** (une page A4 paysage) et au format **PNG** (même contenu). |
+| PHO-06 | Permanente | Le système doit faire figurer dans la synthèse du jour : le nom du client, le nom du sprint, la date, le nombre de jours restants dans le sprint, le nombre de sujets par météo et la météo moyenne de l'équipe. |
+| PHO-07 | Permanente | Le système doit faire figurer dans la synthèse du jour, pour chaque sujet : le titre, la clé Jira, le responsable, la météo, l'objectif, l'objectif du jour, la date cible et les alertes ouvertes. |
+| PHO-08 | Permanente | Le système doit faire figurer dans la synthèse du jour une rubrique « Météo de l'équipe » indiquant, sans aucun nom : la météo moyenne de l'équipe (MEP-17), le nombre de membres par météo personnelle, et le nombre de réponses sur le nombre de membres présents. |
+| PHO-09 | Permanente | Le système doit faire figurer dans la synthèse du jour une rubrique « Ce qui a changé depuis la dernière photo » (celle du vendredi précédent pour la photo du lundi) listant les météos de sujets dégradées ou améliorées, les dates révisées, les alertes ouvertes et les alertes résolues, ainsi que l'évolution de la météo moyenne de l'équipe (par exemple « 3,2 → 2,6 »). |
+| PHO-10 | Permanente | Le système doit faire figurer les points clés du daily dans la synthèse du jour. |
+| PHO-11 | Permanente | Le système doit classer les sujets de la synthèse par gravité : Orage, Brouillard, Nuage, puis Soleil ; et, à météo égale, les sujets avec alerte en premier. |
+| PHO-12 | Si / alors | Si les sujets ne tiennent pas sur une page, alors le système doit conserver l'en-tête, le résumé météo et les changements sur la première page, et poursuivre la liste des sujets sur les pages suivantes du PDF. |
+| PHO-13 | Événementielle | Quand la synthèse est générée, le système doit l'afficher en aperçu et proposer de télécharger le PDF, de télécharger le PNG ou de copier le PNG dans le presse-papiers (pour le coller dans Teams, Slack ou un email). |
+| PHO-14 | Si / alors | Si une photo du jour existe déjà pour la date du jour, alors le système doit demander au Scrum Master s'il souhaite la remplacer et, en cas de remplacement, conserver la trace de la photo remplacée. |
+| PHO-15 | Si / alors | Si la synchronisation Jira échoue ou dure plus de 10 secondes au moment de la photo, alors le système doit prendre la photo avec les dernières données disponibles et indiquer sur la synthèse la date de dernière synchronisation réussie. |
+| PHO-16 | Si / alors | Si aucune photo n'existe encore pour le profil client actif, alors le système doit générer la synthèse sans la rubrique « Ce qui a changé » et indiquer qu'il s'agit de la première photo. |
+| PHO-17 | Permanente | Le système ne doit faire figurer dans la synthèse aucune information de connexion Jira (URL d'API, adresse email, jeton). |
+| PHO-18 | Permanente | Le système doit générer la synthèse en moins de 10 secondes pour un sprint de 50 sujets. |
+
+### 4.7 Historique par sprint (HIS)
+
+| ID | Type | Exigence |
+|---|---|---|
+| HIS-01 | Permanente | Le système doit rattacher chaque photo du jour et ses synthèses (PDF et PNG) au sprint Jira actif au moment de la photo. |
+| HIS-02 | Permanente | Le système doit conserver l'historique de chaque sprint (photos, synthèses, alertes, révisions de date) jusqu'à sa suppression explicite par le Scrum Master. |
+| HIS-03 | Événementielle | Quand un nouveau sprint devient actif dans Jira, le système doit clore l'historique du sprint précédent, le rendre non modifiable et le laisser consultable dans la liste des sprints. |
+| HIS-04 | Permanente | Le système doit conserver sur chaque sujet la date cible initiale et le nombre de révisions de date, y compris lorsque le sujet est reporté d'un sprint à l'autre. |
+| HIS-05 | Événementielle | Quand le Scrum Master ouvre un sujet, le système doit afficher la frise de sa météo sur tous les jours du lundi au vendredi du sprint en cours, les jours à venir restant vides. |
+| HIS-06 | Permanente | Le système doit faire apparaître dans la frise les jours du lundi au vendredi sans photo du jour, sans les combler par une valeur supposée, et ne jamais y faire figurer le samedi ni le dimanche. |
+| HIS-07 | Événementielle | Quand le Scrum Master sélectionne un sprint, le système doit afficher la vue d'ensemble de ce sprint : la frise météo de chaque sujet jour par jour, les révisions de date, les alertes et la courbe de la météo moyenne de l'équipe jour par jour, afin de préparer la rétrospective. |
+| HIS-08 | Événementielle | Quand le Scrum Master sélectionne une date d'un sprint, le système doit afficher le tableau tel qu'il était dans la photo du jour de cette date et permettre de retélécharger sa synthèse. |
+| HIS-09 | Événementielle | Quand le Scrum Master compare deux dates, le système doit mettre en évidence les sujets dont la météo, la date cible ou l'objectif a changé entre ces deux photos. |
+| HIS-10 | Événementielle | Quand le Scrum Master exporte la vue d'ensemble d'un sprint ou la frise d'un sujet, le système doit produire un PDF et une image (PNG), sans aucune météo personnelle nominative (MEP-15). |
+| HIS-11 | Événementielle | Quand le Scrum Master supprime l'historique d'un sprint, le système doit demander une confirmation explicite et proposer son export (NFR-06) avant la suppression définitive. |
+| HIS-12 | Si / alors | Si aucun sprint n'est actif dans Jira au moment de la photo, alors le système doit rattacher la photo à une période « Hors sprint » datée et l'indiquer sur la synthèse. |
+
+### 4.8 Alertes et révision de date (ALR)
+
+| ID | Type | Exigence |
+|---|---|---|
+| ALR-01 | Permanente | Le système doit permettre au Scrum Master d'enregistrer une alerte sur n'importe quel sujet. |
+| ALR-02 | Événementielle | Quand le Scrum Master enregistre une alerte, le système doit exiger un motif et le nom de la personne qui l'a remontée, puis enregistrer l'horodatage. |
+| ALR-03 | Tant que | Tant qu'une alerte est ouverte sur un sujet, le système doit afficher un indicateur d'alerte visible sur ce sujet dans la vue principale, en mode présentation et dans la synthèse du jour. |
+| ALR-04 | Événementielle | Quand le Scrum Master révise une date cible, le système doit exiger une justification, permettre d'indiquer qui a demandé la révision, et conserver la date précédente dans l'historique du sujet. |
+| ALR-05 | Permanente | Le système doit afficher, pour chaque sujet, le nombre de révisions de date et l'écart entre la date cible initiale et la date cible actuelle. |
+| ALR-06 | Événementielle | Quand le Scrum Master résout une alerte, le système doit enregistrer la résolution et un commentaire, puis retirer l'indicateur d'alerte. |
+
+### 4.9 Visibilité et affichage (VIS)
+
+| ID | Type | Exigence |
+|---|---|---|
+| VIS-01 | Permanente | Le système doit afficher sur une seule vue tous les sujets du sprint en cours avec leur titre, objectif, objectif du jour, date cible, responsable, météo et alertes ouvertes. |
+| VIS-02 | Permanente | Le système doit permettre de trier et filtrer les sujets par météo, responsable, date cible et présence d'alerte. |
+| VIS-03 | Permanente | Le système doit afficher un résumé du sprint indiquant le nombre de sujets par météo. |
+| VIS-04 | Lorsque | Lorsque le mode présentation est activé, le système doit afficher le tableau en plein écran, lisible lors d'un partage d'écran, et masquer tous les éléments de configuration (profils client, identifiants, paramètres). |
+| VIS-05 | Tant que | Tant que le mode présentation est activé, le système doit permettre au Scrum Master de modifier la météo, l'objectif du jour, les dates et les alertes, et de prendre la photo du jour, sans quitter ce mode. |
+
+### 4.10 Profils client (CLI)
+
+| ID | Type | Exigence |
+|---|---|---|
+| CLI-01 | Permanente | Le système doit permettre au Scrum Master de gérer plusieurs profils client, chacun contenant un nom de client, l'URL de l'instance Jira, l'adresse email du compte Atlassian, le jeton d'API Jira et l'identifiant du board. |
+| CLI-02 | Événementielle | Quand le Scrum Master crée un profil client, le système doit lui demander uniquement le nom du client, l'URL de l'instance, l'adresse email et le jeton d'API, puis lui proposer la liste des boards Scrum accessibles afin qu'il en choisisse un. |
+| CLI-03 | Événementielle | Quand le Scrum Master sélectionne un autre profil client, le système doit basculer en une seule action sur les sujets, l'historique et la connexion Jira de ce client, sans ressaisie d'identifiants. |
+| CLI-04 | Permanente | Le système doit isoler les données de chaque profil client : aucun sujet, membre, météo personnelle, photo, alerte ni identifiant d'un client ne doit apparaître dans la vue, le mode présentation ou les synthèses d'un autre client. |
+| CLI-05 | Tant que | Tant qu'un profil client est actif, le système doit afficher en permanence le nom du client dans l'interface. |
+| CLI-06 | Événementielle | Quand le Scrum Master modifie l'adresse email ou le jeton d'API d'un profil, le système doit tester la nouvelle connexion, remplacer les anciens identifiants uniquement en cas de succès, et conserver l'intégralité de l'historique du client. |
+| CLI-07 | Permanente | Le système ne doit jamais réafficher un jeton d'API enregistré ; il doit l'afficher masqué, avec seulement ses 4 derniers caractères. |
+| CLI-08 | Événementielle | Quand le Scrum Master archive un profil client (fin de mission), le système doit supprimer définitivement le jeton d'API, arrêter la synchronisation, et conserver l'historique de tous les sprints en lecture seule. |
+| CLI-09 | Événementielle | Quand le Scrum Master supprime un profil client, le système doit demander une confirmation explicite, proposer l'export de l'historique (NFR-06), puis supprimer définitivement le jeton et toutes les données du client. |
+| CLI-10 | Si / alors | Si l'échec de connexion Jira ne concerne qu'un profil client, alors le système doit continuer de fonctionner normalement pour les autres profils. |
+
+### 4.11 Intégration Jira (JIR)
+
+| ID | Type | Exigence |
+|---|---|---|
+| JIR-01 | Permanente | Le système doit se connecter à l'API REST de l'instance Jira du profil client actif en authentification HTTP Basic sur HTTPS, avec l'adresse email et le jeton d'API Jira enregistrés dans ce profil. |
+| JIR-02 | Événementielle | Quand une synchronisation est déclenchée, le système doit récupérer le sprint actif du board configuré (nom, dates de début et de fin) ainsi que la liste de ses tickets (clé, résumé, type, statut, assigné, date d'échéance, lien). |
+| JIR-03 | Événementielle | Quand un ticket du sprint actif n'est lié à aucun sujet, le système doit créer un sujet correspondant, pré-rempli avec le résumé, l'assigné (comme responsable) et la date d'échéance du ticket. |
+| JIR-04 | Événementielle | Quand un ticket Jira déjà lié à un sujet est modifié dans Jira, le système doit mettre à jour les champs issus de Jira sans écraser l'objectif, l'objectif du jour, la météo, les alertes ni les commentaires saisis dans l'outil. |
+| JIR-05 | Permanente | Le système doit afficher sur chaque sujet importé la clé du ticket Jira sous forme de lien vers le ticket. |
+| JIR-06 | Événementielle | Quand un ticket est retiré du sprint actif dans Jira, le système doit marquer le sujet correspondant comme « Hors sprint » sans le supprimer. |
+| JIR-07 | Événementielle | Quand un nouveau sprint devient actif dans Jira, le système doit importer ses tickets et rattacher les sujets non terminés reportés depuis le sprint précédent en conservant leur historique. |
+| JIR-08 | Événementielle | Quand le Scrum Master ouvre l'outil, sélectionne un profil client ou prend la photo du jour, le système doit synchroniser les données Jira du profil actif. |
+| JIR-09 | Événementielle | Quand le Scrum Master clique sur « Synchroniser maintenant », le système doit lancer immédiatement une synchronisation Jira. |
+| JIR-10 | Si / alors | Si l'API Jira est injoignable ou renvoie une erreur, alors le système doit continuer d'afficher les dernières données synchronisées accompagnées de la date de dernière synchronisation réussie et d'un avertissement. |
+| JIR-11 | Si / alors | Si les identifiants Jira sont invalides ou expirés, alors le système doit suspendre la synchronisation du profil concerné et afficher un avertissement au Scrum Master. |
+| JIR-12 | Si / alors | Si l'API Jira renvoie une limitation de débit (HTTP 429), alors le système doit attendre le délai indiqué avant de réessayer. |
+| JIR-13 | Lorsque | Lorsque l'écriture vers Jira est activée, le système doit publier la météo et les alertes d'un sujet en commentaire sur le ticket Jira lié. |
+| JIR-14 | Si / alors | Si l'instance Jira refuse la connexion en raison d'une politique de l'organisation (adresse IP non autorisée, jeton d'API désactivé), alors le système doit afficher au Scrum Master la cause du refus et l'action à demander à l'administrateur Atlassian. |
+| JIR-15 | Permanente | Le système doit n'accéder à Jira qu'en lecture seule tant que l'écriture vers Jira (JIR-13) n'est pas activée. |
+| JIR-16 | Permanente | Le système doit indiquer au Scrum Master que les données visibles dans l'outil sont limitées aux tickets que son compte a le droit de voir dans Jira. |
+| JIR-17 | Événementielle | Quand le Scrum Master enregistre un nouveau jeton d'API, le système doit tester la connexion au board configuré et afficher le résultat avant d'activer la synchronisation. |
+| JIR-18 | Événementielle | Quand un jeton d'API Jira arrive à 14 jours de sa date d'expiration, le système doit prévenir le Scrum Master afin qu'il le renouvelle. |
+
+## 5. Exigences non fonctionnelles (NFR)
+
+| ID | Type | Exigence |
+|---|---|---|
+| NFR-01 | Permanente | Le système doit stocker les jetons d'API Jira chiffrés avec une clé protégée par le compte Windows du Scrum Master, et ne jamais les afficher dans l'interface, le mode présentation, les synthèses ni les journaux. |
+| NFR-02 | Permanente | Le système doit afficher la vue principale en moins de 2 secondes pour un sprint de 50 sujets. |
+| NFR-03 | Permanente | Le système doit être utilisable sur ordinateur et rester lisible en partage d'écran. |
+| NFR-04 | Permanente | Le système doit respecter le niveau AA des WCAG 2.2 (contrastes, navigation au clavier, textes alternatifs des icônes météo), y compris dans le PDF de synthèse. |
+| NFR-05 | Permanente | Le système doit afficher l'interface et les synthèses en français. |
+| NFR-06 | Permanente | Le système doit permettre l'export de l'historique d'un sprint (photos du jour, météos personnelles, alertes et révisions de date) aux formats CSV et JSON, à l'usage exclusif du Scrum Master (sauvegarde) ; cet export est le seul à contenir les météos personnelles nominatives. |
+| NFR-07 | Permanente | Le système doit permettre de créer un nouveau profil client et de lancer sa première synchronisation en moins de 5 minutes. |
+| NFR-08 | Permanente | Le système doit produire des synthèses lisibles en couleur comme en impression noir et blanc (icône et libellé de météo toujours présents). |
+
+## 6. Hypothèses
+
+1. **Un seul compte, saisie individuelle au daily** : le Scrum Master est la seule personne à se connecter et à administrer l'outil. Les membres n'ont pas de compte : pendant le daily, chacun choisit son nom dans le tour de table, sur le poste du Scrum Master, et saisit sa météo personnelle. Le choix du nom n'est pas protégé par un mot de passe : la saisie se fait sous les yeux du Scrum Master, et le formulaire ne donne accès qu'à sa propre météo (MEP-07). Les membres à distance donnent leur météo à l'oral et le Scrum Master la saisit pour eux (MEP-10).
+2. **Photo manuelle, du lundi au vendredi** : il n'y a pas de photo automatique. La photo est prise uniquement quand le Scrum Master clique sur « Photo du jour », normalement à la fin du daily, et uniquement du lundi au vendredi. Un jour ouvré sans daily n'a pas de photo.
+3. **Historique par sprint** : chaque photo est rattachée au sprint Jira actif. Les sprints terminés restent consultables (vue d'ensemble pour la rétrospective) jusqu'à ce que le Scrum Master les supprime. Le volume reste faible (une photo par jour ouvré), ce qui permet de tout conserver.
+4. **Exécution locale, sans installation** : l'outil tourne sur le poste Windows du Scrum Master et s'affiche dans son navigateur. Un serveur local est indispensable : le navigateur seul ne peut pas appeler l'API Jira Cloud directement (blocage CORS), et le jeton d'API ne doit pas être exposé dans une page web. Comme l'outil ne tourne que lorsque le Scrum Master le lance, cela n'a pas d'incidence puisque les photos sont manuelles.
+5. **Formats de synthèse** : PDF pour l'archivage, l'impression et l'envoi par email ; PNG pour le coller directement dans une conversation Teams ou Slack. Le format Word (.doc / .docx) n'est pas retenu : son rendu varie selon le logiciel qui l'ouvre et il reste modifiable, alors que la synthèse doit être une photo figée.
+6. Les clients utilisent **Jira en offre Enterprise, accessible par navigateur** (Atlassian Cloud Enterprise, URL de type `https://<entreprise>.atlassian.net`), avec un board Scrum. L'outil utilise l'API Agile `/rest/agile/1.0/board/{id}/sprint?state=active` et `/rest/agile/1.0/sprint/{id}/issue`, disponible à l'identique sur Jira Data Center si une instance s'avérait auto-hébergée.
+7. L'authentification Jira se fait par **adresse email + jeton d'API Jira personnel** du Scrum Master (confirmé autorisé). Le Scrum Master intervient chez plusieurs clients successivement : chaque client a son propre couple email / jeton, stocké dans un profil client (CLI-01). Conséquences :
+   - l'outil voit exactement ce que le Scrum Master voit dans Jira (JIR-16) ;
+   - les jetons d'API Atlassian ont une **date d'expiration** (au plus un an) et doivent être renouvelés (JIR-18).
+8. Un sujet correspond à un ticket Jira (story ou epic), mais des sujets peuvent aussi être créés manuellement sans ticket.
+9. La météo et l'objectif du jour des sujets sont saisis par le Scrum Master à partir de ce que dit l'équipe pendant le daily ; la météo personnelle est saisie par chaque membre. Aucune n'est calculée à partir de Jira.
+
+## 7. Questions ouvertes
+
+1. **Granularité des sujets** : faut-il importer tous les tickets du sprint, ou seulement certains types (epics, stories) ou certains libellés ?
+2. **Écriture vers Jira** (JIR-13) : souhaitée dès la première version ou plus tard ?
+3. **Liste d'adresses IP autorisées** : l'organisation Atlassian d'un client limite-t-elle l'accès à certaines adresses IP ? L'outil se connectant depuis le poste du Scrum Master, il fonctionnera là où le navigateur du Scrum Master accède déjà à Jira (réseau ou VPN du client).
+4. **Postes verrouillés** : les postes fournis par les clients bloquent-ils l'exécution de programmes non signés ? Si oui, l'exécutable devra être signé numériquement ou utilisé depuis un poste personnel du Scrum Master.
+5. **Système d'exploitation** : Windows uniquement, ou faut-il aussi une version macOS ?
