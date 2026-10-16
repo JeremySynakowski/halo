@@ -1,0 +1,100 @@
+'use strict';
+// Point d'entrée : démarre le serveur local (127.0.0.1 uniquement) et ouvre l'interface dans le navigateur.
+
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { Store } = require('./store');
+const { App, APP_SIGNATURE } = require('./api');
+const { protect, isWindows } = require('./secret');
+
+const DEFAULT_PORT = 8787;
+// Le dossier de données est placé à côté du dossier de l'application, pour pouvoir tout copier d'un bloc.
+const ROOT = path.resolve(__dirname, '..');
+const DATA_DIR = process.env.METEO_DATA_DIR || path.join(ROOT, 'meteo-equipe-donnees');
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+const logFile = fs.createWriteStream(path.join(DATA_DIR, 'journal.log'), { flags: 'a' });
+function log(...args) {
+  const line = `${new Date().toISOString()} ${args.join(' ')}`;
+  logFile.write(line + '\n');
+  process.stdout.write(line + '\n');
+}
+console.error = (...args) => log('ERREUR', ...args.map(a => (a instanceof Error ? a.stack : String(a))));
+
+function openBrowser(url) {
+  if (process.env.METEO_NO_BROWSER) return;
+  let cmd, args;
+  if (isWindows) { cmd = 'rundll32'; args = ['url.dll,FileProtocolHandler', url]; }
+  else if (process.platform === 'darwin') { cmd = 'open'; args = [url]; }
+  else {
+    // Sous WSL, le navigateur par défaut de Windows est ouvert via l'explorateur.
+    let wsl = false;
+    try { wsl = /microsoft/i.test(fs.readFileSync('/proc/version', 'utf8')); } catch (e) { /* pas Linux */ }
+    cmd = wsl ? 'explorer.exe' : 'xdg-open'; args = [url];
+  }
+  const p = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
+  p.on('error', e => log(`ouverture du navigateur impossible (${e.message}) : ouvrez ${url}`));
+  p.unref();
+}
+
+async function runningInstance(instanceFile) {
+  try {
+    const { port } = JSON.parse(fs.readFileSync(instanceFile, 'utf8'));
+    const url = `http://127.0.0.1:${port}/`;
+    const r = await fetch(url + 'api/ping', { signal: AbortSignal.timeout(1000) });
+    return (await r.text()).includes(APP_SIGNATURE) ? url : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function listen(server, port) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, '127.0.0.1', () => { server.removeListener('error', reject); resolve(server.address().port); });
+  });
+}
+
+async function main() {
+  const instanceFile = path.join(DATA_DIR, 'instance.json');
+  const existing = await runningInstance(instanceFile);
+  if (existing) {
+    log(`instance déjà lancée sur ${existing} : ouverture d'un nouvel onglet`);
+    openBrowser(existing);
+    return setTimeout(() => process.exit(0), 500);
+  }
+
+  const store = Store.load(path.join(DATA_DIR, 'donnees.json'));
+  // Sous Windows, les jetons simplement encodés (données venues de WSL) sont rechiffrés avec DPAPI.
+  if (isWindows) {
+    let changed = false;
+    for (const c of store.d.clients) {
+      if (c.tokenEnc && c.tokenEnc.startsWith('b64:')) {
+        try { c.tokenEnc = protect(Buffer.from(c.tokenEnc.slice(4), 'base64').toString('utf8')); changed = true; } catch (e) { log('rechiffrement du jeton impossible :', e.message); }
+      }
+    }
+    if (changed) store.save();
+  }
+
+  let app;
+  const server = http.createServer((req, res) => app.handle(req, res));
+  let port;
+  try { port = await listen(server, DEFAULT_PORT); } catch (e) { port = await listen(server, 0); }
+  const url = `http://127.0.0.1:${port}/`;
+  const quit = () => {
+    try { fs.unlinkSync(instanceFile); } catch (e) { /* déjà supprimé */ }
+    log('arrêt demandé par le Scrum Master');
+    logFile.end(() => process.exit(0));
+  };
+  app = new App(store, port, quit);
+  fs.writeFileSync(instanceFile, JSON.stringify({ port, pid: process.pid }), { mode: 0o600 });
+  app.startAutoSync();
+  log(`Météo équipe démarré sur ${url} (données : ${DATA_DIR})`);
+  console.log('\nGardez cette fenêtre ouverte (elle peut rester réduite) : la fermer arrête Météo équipe.\n');
+  setTimeout(() => openBrowser(url), 300);
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, quit);
+}
+
+main().catch(e => { log('ERREUR FATALE', e.stack || e.message); process.exit(1); });

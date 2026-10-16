@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Lance Météo équipe (version Linux, dans WSL) : utilisable tant que l'exe Windows n'est pas signé.
+# Lance Météo équipe avec Node.js (Linux, macOS ou WSL).
 cd "$(dirname "$0")" || exit 1
-if [ ! -x dist/meteo-equipe ]; then
-  echo "Exécutable introuvable : lancez d'abord ./build.sh"
-  read -r -p "Appuyez sur Entrée pour fermer…"
-  exit 1
-fi
-exec ./dist/meteo-equipe
+exec node --use-system-ca server/main.js

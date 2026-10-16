@@ -1,0 +1,697 @@
+'use strict';
+// API HTTP de l'outil : authentification du Scrum Master, profils client, équipes, sujets, météo, photo du jour.
+
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JiraClient } = require('./jira');
+const { protect, unprotect } = require('./secret');
+const { team } = require('./store');
+const L = require('./logic');
+
+const APP_SIGNATURE = 'meteo-equipe';
+const SESSION_COOKIE = 'meteo_session';
+const SESSION_IDLE_MS = 8 * 3600 * 1000;
+const MAX_FAILS = 5;
+const LOCK_MS = 15 * 60 * 1000;
+const WEB_DIR = path.join(__dirname, '..', 'web');
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+
+class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+const bad = msg => new HttpError(400, msg);
+const notFound = msg => new HttpError(404, msg);
+const trim = v => String(v ?? '').trim();
+
+function hashPassword(pw, salt) {
+  return crypto.pbkdf2Sync(pw, salt, 600000, 32, 'sha256').toString('base64');
+}
+
+function tokenHint(t) { return t.length <= 4 ? '••••' : '••••' + t.slice(-4); }
+
+class App {
+  constructor(store, port, quit) {
+    this.st = store;
+    this.port = port;
+    this.quit = quit;
+    this.sessions = new Map();
+    this.fails = 0;
+    this.lockUntil = 0;
+    this.tokens = new Map(); // jetons déchiffrés en mémoire, par client (évite un appel DPAPI à chaque synchronisation)
+    this.routes = [];
+    this.setupRoutes();
+  }
+
+  // ---------- routage ----------
+
+  route(method, pattern, handler, auth = true) {
+    const keys = [];
+    const re = new RegExp('^' + pattern.replace(/\{(\w+)\}/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '$');
+    this.routes.push({ method, re, keys, handler, auth });
+  }
+
+  setupRoutes() {
+    const r = (m, p, h, auth) => this.route(m, p, h.bind(this), auth);
+    r('GET', '/api/ping', () => ({ raw: APP_SIGNATURE }), false);
+    r('GET', '/api/status', this.status, false);
+    r('POST', '/api/setup', this.setup, false);
+    r('POST', '/api/login', this.login, false);
+    r('POST', '/api/logout', this.logout);
+    r('POST', '/api/quit', () => { setTimeout(() => this.quit(), 200); return { ok: true }; });
+    r('GET', '/api/state', this.state);
+    r('POST', '/api/clients', this.createClient);
+    r('PUT', '/api/clients/{id}', this.updateClient);
+    r('GET', '/api/clients/{id}/boards', this.boards);
+    r('POST', '/api/clients/{id}/activate', this.activateClient);
+    r('POST', '/api/clients/{id}/archive', this.archiveClient);
+    r('DELETE', '/api/clients/{id}', this.deleteClient);
+    r('POST', '/api/clients/{id}/teams', this.addTeam);
+    r('POST', '/api/teams/{id}/activate', this.activateTeam);
+    r('DELETE', '/api/teams/{id}', this.deleteTeam);
+    r('GET', '/api/sprints', this.sprints);
+    r('PUT', '/api/sprint', this.selectSprint);
+    r('PUT', '/api/settings', this.setSettings);
+    r('PUT', '/api/issuetypes', this.setIssueTypes);
+    r('POST', '/api/sync', this.sync);
+    r('POST', '/api/subjects', this.createSubject);
+    r('PUT', '/api/subjects/{id}', this.updateSubject);
+    r('POST', '/api/subjects/{id}/revise', this.reviseSubject);
+    r('POST', '/api/subjects/{id}/alerts', this.addAlert);
+    r('POST', '/api/subjects/{id}/alerts/{aid}/resolve', this.resolveAlert);
+    r('POST', '/api/subjects/{id}/status', this.setSubjectStatus);
+    r('POST', '/api/members', this.addMember);
+    r('PUT', '/api/members/{id}', this.updateMember);
+    r('POST', '/api/personal', this.setPersonal);
+    r('POST', '/api/absent', this.setAbsent);
+    r('PUT', '/api/keypoints', this.setKeyPoints);
+    r('POST', '/api/photo', this.takePhoto);
+    r('GET', '/api/photos', this.photos);
+    r('GET', '/api/export.json', this.exportJSON);
+    r('GET', '/api/export.csv', this.exportCSV);
+  }
+
+  async handle(req, res) {
+    // Refuse toute requête qui ne vise pas l'adresse locale (protection contre le DNS rebinding).
+    const host = req.headers.host || '';
+    if (host !== `127.0.0.1:${this.port}` && host !== `localhost:${this.port}`) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('hôte refusé');
+    }
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Cache-Control', 'no-store');
+    const url = new URL(req.url, `http://${host}`);
+    if (!url.pathname.startsWith('/api/')) return this.serveStatic(url.pathname, res);
+
+    const rt = this.routes.find(x => x.method === req.method && x.re.test(url.pathname));
+    if (!rt) return this.json(res, 404, { error: 'Route inconnue.' });
+    const m = rt.re.exec(url.pathname);
+    const params = Object.fromEntries(rt.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
+    try {
+      if (rt.auth && !this.validSession(req)) throw new HttpError(401, 'Session expirée : reconnectez-vous.');
+      let body = {};
+      if (req.method === 'POST' || req.method === 'PUT') body = await readBody(req);
+      const out = await rt.handler({ req, res, params, body, query: url.searchParams });
+      if (out === undefined) return; // réponse déjà envoyée (export, cookie…)
+      if (out && out.raw !== undefined) { res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end(out.raw); }
+      this.json(res, 200, out);
+    } catch (e) {
+      if (e instanceof HttpError) return this.json(res, e.status, { error: e.message });
+      console.error(e);
+      this.json(res, 500, { error: 'Erreur interne : ' + e.message });
+    }
+  }
+
+  json(res, status, v, headers = {}) {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...headers });
+    res.end(JSON.stringify(v));
+  }
+
+  serveStatic(pathname, res) {
+    const rel = pathname === '/' ? 'index.html' : decodeURIComponent(pathname).replace(/^\/+/, '');
+    const file = path.resolve(WEB_DIR, rel);
+    if (!file.startsWith(WEB_DIR + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('introuvable');
+    }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    fs.createReadStream(file).pipe(res);
+  }
+
+  // ---------- contexte ----------
+
+  save() { this.st.save(); }
+
+  activeClient() { return this.st.client(this.st.d.activeClient); }
+
+  // Client et équipe actifs, après la remise à zéro quotidienne ; lève une erreur s'il n'y en a pas.
+  ctx() {
+    const c = this.activeClient();
+    if (!c) throw bad('Aucun profil client actif.');
+    const t = team(c, c.activeTeam);
+    if (!t) throw bad('Aucune équipe choisie pour ce client.');
+    L.rollover(t);
+    t.daily.personal = t.daily.personal || {};
+    t.daily.absent = t.daily.absent || {};
+    return { c, t };
+  }
+
+  subject(t, id) {
+    const s = (t.subjects || []).find(x => x.id === id);
+    if (!s) throw notFound('Sujet introuvable.');
+    return s;
+  }
+
+  // ---------- authentification ----------
+
+  status({ req }) {
+    return { needsSetup: !this.st.d.passwordHash, authenticated: this.validSession(req) };
+  }
+
+  setup({ res, body }) {
+    const pw = String(body.password || '');
+    if (pw.length < 8) throw bad('Le mot de passe doit contenir au moins 8 caractères.');
+    if (this.st.d.passwordHash) throw bad('Le mot de passe est déjà défini.');
+    const salt = Buffer.from(L.newID() + L.newID());
+    this.st.d.passwordSalt = salt.toString('base64');
+    this.st.d.passwordHash = hashPassword(pw, salt);
+    this.save();
+    this.json(res, 200, { ok: true }, { 'Set-Cookie': this.newSession() });
+  }
+
+  login({ res, body }) {
+    if (Date.now() < this.lockUntil) {
+      throw new HttpError(429, `Trop de tentatives. Réessayez dans ${Math.ceil((this.lockUntil - Date.now()) / 60000)} min.`);
+    }
+    const want = this.st.d.passwordHash || '';
+    const got = hashPassword(String(body.password || ''), Buffer.from(this.st.d.passwordSalt || '', 'base64'));
+    const ok = want && want.length === got.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
+    if (!ok) {
+      if (++this.fails >= MAX_FAILS) { this.fails = 0; this.lockUntil = Date.now() + LOCK_MS; }
+      throw new HttpError(401, 'Mot de passe incorrect.');
+    }
+    this.fails = 0;
+    this.json(res, 200, { ok: true }, { 'Set-Cookie': this.newSession() });
+  }
+
+  newSession() {
+    const tok = crypto.randomBytes(32).toString('hex');
+    this.sessions.set(tok, Date.now());
+    return `${SESSION_COOKIE}=${tok}; Path=/; HttpOnly; SameSite=Strict`;
+  }
+
+  sessionToken(req) {
+    const m = new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]+)`).exec(req.headers.cookie || '');
+    return m ? m[1] : null;
+  }
+
+  validSession(req) {
+    const tok = this.sessionToken(req);
+    if (!tok || !this.sessions.has(tok)) return false;
+    if (Date.now() - this.sessions.get(tok) > SESSION_IDLE_MS) { this.sessions.delete(tok); return false; }
+    this.sessions.set(tok, Date.now());
+    return true;
+  }
+
+  logout({ req }) {
+    const tok = this.sessionToken(req);
+    if (tok) this.sessions.delete(tok);
+    return { ok: true };
+  }
+
+  // ---------- état ----------
+
+  summarizeTeam(t) { return { id: t.id, boardId: t.boardId, boardName: t.boardName, selectedSprintId: t.selectedSprintId || 0 }; }
+
+  summarize(c) {
+    return { id: c.id, name: c.name, jiraUrl: c.jiraUrl, email: c.email, tokenHint: c.tokenHint || '', tokenExpiry: c.tokenExpiry || '',
+      archived: !!c.archived, activeTeam: c.activeTeam || '', teams: (c.teams || []).map(t => this.summarizeTeam(t)) };
+  }
+
+  state() {
+    const now = new Date();
+    const today = L.dateStr(now);
+    const out = { today, weekend: L.isWeekend(now), syncMinutes: this.st.d.syncMinutes, clients: this.st.d.clients.map(c => this.summarize(c)) };
+    const c = this.activeClient();
+    if (!c) return out;
+    out.client = this.summarize(c);
+    const warnings = [];
+    if (c.tokenExpiry) {
+      const [y, m, d] = c.tokenExpiry.split('-').map(Number);
+      const exp = new Date(y, m - 1, d);
+      if (!isNaN(exp) && (exp - now) / 86400000 <= 14) {
+        warnings.push(`Le jeton d'API Jira expire le ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y} : pensez à le renouveler.`);
+      }
+    }
+    const t = team(c, c.activeTeam);
+    if (!t) { out.warnings = warnings; return out; }
+    if (L.rollover(t, now)) this.save();
+    if (t.lastSyncError) warnings.push(t.lastSyncError);
+
+    const photos = (t.photos || []).map(p => ({ id: p.id, date: p.date, sprintId: p.sprintId, sprintName: p.sprintName }))
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+    // Météo des sujets à la dernière photo d'un jour précédent, pour signaler les dégradations (MET-04).
+    const prevWeather = {};
+    let prev = null;
+    for (const p of t.photos || []) if (!p.replaced && p.date < today && (!prev || p.date > prev.date)) prev = p;
+    if (prev) for (const s of prev.subjects || []) prevWeather[s.id] = s.weather;
+
+    const subjects = [];
+    const typeCount = {};
+    for (const s of t.subjects || []) {
+      if (!L.inSprint(s, t)) continue;
+      if (s.jiraType) typeCount[s.jiraType] = (typeCount[s.jiraType] || 0) + 1;
+      if (L.shownType(s, t)) subjects.push(s);
+    }
+    const issueTypes = Object.keys(typeCount).sort()
+      .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
+
+    out.active = {
+      prevWeather, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
+      lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
+      members: t.members || [], daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, warnings,
+    };
+    return out;
+  }
+
+  // ---------- profils client ----------
+
+  async createClient({ body }) {
+    const name = trim(body.name), jiraUrl = trim(body.jiraUrl), email = trim(body.email), token = trim(body.token);
+    if (!name || !jiraUrl || !email || !token) throw bad('Nom du client, URL Jira, adresse email et jeton sont obligatoires.');
+    if (!jiraUrl.startsWith('https://') && !jiraUrl.startsWith('http://127.0.0.1:')) throw bad("L'URL Jira doit commencer par https://");
+    let who;
+    try { who = await new JiraClient(jiraUrl, email, token).myself(); } catch (e) { throw bad('Test de connexion échoué : ' + e.message); }
+    const c = { id: L.newID(), name, jiraUrl: jiraUrl.replace(/\/+$/, ''), email, tokenEnc: protect(token), tokenHint: tokenHint(token),
+      tokenExpiry: trim(body.tokenExpiry), archived: false, activeTeam: '', teams: [] };
+    this.tokens.set(c.id, token);
+    this.st.d.clients.push(c);
+    this.st.d.activeClient = c.id;
+    this.save();
+    return { id: c.id, connectedAs: who };
+  }
+
+  credentials(id) {
+    const c = this.st.client(id);
+    if (!c) throw bad('Profil client introuvable.');
+    if (c.archived || !c.tokenEnc) throw bad('Ce profil est archivé : aucun jeton enregistré.');
+    let tok = this.tokens.get(id);
+    if (!tok) {
+      try { tok = unprotect(c.tokenEnc); } catch (e) {
+        throw bad('Jeton illisible (a-t-il été enregistré sous un autre compte Windows ?) : ressaisissez-le.');
+      }
+      this.tokens.set(id, tok);
+    }
+    return new JiraClient(c.jiraUrl, c.email, tok);
+  }
+
+  async boards({ params }) {
+    try { return await this.credentials(params.id).boards(); } catch (e) { throw e instanceof HttpError ? e : bad(e.message); }
+  }
+
+  async updateClient({ params, body }) {
+    const c = this.st.client(params.id);
+    if (!c) throw notFound('Profil client introuvable.');
+    const url = trim(body.jiraUrl) ? trim(body.jiraUrl).replace(/\/+$/, '') : c.jiraUrl;
+    const email = trim(body.email) || c.email;
+    const credsChanged = !!trim(body.token) || url !== c.jiraUrl || email !== c.email;
+    let enc, hint, tok;
+    if (credsChanged) {
+      tok = trim(body.token) || this.credentials(params.id).token;
+      try { await new JiraClient(url, email, tok).myself(); } catch (e) {
+        throw bad('Nouveaux identifiants refusés, les anciens sont conservés : ' + e.message);
+      }
+      enc = protect(tok);
+      hint = tokenHint(tok);
+    }
+    if (trim(body.name)) c.name = trim(body.name);
+    c.tokenExpiry = trim(body.tokenExpiry);
+    if (credsChanged) {
+      Object.assign(c, { jiraUrl: url, email, tokenEnc: enc, tokenHint: hint, archived: false });
+      this.tokens.set(c.id, tok);
+      for (const t of c.teams) t.lastSyncError = '';
+    }
+    this.save();
+    return this.summarize(c);
+  }
+
+  activateClient({ params }) {
+    if (!this.st.client(params.id)) throw notFound('Profil client introuvable.');
+    this.st.d.activeClient = params.id;
+    this.save();
+    return { ok: true };
+  }
+
+  archiveClient({ params }) {
+    const c = this.st.client(params.id);
+    if (!c) throw notFound('Profil client introuvable.');
+    Object.assign(c, { archived: true, tokenEnc: '', tokenHint: '' });
+    this.tokens.delete(c.id);
+    this.save();
+    return { ok: true };
+  }
+
+  deleteClient({ params }) {
+    const d = this.st.d;
+    d.clients = d.clients.filter(c => c.id !== params.id);
+    this.tokens.delete(params.id);
+    if (d.activeClient === params.id) d.activeClient = d.clients.length ? d.clients[0].id : '';
+    this.save();
+    return { ok: true };
+  }
+
+  // ---------- équipes et sprints ----------
+
+  addTeam({ params, body }) {
+    const c = this.st.client(params.id);
+    if (!c) throw notFound('Profil client introuvable.');
+    const boardId = Number(body.boardId) || 0;
+    if (!boardId) throw bad('Choisissez un board.');
+    let t = c.teams.find(x => x.boardId === boardId);
+    if (!t) {
+      t = { id: L.newID(), boardId, boardName: trim(body.boardName), selectedSprintId: 0, issueTypes: [], sprint: null,
+        lastSync: null, lastSyncError: '', subjects: [], members: [], daily: {}, photos: [] };
+      L.rollover(t);
+      c.teams.push(t);
+    }
+    c.activeTeam = t.id;
+    this.st.d.activeClient = c.id;
+    this.save();
+    return this.summarizeTeam(t);
+  }
+
+  activateTeam({ params }) {
+    const c = this.activeClient();
+    if (!c || !team(c, params.id)) throw notFound('Équipe introuvable.');
+    c.activeTeam = params.id;
+    this.save();
+    return { ok: true };
+  }
+
+  deleteTeam({ params }) {
+    const c = this.activeClient();
+    if (!c) throw notFound('Profil client introuvable.');
+    c.teams = c.teams.filter(t => t.id !== params.id);
+    if (c.activeTeam === params.id) c.activeTeam = c.teams.length ? c.teams[0].id : '';
+    this.save();
+    return { ok: true };
+  }
+
+  async sprints() {
+    const { c, t } = this.ctx();
+    try { return await this.credentials(c.id).sprints(t.boardId); } catch (e) { throw e instanceof HttpError ? e : bad(e.message); }
+  }
+
+  selectSprint({ body }) {
+    const { t } = this.ctx();
+    t.selectedSprintId = Number(body.sprintId) || 0;
+    this.save();
+    return this.summarizeTeam(t);
+  }
+
+  setSettings({ body }) {
+    const n = Number(body.syncMinutes);
+    if (!Number.isInteger(n) || n < 0 || n > 240) throw bad('Intervalle de synchronisation invalide.');
+    this.st.d.syncMinutes = n;
+    this.save();
+    return { ok: true };
+  }
+
+  setIssueTypes({ body }) {
+    const { t } = this.ctx();
+    t.issueTypes = (body.types || []).map(trim).filter(Boolean);
+    this.save();
+    return { ok: true };
+  }
+
+  // ---------- synchronisation Jira ----------
+
+  // runSync synchronise l'équipe active : le sprint choisi, ou le sprint actif du board en mode automatique.
+  async runSync(signal) {
+    const { c, t } = this.ctx();
+    const j = this.credentials(c.id);
+    const cid = c.id, tid = t.id;
+    let sprint = null, issues = [], err = null;
+    try {
+      sprint = t.selectedSprintId ? await j.sprint(t.selectedSprintId, signal) : await j.activeSprint(t.boardId, signal);
+      if (sprint) issues = await j.sprintIssues(sprint.id, signal);
+    } catch (e) { err = e; }
+    const t2 = team(this.st.client(cid), tid);
+    if (!t2) throw bad('Équipe supprimée pendant la synchronisation.');
+    if (err) {
+      t2.lastSyncError = 'Dernière synchronisation Jira en échec : ' + err.message;
+      this.save();
+      throw bad(err.message);
+    }
+    const missing = L.applySync(t2, this.st.client(cid).jiraUrl, sprint, issues);
+    this.save();
+    return missing;
+  }
+
+  async sync() {
+    return { ok: true, missingMembers: await this.runSync(AbortSignal.timeout(60000)) };
+  }
+
+  // autoSync synchronise périodiquement l'équipe affichée, tant que l'outil tourne.
+  startAutoSync() {
+    let lastAttempt = 0, running = false;
+    setInterval(async () => {
+      const minutes = this.st.d.syncMinutes;
+      const c = this.activeClient();
+      const t = c && !c.archived ? team(c, c.activeTeam) : null;
+      if (!t || !minutes || running) return;
+      const period = minutes * 60000;
+      const last = L.isZeroTime(t.lastSync) ? 0 : new Date(t.lastSync).getTime();
+      if (Date.now() - last < period || Date.now() - lastAttempt < period) return;
+      lastAttempt = Date.now();
+      running = true;
+      try { await this.runSync(AbortSignal.timeout(60000)); } catch (e) { console.error('synchronisation automatique en échec :', e.message); }
+      running = false;
+    }, 30000);
+  }
+
+  // ---------- sujets ----------
+
+  createSubject({ body }) {
+    const { t } = this.ctx();
+    const title = trim(body.title), objective = trim(body.objective), targetDate = trim(body.targetDate);
+    if (!title || !objective || !targetDate) throw bad('Titre, objectif et date cible sont obligatoires.');
+    if (targetDate < L.dateStr(new Date())) throw bad("La date cible ne peut pas être antérieure à aujourd'hui.");
+    const weather = body.weather || 'soleil';
+    if (!L.validWeather(weather)) throw bad('Météo inconnue.');
+    const s = { id: L.newID(), jiraKey: '', title, objective, owner: trim(body.owner), targetDate, initialTargetDate: targetDate,
+      weather, weatherComment: '', dailyObjective: '', prevDailyObjective: '', status: 'actif',
+      sprintIds: t.sprint ? [t.sprint.id] : [], revisions: [], alerts: [], history: [], createdAt: L.nowISO() };
+    t.subjects = t.subjects || [];
+    t.subjects.push(s);
+    this.save();
+    return s;
+  }
+
+  updateSubject({ params, body }) {
+    const { t } = this.ctx();
+    const s = this.subject(t, params.id);
+    if (body.weather !== undefined) {
+      const nw = body.weather;
+      if (!L.validWeather(nw)) throw bad('Météo inconnue.');
+      const comment = body.weatherComment !== undefined ? trim(body.weatherComment) : s.weatherComment;
+      if ((nw === 'brouillard' || nw === 'orage') && nw !== s.weather && !comment) {
+        throw bad('Un commentaire est obligatoire pour passer en Brouillard ou en Orage.');
+      }
+      L.record(s, 'météo', s.weather, nw);
+      // Le commentaire d'un Brouillard ou d'un Orage n'a plus lieu d'être quand la météo s'améliore.
+      if (nw !== s.weather && body.weatherComment === undefined && (nw === 'soleil' || nw === 'nuage')) s.weatherComment = '';
+      s.weather = nw;
+    }
+    if (body.weatherComment !== undefined) s.weatherComment = trim(body.weatherComment);
+    if (body.title !== undefined && trim(body.title)) { L.record(s, 'titre', s.title, trim(body.title)); s.title = trim(body.title); }
+    if (body.objective !== undefined) { L.record(s, 'objectif', s.objective, trim(body.objective)); s.objective = trim(body.objective); }
+    if (body.owner !== undefined) { L.record(s, 'responsable', s.owner, trim(body.owner)); s.owner = trim(body.owner); }
+    if (body.dailyObjective !== undefined) s.dailyObjective = trim(body.dailyObjective);
+    this.save();
+    return s;
+  }
+
+  reviseSubject({ params, body }) {
+    const { t } = this.ctx();
+    const s = this.subject(t, params.id);
+    const date = trim(body.date), reason = trim(body.reason);
+    if (!date || !reason) throw bad('La nouvelle date et la justification sont obligatoires.');
+    if (date === s.targetDate) throw bad('La nouvelle date est identique à la date actuelle.');
+    s.revisions = s.revisions || [];
+    s.revisions.push({ at: L.nowISO(), from: s.targetDate, to: date, reason, requestedBy: trim(body.requestedBy) });
+    L.record(s, 'date cible', s.targetDate, date);
+    if (!s.initialTargetDate) s.initialTargetDate = s.targetDate;
+    s.targetDate = date;
+    this.save();
+    return s;
+  }
+
+  addAlert({ params, body }) {
+    const { t } = this.ctx();
+    const s = this.subject(t, params.id);
+    const reason = trim(body.reason), raisedBy = trim(body.raisedBy);
+    if (!reason || !raisedBy) throw bad("Le motif et le nom de la personne qui remonte l'alerte sont obligatoires.");
+    s.alerts = s.alerts || [];
+    s.alerts.push({ id: L.newID(), reason, raisedBy, createdAt: L.nowISO(), resolvedAt: null, resolution: '' });
+    this.save();
+    return s;
+  }
+
+  resolveAlert({ params, body }) {
+    const { t } = this.ctx();
+    const s = this.subject(t, params.id);
+    const a = (s.alerts || []).find(x => x.id === params.aid && !x.resolvedAt);
+    if (!a) throw notFound('Alerte introuvable ou déjà résolue.');
+    a.resolvedAt = L.nowISO();
+    a.resolution = trim(body.comment);
+    this.save();
+    return s;
+  }
+
+  setSubjectStatus({ params, body }) {
+    const { t } = this.ctx();
+    const s = this.subject(t, params.id);
+    if (!['termine', 'archive', 'actif'].includes(body.status)) throw bad('Statut inconnu.');
+    L.record(s, 'statut', s.status, body.status);
+    s.status = body.status;
+    this.save();
+    return s;
+  }
+
+  // ---------- membres et météo personnelle ----------
+
+  member(t, id) {
+    const m = (t.members || []).find(x => x.id === id);
+    if (!m) throw notFound('Membre introuvable.');
+    return m;
+  }
+
+  addMember({ body }) {
+    const { t } = this.ctx();
+    const name = trim(body.name);
+    if (!name) throw bad('Le nom est obligatoire.');
+    t.members = t.members || [];
+    if (t.members.some(m => m.name.toLowerCase() === name.toLowerCase())) throw bad('Ce membre existe déjà.');
+    const m = { id: L.newID(), name, active: true };
+    t.members.push(m);
+    this.save();
+    return m;
+  }
+
+  updateMember({ params, body }) {
+    const { t } = this.ctx();
+    const m = this.member(t, params.id);
+    if (body.name !== undefined && trim(body.name)) m.name = trim(body.name);
+    if (body.active !== undefined) m.active = !!body.active;
+    this.save();
+    return m;
+  }
+
+  setPersonal({ body }) {
+    const { t } = this.ctx();
+    const m = this.member(t, body.memberId);
+    if (!m.active) throw notFound('Membre introuvable.');
+    if (!L.validWeather(body.weather)) throw bad('Météo inconnue.');
+    t.daily.personal[m.id] = { weather: body.weather, comment: trim(body.comment),
+      needHelp: !!body.needHelp && body.weather === 'orage', bySM: !!body.bySM, at: L.nowISO() };
+    delete t.daily.absent[m.id];
+    this.save();
+    return { ok: true };
+  }
+
+  setAbsent({ body }) {
+    const { t } = this.ctx();
+    this.member(t, body.memberId);
+    if (body.absent) { t.daily.absent[body.memberId] = true; delete t.daily.personal[body.memberId]; }
+    else delete t.daily.absent[body.memberId];
+    this.save();
+    return { ok: true };
+  }
+
+  setKeyPoints({ body }) {
+    const { t } = this.ctx();
+    t.daily.keyPoints = String(body.text ?? '');
+    this.save();
+    return { ok: true };
+  }
+
+  // ---------- photo du jour ----------
+
+  async takePhoto({ body }) {
+    const now = new Date();
+    if (L.isWeekend(now)) throw bad('Les photos se prennent du lundi au vendredi.');
+    let { c, t } = this.ctx();
+    if (photoOn(t, L.dateStr(now)) >= 0 && !body.replace) throw new HttpError(409, "Une photo du jour existe déjà pour aujourd'hui.");
+    // Synchronisation Jira préalable, limitée à 10 secondes (PHO-14).
+    let warning = '';
+    if (!c.archived) {
+      try { await this.runSync(AbortSignal.timeout(10000)); } catch (e) { warning = 'Synchronisation Jira impossible au moment de la photo'; }
+    }
+    ({ c, t } = this.ctx());
+    const i = photoOn(t, L.dateStr(now));
+    if (i >= 0) t.photos[i].replaced = true;
+    if (warning && !L.isZeroTime(t.lastSync)) {
+      const d = new Date(t.lastSync);
+      warning += ` : données Jira du ${d.toLocaleDateString('fr-FR')} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.`;
+    } else if (warning) warning += '.';
+    const p = L.buildPhoto(c, t, now, warning);
+    t.photos = t.photos || [];
+    t.photos.push(p);
+    this.save();
+    return p;
+  }
+
+  photos({ query }) {
+    const c = this.activeClient();
+    const t = c && team(c, c.activeTeam);
+    if (!t) return [];
+    const id = query.get('id');
+    return (t.photos || []).filter(p => !p.replaced && (!id || p.id === id)).sort((a, b) => (a.date < b.date ? -1 : 1));
+  }
+
+  // ---------- export (sauvegarde du Scrum Master) ----------
+
+  exportJSON({ res }) {
+    const { c, t } = this.ctx();
+    this.json(res, 200, { client: c.name, jiraUrl: c.jiraUrl, equipe: t },
+      { 'Content-Disposition': 'attachment; filename="meteo-equipe-historique.json"' });
+  }
+
+  exportCSV({ res }) {
+    const { t } = this.ctx();
+    const esc = v => { const s = String(v ?? ''); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const rows = [['date', 'sprint', 'type', 'nom', 'cle_jira', 'meteo', 'objectif_du_jour', 'date_cible', 'date_cible_initiale', 'revisions', 'alertes_ouvertes']];
+    for (const p of t.photos || []) {
+      if (p.replaced) continue;
+      for (const s of p.subjects || []) {
+        rows.push([p.date, p.sprintName, 'sujet', s.title, s.jiraKey, s.weather, s.dailyObjective, s.targetDate,
+          s.initialTargetDate, s.revisionCount, (s.openAlerts || []).join(' | ')]);
+      }
+      for (const [name, w] of Object.entries(p.personal || {})) rows.push([p.date, p.sprintName, 'membre', name, '', w, '', '', '', '', '']);
+      if (p.team && p.team.avg != null) rows.push([p.date, p.sprintName, 'equipe', 'moyenne', '', p.team.avg.toFixed(1), '', '', '', '', '']);
+    }
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="meteo-equipe-historique.csv"' });
+    res.end('﻿' + rows.map(r => r.map(esc).join(';')).join('\r\n') + '\r\n');
+  }
+}
+
+function photoOn(t, date) { return (t.photos || []).findIndex(p => p.date === date && !p.replaced); }
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', ch => {
+      size += ch.length;
+      if (size > 1 << 20) { reject(bad('Requête trop volumineuse.')); req.destroy(); return; }
+      chunks.push(ch);
+    });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { reject(bad('Requête invalide.')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+module.exports = { App, APP_SIGNATURE };

@@ -1,0 +1,208 @@
+'use strict';
+// Règles métier : journée, sprint affiché, synchronisation Jira, météo d'équipe et photo du jour.
+
+const crypto = require('node:crypto');
+
+// Valeurs de météo, de la plus grave à la meilleure.
+const WEATHERS = ['orage', 'brouillard', 'nuage', 'soleil'];
+const validWeather = w => WEATHERS.includes(w);
+const gravity = w => (WEATHERS.includes(w) ? WEATHERS.indexOf(w) : 3); // 0 = orage … 3 = soleil
+const score = w => gravity(w) + 1; // barème de la météo moyenne : Soleil = 4 … Orage = 1
+
+const newID = () => crypto.randomBytes(8).toString('hex');
+
+function pad(n) { return String(n).padStart(2, '0'); }
+// Date du jour au format AAAA-MM-JJ, dans le fuseau du poste.
+function dateStr(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+function isWeekend(d) { return d.getDay() === 0 || d.getDay() === 6; }
+function nowISO() { return new Date().toISOString(); }
+// Les dates « zéro » écrites par la version Go valent « jamais ».
+function isZeroTime(t) { return !t || String(t).startsWith('0001-'); }
+
+// rollover remet à zéro les saisies du daily au premier accès d'une nouvelle journée (SUJ-09, MEP-12).
+function rollover(t, now = new Date()) {
+  const today = dateStr(now);
+  if (t.daily && t.daily.date === today) return false;
+  for (const s of t.subjects || []) {
+    if (s.dailyObjective) s.prevDailyObjective = s.dailyObjective;
+    s.dailyObjective = '';
+  }
+  t.daily = { date: today, personal: {}, absent: {}, keyPoints: '' };
+  return true;
+}
+
+// inSprint : le sujet appartient-il au sprint affiché ? Les sujets manuels sans sprint sont toujours visibles.
+function inSprint(s, t) {
+  if (!s.sprintIds || s.sprintIds.length === 0) return true;
+  if (!t.sprint) return false;
+  return s.sprintIds.includes(t.sprint.id);
+}
+
+// isDefaultType reconnaît les user stories et les bugs, quelle que soit la langue de l'instance Jira.
+function isDefaultType(name) {
+  const n = String(name || '').toLowerCase();
+  return ['story', 'récit', 'recit', 'histoire', 'bug', 'bogue', 'anomalie'].some(k => n.includes(k));
+}
+
+// shownType : le sujet est-il d'un type affiché pour l'équipe ? Par défaut, les user stories et les bugs.
+// Les sujets créés à la main sont toujours affichés.
+function shownType(s, t) {
+  if (!s.jiraKey) return true;
+  if (!t.issueTypes || t.issueTypes.length === 0) return isDefaultType(s.jiraType);
+  return t.issueTypes.some(ty => ty.toLowerCase() === String(s.jiraType || '').toLowerCase());
+}
+
+// visible : le sujet apparaît-il sur le tableau et dans la photo du jour ?
+const visible = (s, t) => inSprint(s, t) && shownType(s, t);
+
+function addSprint(s, id) {
+  s.sprintIds = s.sprintIds || [];
+  if (!s.sprintIds.includes(id)) s.sprintIds.push(id);
+}
+
+function record(s, field, from, to, at = nowISO()) {
+  if ((from || '') === (to || '')) return;
+  s.history = s.history || [];
+  s.history.push({ at, field, from: from || '', to: to || '' });
+}
+
+const openAlerts = s => (s.alerts || []).filter(a => !a.resolvedAt);
+
+// applySync intègre le sprint affiché et ses tickets ; renvoie les assignés absents de la liste des membres (MEP-02).
+function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
+  t.sprint = sprint;
+  t.lastSync = now;
+  t.lastSyncError = '';
+  if (!sprint) return [];
+  t.subjects = t.subjects || [];
+  const byKey = new Map(t.subjects.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
+  const seen = new Set();
+  const base = String(jiraURL).replace(/\/+$/, '');
+  for (const is of issues) {
+    seen.add(is.key);
+    let s = byKey.get(is.key);
+    if (!s) {
+      const target = is.dueDate || sprint.end;
+      s = { id: newID(), jiraKey: is.key, title: '', objective: '', owner: '', weather: 'soleil', weatherComment: '',
+        dailyObjective: '', prevDailyObjective: '', status: 'actif', targetDate: target, initialTargetDate: target,
+        sprintIds: [], revisions: [], alerts: [], history: [], createdAt: now };
+      t.subjects.push(s);
+    }
+    addSprint(s, sprint.id);
+    s.jiraUrl = `${base}/browse/${is.key}`;
+    s.jiraStatus = is.status;
+    s.jiraType = is.type;
+    if (s.title) record(s, 'titre', s.title, is.summary, now);
+    s.title = is.summary;
+    if (is.assignee) {
+      if (s.owner) record(s, 'responsable', s.owner, is.assignee, now);
+      s.owner = is.assignee;
+    }
+    if (s.status === 'hors_sprint') s.status = 'actif';
+  }
+  for (const s of t.subjects) {
+    if (s.jiraKey && !seen.has(s.jiraKey) && s.status === 'actif' && inSprint(s, t)) s.status = 'hors_sprint';
+  }
+  const known = new Set((t.members || []).map(m => m.name.toLowerCase()));
+  const missing = [];
+  for (const is of issues) {
+    const n = is.assignee;
+    if (n && !known.has(n.toLowerCase())) { known.add(n.toLowerCase()); missing.push(n); }
+  }
+  return missing;
+}
+
+// Jours ouvrés restants après aujourd'hui, jusqu'à la fin du sprint incluse.
+function daysLeft(now, end) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(end || '');
+  if (!m) return 0;
+  const e = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12);
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12);
+  let n = 0;
+  for (; d <= e; d.setDate(d.getDate() + 1)) if (!isWeekend(d)) n++;
+  return n;
+}
+
+function teamStats(t) {
+  const st = { avg: null, counts: {}, responses: 0, present: 0 };
+  let sum = 0;
+  const d = t.daily || {};
+  for (const m of t.members || []) {
+    if (!m.active || (d.absent || {})[m.id]) continue;
+    st.present++;
+    const p = (d.personal || {})[m.id];
+    if (p && validWeather(p.weather)) {
+      st.responses++;
+      st.counts[p.weather] = (st.counts[p.weather] || 0) + 1;
+      sum += score(p.weather);
+    }
+  }
+  if (st.responses > 0) st.avg = Math.round((sum / st.responses) * 10) / 10;
+  return st;
+}
+
+const subjectLabel = s => (s.jiraKey ? `${s.jiraKey} ${s.title}` : s.title);
+
+function buildPhoto(c, t, now, syncWarning) {
+  const today = dateStr(now);
+  const d = t.daily || {};
+  const p = {
+    id: newID(), date: today, takenAt: now.toISOString(), sprintId: 0, sprintName: '', sprintEnd: '', daysLeft: 0,
+    clientName: c.name, teamName: t.boardName, replaced: false, lastSync: t.lastSync || null, syncWarning: syncWarning || '',
+    subjects: [], team: teamStats(t), personal: {}, keyPoints: d.keyPoints || '',
+    changes: { first: false, prevDate: '', degraded: [], improved: [], revised: [], alertsOpened: [], alertsResolved: [], teamAvgPrev: null },
+  };
+  if (t.sprint) {
+    p.sprintId = t.sprint.id; p.sprintName = t.sprint.name; p.sprintEnd = t.sprint.end;
+    p.daysLeft = daysLeft(now, t.sprint.end);
+  } else {
+    p.sprintName = 'Hors sprint';
+  }
+  for (const m of t.members || []) {
+    const per = (d.personal || {})[m.id];
+    if (per && m.active && !(d.absent || {})[m.id]) p.personal[m.name] = per.weather;
+  }
+  for (const s of t.subjects || []) {
+    if (s.status !== 'actif' || !visible(s, t)) continue;
+    p.subjects.push({
+      id: s.id, jiraKey: s.jiraKey || '', jiraType: s.jiraType || '', title: s.title, owner: s.owner || '', weather: s.weather,
+      weatherComment: s.weatherComment || '', objective: s.objective || '', dailyObjective: s.dailyObjective || '',
+      targetDate: s.targetDate || '', initialTargetDate: s.initialTargetDate || '', revisionCount: (s.revisions || []).length,
+      overdue: !!s.targetDate && s.targetDate < today, openAlerts: openAlerts(s).map(a => a.reason),
+    });
+  }
+  // Tri par gravité ; à météo égale, les sujets avec alerte d'abord (tri stable).
+  p.subjects.sort((a, b) => (gravity(a.weather) - gravity(b.weather)) || ((b.openAlerts.length > 0) - (a.openAlerts.length > 0)));
+
+  let prev = null;
+  for (const ph of t.photos || []) {
+    if (!ph.replaced && ph.date < today && (!prev || ph.date > prev.date)) prev = ph;
+  }
+  if (!prev) { p.changes.first = true; return p; }
+  p.changes.prevDate = prev.date;
+  p.changes.teamAvgPrev = prev.team ? prev.team.avg ?? null : null;
+  const prevByID = new Map((prev.subjects || []).map(s => [s.id, s]));
+  for (const s of p.subjects) {
+    const old = prevByID.get(s.id);
+    if (!old) continue;
+    const label = subjectLabel(s);
+    if (gravity(s.weather) < gravity(old.weather)) p.changes.degraded.push(`${label} : ${old.weather} → ${s.weather}`);
+    else if (gravity(s.weather) > gravity(old.weather)) p.changes.improved.push(`${label} : ${old.weather} → ${s.weather}`);
+    if (old.targetDate !== s.targetDate) p.changes.revised.push(`${label} : ${old.targetDate} → ${s.targetDate}`);
+  }
+  const prevTaken = new Date(prev.takenAt);
+  for (const s of t.subjects || []) {
+    if (!visible(s, t)) continue;
+    for (const a of s.alerts || []) {
+      if (new Date(a.createdAt) > prevTaken) p.changes.alertsOpened.push(`${subjectLabel(s)} : ${a.reason}`);
+      if (a.resolvedAt && new Date(a.resolvedAt) > prevTaken) p.changes.alertsResolved.push(`${subjectLabel(s)} : ${a.reason}`);
+    }
+  }
+  return p;
+}
+
+module.exports = {
+  WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
+  rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts,
+  applySync, daysLeft, teamStats, buildPhoto,
+};

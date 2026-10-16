@@ -1,33 +1,38 @@
 # Météo équipe
 
-Outil du Scrum Master pour suivre la météo des sujets du sprint et celle de l'équipe, prendre une **photo du jour** à la fin du daily et diffuser une synthèse (PDF / PNG). Les sujets sont importés depuis le sprint Jira actif.
+Outil du Scrum Master pour suivre la météo des sujets du sprint et celle de l'équipe, prendre une **photo du jour** à la fin du daily et diffuser une synthèse (PDF / PNG). Les sujets sont importés depuis le sprint Jira choisi (user stories et bugs par défaut).
 
 Spécifications : [docs/specs/meteo-equipe-ears.md](docs/specs/meteo-equipe-ears.md)
 
-## Lancer l'outil
+## Lancer l'outil (Windows)
 
-**Windows (recommandé)** : double-cliquer sur **`Lancer Meteo equipe.bat`**. L'outil démarre dans WSL et s'ouvre dans le navigateur par défaut ; une fenêtre réduite « Meteo equipe » reste dans la barre des tâches tant qu'il tourne (la fermer arrête l'outil, comme le bouton « Quitter »). Aucune signature numérique n'est nécessaire : le lanceur passe par `wsl.exe`, signé par Microsoft.
+1. Récupérer le paquet `MeteoEquipe.zip` (voir « Construire le paquet ») et le décompresser où l'on veut.
+2. Double-cliquer sur **`Lancer Meteo equipe.bat`**.
 
-Prérequis : WSL (Ubuntu) et l'exécutable Linux `dist/meteo-equipe` (généré par `./build.sh`).
+L'outil s'ouvre dans le navigateur par défaut. Une fenêtre « Meteo equipe » reste réduite dans la barre des tâches tant qu'il tourne : la fermer arrête l'outil, comme le bouton « Quitter ».
 
-**Depuis un terminal WSL** : `./lancer.sh`.
+**Rien à installer, aucune signature numérique nécessaire** : le paquet contient `node.exe`, le moteur Node.js officiel, signé par son éditeur (OpenJS Foundation) et donc accepté par Smart App Control. L'application elle-même est du JavaScript exécuté par ce moteur.
 
-**Exécutable Windows** `MeteoEquipe.exe` : nécessite une signature numérique sur les postes où **Smart App Control** ou une stratégie de contrôle d'application est active (sinon : « Une stratégie de contrôle d'application a bloqué ce fichier »).
+Au premier lancement, choisissez un mot de passe, puis créez un profil client (URL Jira, adresse email, jeton d'API créé sur id.atlassian.com → Sécurité → Jetons d'API) et choisissez l'équipe (board Scrum).
 
-Au premier lancement, choisissez un mot de passe, puis créez un profil client (URL Jira, adresse email, jeton d'API créé sur id.atlassian.com → Sécurité → Jetons d'API) et choisissez le board Scrum.
+Toutes les données sont dans le dossier `meteo-equipe-donnees/`, à côté du lanceur : copiez-le pour sauvegarder. Le jeton Jira y est chiffré avec DPAPI, pour le compte Windows courant uniquement.
 
-Toutes les données sont dans le dossier `meteo-equipe-donnees/`, à côté de l'exécutable : copiez-le pour sauvegarder.
+**Linux, macOS ou WSL** : `./lancer.sh` (Node.js 22.15 ou plus récent requis).
 
 ## Utilisation au daily
 
 1. **Tableau** : mettez à jour la météo et l'objectif du jour de chaque sujet, notez les points clés du daily.
-2. **Tour de table** : chaque membre clique sur son nom et donne sa météo personnelle.
+2. **Tour de table** : chaque membre clique sur son nom et donne sa météo personnelle (ou se déclare absent).
 3. **📸 Photo du jour** : fige l'état et génère la synthèse (PDF, PNG ou image à coller dans Teams). La synthèse ne contient aucun nom associé à une météo personnelle : seulement la répartition et la moyenne de l'équipe.
 
 ## Développement
 
-Prérequis : Go 1.24+. `./build.sh` génère `dist/MeteoEquipe.exe` (Windows) et `dist/meteo-equipe` (Linux).
+Prérequis : Node.js 22.15+ (aucune dépendance npm).
+
+- `npm start` : lance le serveur depuis les sources.
+- `npm test` : tests unitaires des règles métier.
+- `npm run package` : construit `dist/MeteoEquipe/` et `dist/MeteoEquipe.zip` (télécharge `node.exe` officiel pour Windows et vérifie son empreinte SHA-256).
 
 Variables utiles : `METEO_DATA_DIR` (dossier de données), `METEO_NO_BROWSER=1` (ne pas ouvrir le navigateur).
 
-Structure : serveur Go (`main.go`, `api.go`, `logic.go`, `jira.go`, `store.go`) qui embarque l'interface web (`web/`). Le serveur n'écoute que sur 127.0.0.1 ; le jeton Jira est chiffré avec DPAPI sous Windows.
+Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js`, `jira.js`, `store.js`, `secret.js`) qui sert l'interface web (`web/`). Le serveur n'écoute que sur 127.0.0.1.

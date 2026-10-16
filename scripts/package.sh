@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Construit le paquet Windows prêt à l'emploi : dist/MeteoEquipe/ et dist/MeteoEquipe.zip.
+# Il contient node.exe officiel (signé par l'OpenJS Foundation, accepté par Smart App Control),
+# l'application et le lanceur « Lancer Meteo equipe.bat ». Aucune installation ni signature nécessaire.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+NODE_VERSION="${NODE_VERSION:-24.21.0}"
+OUT=dist/MeteoEquipe
+CACHE=dist/.cache
+mkdir -p "$CACHE"
+
+ZIP="$CACHE/node-v$NODE_VERSION-win-x64.zip"
+if [ ! -f "$ZIP" ]; then
+  echo "Téléchargement de Node.js $NODE_VERSION pour Windows…"
+  curl -fsSL -o "$ZIP" "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-win-x64.zip"
+  # Vérification de l'empreinte publiée par nodejs.org.
+  WANT=$(curl -fsSL "https://nodejs.org/dist/v$NODE_VERSION/SHASUMS256.txt" | awk -v f="node-v$NODE_VERSION-win-x64.zip" '$2 == f {print $1}')
+  GOT=$(sha256sum "$ZIP" | awk '{print $1}')
+  [ -n "$WANT" ] && [ "$WANT" = "$GOT" ] || { rm -f "$ZIP"; echo "Empreinte SHA-256 invalide pour $ZIP" >&2; exit 1; }
+fi
+
+# On conserve un éventuel dossier de données présent dans le paquet.
+mkdir -p "$OUT"
+find "$OUT" -mindepth 1 -maxdepth 1 ! -name meteo-equipe-donnees -exec rm -rf {} +
+mkdir -p "$OUT/node"
+python3 - "$ZIP" "$OUT/node/node.exe" "$NODE_VERSION" <<'PY'
+import sys, zipfile
+zf, dest, ver = sys.argv[1], sys.argv[2], sys.argv[3]
+with zipfile.ZipFile(zf) as z, open(dest, 'wb') as f:
+    f.write(z.read(f'node-v{ver}-win-x64/node.exe'))
+PY
+cp -r server web "$OUT/"
+rm -rf "$OUT/server/test"
+cp "Lancer Meteo equipe.bat" "$OUT/"
+cp docs/LISEZMOI.txt "$OUT/LISEZMOI.txt"
+
+rm -f dist/MeteoEquipe.zip
+python3 - <<'PY'
+import os, zipfile
+root = 'dist/MeteoEquipe'
+with zipfile.ZipFile('dist/MeteoEquipe.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+    for d, _, files in os.walk(root):
+        if 'meteo-equipe-donnees' in d.split(os.sep):
+            continue
+        for f in files:
+            p = os.path.join(d, f)
+            z.write(p, os.path.join('MeteoEquipe', os.path.relpath(p, root)))
+PY
+echo "Paquet prêt : $OUT/ et dist/MeteoEquipe.zip ($(du -h dist/MeteoEquipe.zip | cut -f1))"

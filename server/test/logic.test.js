@@ -1,0 +1,71 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const L = require('../logic');
+
+test('types affichés par défaut : user stories et bugs', () => {
+  const cases = { Story: true, 'User Story': true, Récit: true, Bug: true, Bogue: true, Anomalie: true,
+    Tâche: false, 'Sous-tâche': false, Epic: false, Task: false };
+  for (const [name, want] of Object.entries(cases)) assert.equal(L.isDefaultType(name), want, name);
+});
+
+test('sélection de types personnalisée, insensible à la casse ; sujets manuels toujours affichés', () => {
+  const t = { issueTypes: ['Tâche'] };
+  assert.equal(L.shownType({ jiraKey: 'A-1', jiraType: 'Bug' }, t), false);
+  assert.equal(L.shownType({ jiraKey: 'A-2', jiraType: 'tâche' }, t), true);
+  assert.equal(L.shownType({ title: 'manuel' }, t), true);
+});
+
+test('météo moyenne : absents et non renseignés exclus, arrondi à une décimale', () => {
+  const t = {
+    members: [{ id: 'a', active: true }, { id: 'b', active: true }, { id: 'c', active: true }, { id: 'd', active: true }, { id: 'e', active: false }],
+    daily: { personal: { a: { weather: 'soleil' }, b: { weather: 'orage' }, c: { weather: 'nuage' } }, absent: { d: true } },
+  };
+  const st = L.teamStats(t);
+  assert.equal(st.present, 3);
+  assert.equal(st.responses, 3);
+  assert.equal(st.avg, 2.7); // (4 + 1 + 3) / 3
+});
+
+test("changement de jour : l'objectif du jour passe en « précédent » et les météos sont remises à zéro", () => {
+  const t = { subjects: [{ dailyObjective: 'finir X' }], daily: { date: '2000-01-01', personal: { a: { weather: 'soleil' } } } };
+  assert.equal(L.rollover(t), true);
+  assert.equal(t.subjects[0].prevDailyObjective, 'finir X');
+  assert.equal(t.subjects[0].dailyObjective, '');
+  assert.deepEqual(t.daily.personal, {});
+  assert.equal(L.rollover(t), false);
+});
+
+test('synchronisation : création, passage hors sprint et assignés inconnus', () => {
+  const t = { subjects: [], members: [{ name: 'Alice' }] };
+  const sprint = { id: 7, name: 'S7', end: '2030-01-10' };
+  const missing = L.applySync(t, 'https://x.atlassian.net/', sprint, [
+    { key: 'A-1', type: 'Story', summary: 'Un', status: 'En cours', assignee: 'Alice', dueDate: '' },
+    { key: 'A-2', type: 'Bug', summary: 'Deux', status: 'À faire', assignee: 'Bruno', dueDate: '2030-01-05' },
+  ]);
+  assert.deepEqual(missing, ['Bruno']);
+  assert.equal(t.subjects.length, 2);
+  assert.equal(t.subjects[0].targetDate, '2030-01-10');
+  assert.equal(t.subjects[0].jiraUrl, 'https://x.atlassian.net/browse/A-1');
+  L.applySync(t, 'https://x.atlassian.net', sprint, [{ key: 'A-1', type: 'Story', summary: 'Un', status: 'Fini', assignee: 'Alice' }]);
+  assert.equal(t.subjects[1].status, 'hors_sprint');
+});
+
+test('photo du jour : tri par gravité et changements depuis la photo précédente', () => {
+  const now = new Date(2030, 0, 8, 10); // mardi
+  const t = {
+    boardName: 'Alpha', sprint: { id: 1, name: 'S1', end: '2030-01-10' }, members: [], daily: { personal: {}, absent: {} },
+    subjects: [
+      { id: 's1', jiraKey: 'A-1', jiraType: 'Story', title: 'Un', weather: 'soleil', status: 'actif', sprintIds: [1], alerts: [] },
+      { id: 's2', jiraKey: 'A-2', jiraType: 'Bug', title: 'Deux', weather: 'orage', status: 'actif', sprintIds: [1], alerts: [] },
+      { id: 's3', jiraKey: 'A-3', jiraType: 'Tâche', title: 'Trois', weather: 'orage', status: 'actif', sprintIds: [1], alerts: [] },
+    ],
+    photos: [{ id: 'p0', date: '2030-01-07', takenAt: new Date(2030, 0, 7, 10).toISOString(), team: { avg: 3 },
+      subjects: [{ id: 's1', weather: 'soleil', targetDate: '' }, { id: 's2', weather: 'nuage', targetDate: '' }] }],
+  };
+  const p = L.buildPhoto({ name: 'ACME' }, t, now, '');
+  assert.deepEqual(p.subjects.map(s => s.jiraKey), ['A-2', 'A-1']); // la tâche n'est pas un type affiché
+  assert.equal(p.daysLeft, 2); // mercredi et jeudi
+  assert.equal(p.changes.prevDate, '2030-01-07');
+  assert.deepEqual(p.changes.degraded, ['A-2 Deux : nuage → orage']);
+});

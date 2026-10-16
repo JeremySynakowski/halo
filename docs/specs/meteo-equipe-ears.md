@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.12 (brouillon) |
+| **Version** | 0.13 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -13,7 +13,7 @@ Fournir au Scrum Master un outil, **qu'il est le seul à administrer**, pour ani
 
 À la fin de chaque daily, le Scrum Master clique sur le bouton **« Photo du jour »** : l'outil fige l'état de tous les sujets et génère une **synthèse visuelle** (PDF et image PNG) de ce qui est sorti du daily, à diffuser à l'équipe. Les photos sont prises **manuellement, du lundi au vendredi**. Elles constituent un **historique par sprint** qui permet de suivre l'évolution de la météo jour après jour et de préparer la rétrospective.
 
-L'outil est un **exécutable unique** qui se lance d'un double-clic sur le poste du Scrum Master, sans installation, et s'ouvre directement dans son **navigateur web**.
+L'outil est un **dossier portable** (un fichier .zip à décompresser) qui se lance d'un double-clic sur le poste du Scrum Master, sans installation ni signature numérique, et s'ouvre directement dans son **navigateur web**.
 
 L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master le partage à l'écran pendant le daily, puis reçoit la synthèse. Pendant le **tour de table**, chaque membre choisit son nom sur le poste du Scrum Master et saisit sa météo personnelle. Les membres remontent leurs alertes et leurs demandes de révision de date au Scrum Master, qui les saisit.
 
@@ -72,17 +72,17 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 
 | ID | Type | Exigence |
 |---|---|---|
-| INS-01 | Permanente | Le système doit être distribué sous la forme d'un fichier exécutable unique pour Windows 10 et 11, sans programme d'installation. |
-| INS-02 | Permanente | Le système doit fonctionner sans aucun prérequis à installer (ni Python, ni Node.js, ni Java, ni serveur de base de données) et sans droits administrateur. |
-| INS-03 | Événementielle | Quand le Scrum Master lance l'exécutable par un double-clic, le système doit démarrer et ouvrir automatiquement l'interface dans un nouvel onglet du navigateur web par défaut, en moins de 10 secondes. |
+| INS-01 | Permanente | Le système doit être distribué sous la forme d'un dossier portable pour Windows 10 et 11 (archive .zip), contenant un lanceur « Lancer Meteo equipe.bat », l'application et le moteur d'exécution Node.js officiel, sans programme d'installation. |
+| INS-02 | Permanente | Le système doit fonctionner sans aucun prérequis à installer, sans droits administrateur et sans signature numérique propre : seul le moteur Node.js officiel, signé par son éditeur, est exécuté, ce qui le rend compatible avec Smart App Control. |
+| INS-03 | Événementielle | Quand le Scrum Master lance le lanceur par un double-clic, le système doit démarrer et ouvrir automatiquement l'interface dans un nouvel onglet du navigateur web par défaut, en moins de 10 secondes. |
 | INS-04 | Permanente | Le système doit présenter toute son interface dans le navigateur web, sans fenêtre applicative propre ni fenêtre de console visible. |
 | INS-05 | Tant que | Tant que l'outil est en cours d'exécution, le système doit continuer de fonctionner si l'onglet du navigateur est fermé, jusqu'à ce que le Scrum Master clique sur « Quitter ». |
 | INS-06 | Permanente | Le système doit n'être accessible que depuis le poste du Scrum Master (écoute sur l'adresse locale 127.0.0.1 uniquement), et jamais depuis le réseau. |
 | INS-07 | Permanente | Le système doit stocker toutes ses données (profils client, sujets, photos, synthèses) dans un unique dossier de données sur le poste, sauvegardable et transférable par simple copie. |
 | INS-08 | Si / alors | Si le port réseau local par défaut est déjà utilisé, alors le système doit choisir automatiquement un autre port libre. |
-| INS-09 | Si / alors | Si le Scrum Master lance l'exécutable alors que l'outil tourne déjà, alors le système doit ouvrir l'interface existante dans un nouvel onglet du navigateur au lieu de démarrer une seconde instance. |
+| INS-09 | Si / alors | Si le Scrum Master lance le lanceur alors que l'outil tourne déjà, alors le système doit ouvrir l'interface existante dans un nouvel onglet du navigateur au lieu de démarrer une seconde instance. |
 | INS-10 | Événementielle | Quand le Scrum Master clique sur « Quitter », le système doit enregistrer les données et s'arrêter proprement. |
-| INS-11 | Événementielle | Quand le Scrum Master remplace l'exécutable par une nouvelle version, le système doit conserver le dossier de données et le mettre à jour automatiquement au premier lancement. |
+| INS-11 | Événementielle | Quand le Scrum Master remplace les fichiers de l'application par une nouvelle version, le système doit conserver le dossier de données et le mettre à jour automatiquement au premier lancement. |
 
 ### 4.2 Accès (ACC)
 
@@ -278,7 +278,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 1. **Un seul compte, saisie individuelle au daily** : le Scrum Master est la seule personne à se connecter et à administrer l'outil. Les membres n'ont pas de compte : pendant le daily, chacun choisit son nom dans le tour de table, sur le poste du Scrum Master, et saisit sa météo personnelle. Le choix du nom n'est pas protégé par un mot de passe : la saisie se fait sous les yeux du Scrum Master, et le formulaire ne donne accès qu'à sa propre météo (MEP-07). Les membres à distance donnent leur météo à l'oral et le Scrum Master la saisit pour eux (MEP-10).
 2. **Photo manuelle, du lundi au vendredi** : il n'y a pas de photo automatique. La photo est prise uniquement quand le Scrum Master clique sur « Photo du jour », normalement à la fin du daily, et uniquement du lundi au vendredi. Un jour ouvré sans daily n'a pas de photo.
 3. **Historique par sprint** : chaque photo est rattachée au sprint Jira actif. Les sprints terminés restent consultables (vue d'ensemble pour la rétrospective) jusqu'à ce que le Scrum Master les supprime. Le volume reste faible (une photo par jour ouvré), ce qui permet de tout conserver.
-4. **Exécution locale, sans installation** : l'outil tourne sur le poste Windows du Scrum Master et s'affiche dans son navigateur. Un serveur local est indispensable : le navigateur seul ne peut pas appeler l'API Jira Cloud directement (blocage CORS), et le jeton d'API ne doit pas être exposé dans une page web. Comme l'outil ne tourne que lorsque le Scrum Master le lance, cela n'a pas d'incidence puisque les photos sont manuelles.
+4. **Exécution locale, sans installation** : l'outil tourne sur le poste Windows du Scrum Master et s'affiche dans son navigateur. Un serveur local est indispensable : le navigateur seul ne peut pas appeler l'API Jira Cloud directement (blocage CORS), et le jeton d'API ne doit pas être exposé dans une page web. Ce serveur est écrit en JavaScript et exécuté par le `node.exe` officiel fourni dans le dossier : aucun programme non signé n'est lancé, ce qui évite le blocage par Smart App Control constaté avec un exécutable non signé.
 5. **Formats de synthèse** : PDF pour l'archivage, l'impression et l'envoi par email ; PNG pour le coller directement dans une conversation Teams ou Slack. Le format Word (.doc / .docx) n'est pas retenu : son rendu varie selon le logiciel qui l'ouvre et il reste modifiable, alors que la synthèse doit être une photo figée.
 6. Les clients utilisent **Jira en offre Enterprise, accessible par navigateur** (Atlassian Cloud Enterprise, URL de type `https://<entreprise>.atlassian.net`), avec un board Scrum. L'outil utilise l'API Agile `/rest/agile/1.0/board/{id}/sprint?state=active` et `/rest/agile/1.0/sprint/{id}/issue`, disponible à l'identique sur Jira Data Center si une instance s'avérait auto-hébergée.
 7. L'authentification Jira se fait par **adresse email + jeton d'API Jira personnel** du Scrum Master (confirmé autorisé). Le Scrum Master intervient chez plusieurs clients successivement : chaque client a son propre couple email / jeton, stocké dans un profil client (CLI-01). Conséquences :
@@ -292,5 +292,5 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 1. **Granularité des sujets** : faut-il importer tous les tickets du sprint, ou seulement certains types (epics, stories) ou certains libellés ?
 2. **Écriture vers Jira** (JIR-13) : souhaitée dès la première version ou plus tard ?
 3. **Liste d'adresses IP autorisées** : l'organisation Atlassian d'un client limite-t-elle l'accès à certaines adresses IP ? L'outil se connectant depuis le poste du Scrum Master, il fonctionnera là où le navigateur du Scrum Master accède déjà à Jira (réseau ou VPN du client).
-4. **Postes verrouillés** : les postes fournis par les clients bloquent-ils l'exécution de programmes non signés ? Si oui, l'exécutable devra être signé numériquement ou utilisé depuis un poste personnel du Scrum Master.
+4. **Postes verrouillés** : les postes fournis par les clients autorisent-ils l'exécution de `node.exe` depuis un dossier utilisateur et celle des fichiers .bat ? Une stratégie AppLocker ou de contrôle d'application d'entreprise peut l'interdire ; dans ce cas, utiliser l'outil depuis un poste personnel du Scrum Master.
 5. **Système d'exploitation** : Windows uniquement, ou faut-il aussi une version macOS ?

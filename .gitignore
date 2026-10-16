@@ -5,5 +5,4 @@ node_modules/
 Thumbs.db
 dist/
 meteo-equipe-donnees/
-/meteo-equipe
 *.exe

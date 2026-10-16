@@ -1,0 +1,130 @@
+'use strict';
+// Client de l'API REST Jira (Cloud ou Data Center), authentifié par adresse email + jeton d'API.
+
+class JiraError extends Error {
+  constructor(message, status = 0) { super(message); this.status = status; }
+}
+
+const dateOnly = s => (s && s.length >= 10 ? s.slice(0, 10) : s || '');
+const toSprint = v => ({ id: v.id, name: v.name, state: v.state || '', start: dateOnly(v.startDate), end: dateOnly(v.endDate) });
+
+class JiraClient {
+  constructor(base, email, token) {
+    this.base = String(base).trim().replace(/\/+$/, '');
+    this.email = String(email).trim();
+    this.token = String(token).trim();
+  }
+
+  // get appelle l'API ; `signal` permet d'imposer un délai global (par exemple 10 s avant la photo).
+  async get(path, signal) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let resp;
+      try {
+        const timeout = AbortSignal.timeout(20000);
+        resp = await fetch(this.base + path, {
+          headers: {
+            Authorization: 'Basic ' + Buffer.from(`${this.email}:${this.token}`).toString('base64'),
+            Accept: 'application/json',
+          },
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        });
+      } catch (e) {
+        if (signal && signal.aborted) throw new JiraError("Jira n'a pas répondu à temps.");
+        const cause = e.cause && (e.cause.code || e.cause.message) ? ` (${e.cause.code || e.cause.message})` : '';
+        throw new JiraError(`Jira est injoignable${cause}. Vérifiez l'URL et votre accès réseau ou VPN.`);
+      }
+      if (resp.status === 429 && attempt === 0) {
+        let wait = Number(resp.headers.get('retry-after')) || 5;
+        if (wait <= 0 || wait > 10) wait = 5;
+        await new Promise(r => setTimeout(r, wait * 1000));
+        continue;
+      }
+      switch (true) {
+        case resp.status === 401:
+          throw new JiraError("Identifiants Jira refusés : l'adresse email ou le jeton d'API est invalide ou expiré.", 401);
+        case resp.status === 403:
+          throw new JiraError("Jira refuse l'accès (403). Cause probable : politique de l'organisation (adresse IP non autorisée, jetons d'API désactivés) ou droits insuffisants sur le board. À vérifier avec l'administrateur Atlassian.", 403);
+        case resp.status === 404:
+          throw new JiraError("Ressource Jira introuvable (404). Vérifiez l'URL de l'instance et le board.", 404);
+        case resp.status === 429:
+          throw new JiraError('Jira limite le nombre de requêtes ; réessayez dans quelques instants.', 429);
+        case resp.status >= 300:
+          throw new JiraError(`Erreur Jira (HTTP ${resp.status}).`, resp.status);
+      }
+      try {
+        return await resp.json();
+      } catch (e) {
+        throw new JiraError("Réponse Jira illisible. L'URL pointe-t-elle bien vers une instance Jira ?");
+      }
+    }
+    throw new JiraError('Jira limite le nombre de requêtes ; réessayez dans quelques instants.', 429);
+  }
+
+  async myself(signal) {
+    const me = await this.get('/rest/api/2/myself', signal);
+    return me.displayName || me.name || this.email;
+  }
+
+  async boards(signal) {
+    const all = [];
+    for (let start = 0; start < 1000;) {
+      const page = await this.get(`/rest/agile/1.0/board?type=scrum&maxResults=50&startAt=${start}`, signal);
+      const values = page.values || [];
+      all.push(...values.map(b => ({ id: b.id, name: b.name })));
+      if (page.isLast || values.length === 0) break;
+      start += values.length;
+    }
+    return all;
+  }
+
+  async activeSprint(board, signal) {
+    const page = await this.get(`/rest/agile/1.0/board/${board}/sprint?state=active`, signal);
+    const v = (page.values || [])[0];
+    return v ? toSprint(v) : null;
+  }
+
+  async sprint(id, signal) {
+    return toSprint(await this.get(`/rest/agile/1.0/sprint/${id}`, signal));
+  }
+
+  // Sprints actifs et à venir du board, puis les 10 derniers sprints terminés.
+  async sprints(board, signal) {
+    const all = [];
+    for (let start = 0; start < 1000;) {
+      const page = await this.get(`/rest/agile/1.0/board/${board}/sprint?state=active,future,closed&maxResults=50&startAt=${start}`, signal);
+      const values = page.values || [];
+      all.push(...values.map(toSprint));
+      if (page.isLast || values.length === 0) break;
+      start += values.length;
+    }
+    const open = all.filter(s => s.state !== 'closed');
+    const closed = all.filter(s => s.state === 'closed').reverse().slice(0, 10);
+    return open.concat(closed);
+  }
+
+  async sprintIssues(sprint, signal) {
+    const out = [];
+    for (let start = 0; start < 2000;) {
+      const q = new URLSearchParams({ fields: 'summary,status,assignee,duedate,issuetype', maxResults: '100', startAt: String(start) });
+      const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
+      const issues = page.issues || [];
+      for (const is of issues) {
+        const f = is.fields || {};
+        out.push({
+          key: is.key,
+          type: (f.issuetype && f.issuetype.name) || '',
+          summary: f.summary || '',
+          status: (f.status && f.status.name) || '',
+          done: !!(f.status && f.status.statusCategory && f.status.statusCategory.key === 'done'),
+          assignee: (f.assignee && f.assignee.displayName) || '',
+          dueDate: f.duedate || '',
+        });
+      }
+      start += issues.length;
+      if (issues.length === 0 || start >= (page.total || 0)) break;
+    }
+    return out;
+  }
+}
+
+module.exports = { JiraClient, JiraError };

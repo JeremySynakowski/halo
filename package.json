@@ -1,0 +1,14 @@
+{
+  "name": "meteo-equipe",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Météo d'équipe pour le Scrum Master : météo des sujets du sprint Jira, tour de table et photo du jour.",
+  "scripts": {
+    "start": "node server/main.js",
+    "test": "node --test server/test/*.test.js",
+    "package": "bash scripts/package.sh"
+  },
+  "engines": {
+    "node": ">=22.15"
+  }
+}

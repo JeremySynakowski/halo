@@ -1,0 +1,18 @@
+METEO EQUIPE
+============
+
+Lancement : double-cliquer sur "Lancer Meteo equipe.bat".
+L'outil s'ouvre dans votre navigateur. Une fenetre "Meteo equipe" reste
+reduite dans la barre des taches : la fermer arrete l'outil (comme le
+bouton "Quitter").
+
+Rien a installer : le dossier "node" contient node.exe, le moteur Node.js
+officiel, signe par son editeur (OpenJS Foundation).
+
+Vos donnees sont dans le dossier "meteo-equipe-donnees" (cree au premier
+lancement). Pour sauvegarder ou changer de poste, copiez-le. Le jeton Jira
+est chiffre pour votre compte Windows : il faudra le ressaisir sur un autre
+compte ou un autre poste.
+
+Mise a jour : remplacez tous les fichiers SAUF le dossier
+"meteo-equipe-donnees".
