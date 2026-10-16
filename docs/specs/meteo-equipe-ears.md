@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.22 (brouillon) |
+| **Version** | 0.23 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -151,7 +151,18 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | MEP-23 | Permanente | Le système doit rapprocher les noms du classeur de ceux des membres sans tenir compte des majuscules, des accents ni des espaces superflus, et proposer d'ajouter les membres inconnus. |
 | MEP-24 | Événementielle | Quand le Scrum Master confirme l'import, le système doit enregistrer les météos, absences, demandes d'aide (en cas d'orage uniquement) et commentaires, et signaler sur chaque carte du tour de table les saisies provenant d'Excel. |
 
-### 4.6 Photo du jour et synthèse (PHO)
+### 4.6 Objectifs de l'équipe (OBJ)
+
+| ID | Type | Exigence |
+|---|---|---|
+| OBJ-01 | Permanente | Le système doit proposer un onglet « Objectifs », à côté de « Tour de table », dans lequel le Scrum Master gère les objectifs de l'équipe active. |
+| OBJ-02 | Événementielle | Quand le Scrum Master crée un objectif, le système doit exiger un libellé et une date d'échéance, et lui associer une météo (Soleil par défaut). |
+| OBJ-03 | Permanente | Le système doit permettre de modifier à tout moment le libellé, la météo (en un clic) et la date d'échéance d'un objectif, et de le supprimer après confirmation. |
+| OBJ-04 | Événementielle | Quand la photo du jour est prise, le système doit faire figurer dans la synthèse un encart « Objectifs » listant chaque objectif avec sa météo, sa date d'échéance et, dans une colonne « Évolution » tout à droite, l'évolution de sa météo depuis la photo précédente : flèche verte vers le haut si elle s'améliore, flèche rouge vers le bas si elle se dégrade, signe « = » gris si elle est inchangée ou s'il n'y a pas de photo précédente. |
+| OBJ-05 | Tant que | Tant que la date d'échéance d'un objectif est dépassée, le système doit l'indiquer dans l'onglet et dans la synthèse. |
+| OBJ-06 | Permanente | Le système doit afficher dans l'onglet « Objectifs » l'évolution de chaque objectif par rapport à la dernière photo d'un jour précédent. |
+
+### 4.7 Photo du jour et synthèse (PHO)
 
 | ID | Type | Exigence |
 |---|---|---|
@@ -174,7 +185,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | PHO-17 | Permanente | Le système ne doit faire figurer dans la synthèse aucune information de connexion Jira (URL d'API, adresse email, jeton). |
 | PHO-18 | Permanente | Le système doit générer la synthèse en moins de 10 secondes pour un sprint de 50 sujets. |
 
-### 4.7 Historique par sprint (HIS)
+### 4.8 Historique par sprint (HIS)
 
 | ID | Type | Exigence |
 |---|---|---|
@@ -191,7 +202,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | HIS-11 | Événementielle | Quand le Scrum Master supprime l'historique d'un sprint, le système doit demander une confirmation explicite et proposer son export (NFR-06) avant la suppression définitive. |
 | HIS-12 | Si / alors | Si aucun sprint n'est actif dans Jira au moment de la photo, alors le système doit rattacher la photo à une période « Hors sprint » datée et l'indiquer sur la synthèse. |
 
-### 4.8 Alertes et révision de date (ALR)
+### 4.9 Alertes et révision de date (ALR)
 
 | ID | Type | Exigence |
 |---|---|---|
@@ -202,7 +213,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | ALR-05 | Permanente | Le système doit afficher, pour chaque sujet, le nombre de révisions de date et l'écart entre la date cible initiale et la date cible actuelle. |
 | ALR-06 | Événementielle | Quand le Scrum Master résout une alerte, le système doit enregistrer la résolution et un commentaire, puis retirer l'indicateur d'alerte. |
 
-### 4.9 Visibilité et affichage (VIS)
+### 4.10 Visibilité et affichage (VIS)
 
 | ID | Type | Exigence |
 |---|---|---|
@@ -215,7 +226,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | VIS-04 | Lorsque | Lorsque le mode présentation est activé, le système doit afficher le tableau en plein écran, lisible lors d'un partage d'écran, et masquer tous les éléments de configuration (profils client, identifiants, paramètres). |
 | VIS-05 | Tant que | Tant que le mode présentation est activé, le système doit permettre au Scrum Master de modifier la météo, l'objectif du jour, les dates et les alertes, et de prendre la photo du jour, sans quitter ce mode. |
 
-### 4.10 Profils client (CLI)
+### 4.11 Profils client (CLI)
 
 | ID | Type | Exigence |
 |---|---|---|
@@ -230,7 +241,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | CLI-09 | Événementielle | Quand le Scrum Master supprime un profil client, le système doit demander une confirmation explicite, proposer l'export de l'historique (NFR-06), puis supprimer définitivement le jeton et toutes les données du client. |
 | CLI-10 | Si / alors | Si l'échec de connexion Jira ne concerne qu'un profil client, alors le système doit continuer de fonctionner normalement pour les autres profils. |
 
-### 4.11 Équipes et sprints (EQS)
+### 4.12 Équipes et sprints (EQS)
 
 | ID | Type | Exigence |
 |---|---|---|
@@ -248,7 +259,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | EQS-12 | Événementielle | Quand le Scrum Master modifie les types de tickets affichés pour une équipe, le système doit lister les types présents dans le sprint avec leur nombre, appliquer immédiatement la sélection et la mémoriser pour cette équipe. |
 | EQS-13 | Si / alors | Si aucun ticket du sprint n'est d'un type affiché, alors le système doit l'indiquer en listant les types présents et proposer de modifier la sélection. |
 
-### 4.12 Intégration Jira (JIR)
+### 4.13 Intégration Jira (JIR)
 
 | ID | Type | Exigence |
 |---|---|---|

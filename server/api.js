@@ -85,6 +85,9 @@ class App {
     r('POST', '/api/personal', this.setPersonal);
     r('POST', '/api/absent', this.setAbsent);
     r('PUT', '/api/keypoints', this.setKeyPoints);
+    r('POST', '/api/objectives', this.createObjective);
+    r('PUT', '/api/objectives/{id}', this.updateObjective);
+    r('DELETE', '/api/objectives/{id}', this.deleteObjective);
     r('POST', '/api/import/tour-de-table', this.importTourDeTable);
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
@@ -272,7 +275,7 @@ class App {
     out.active = {
       prevWeather, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
-      members: t.members || [], daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, warnings,
+      members: t.members || [], objectives: this.objectivesView(t, prev), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, warnings,
     };
     return out;
   }
@@ -635,6 +638,63 @@ class App {
     const n = TDT.applyImport(t, plan, query.get('addUnknown') === '1');
     this.save();
     return { ok: true, imported: n };
+  }
+
+  // ---------- objectifs de l'équipe (OBJ) ----------
+
+  // Objectifs avec leur météo à la dernière photo d'un jour précédent, pour afficher l'évolution en direct.
+  objectivesView(t, prev) {
+    const before = new Map(((prev && prev.objectives) || []).map(o => [o.id, o.weather]));
+    return (t.objectives || []).map(o => ({ ...o, prevWeather: before.get(o.id) || '', evolution: L.evolution(o.weather, before.get(o.id)) }));
+  }
+
+  objective(t, id) {
+    const o = (t.objectives || []).find(x => x.id === id);
+    if (!o) throw notFound('Objectif introuvable.');
+    return o;
+  }
+
+  createObjective({ body }) {
+    const { t } = this.ctx();
+    const title = trim(body.title), dueDate = trim(body.dueDate), weather = body.weather || 'soleil';
+    if (!title) throw bad("Le libellé de l'objectif est obligatoire.");
+    if (!dueDate) throw bad("La date d'échéance est obligatoire.");
+    if (!L.validWeather(weather)) throw bad('Météo inconnue.');
+    const o = { id: L.newID(), title, weather, dueDate, createdAt: L.nowISO(), history: [] };
+    t.objectives = t.objectives || [];
+    t.objectives.push(o);
+    this.save();
+    return o;
+  }
+
+  updateObjective({ params, body }) {
+    const { t } = this.ctx();
+    const o = this.objective(t, params.id);
+    const now = L.nowISO();
+    if (body.title !== undefined) {
+      if (!trim(body.title)) throw bad("Le libellé de l'objectif est obligatoire.");
+      o.title = trim(body.title);
+    }
+    if (body.weather !== undefined) {
+      if (!L.validWeather(body.weather)) throw bad('Météo inconnue.');
+      if (body.weather !== o.weather) o.history.push({ at: now, field: 'météo', from: o.weather, to: body.weather });
+      o.weather = body.weather;
+    }
+    if (body.dueDate !== undefined) {
+      if (!trim(body.dueDate)) throw bad("La date d'échéance est obligatoire.");
+      if (trim(body.dueDate) !== o.dueDate) o.history.push({ at: now, field: 'échéance', from: o.dueDate, to: trim(body.dueDate) });
+      o.dueDate = trim(body.dueDate);
+    }
+    this.save();
+    return o;
+  }
+
+  deleteObjective({ params }) {
+    const { t } = this.ctx();
+    this.objective(t, params.id);
+    t.objectives = t.objectives.filter(o => o.id !== params.id);
+    this.save();
+    return { ok: true };
   }
 
   // ---------- photo du jour ----------

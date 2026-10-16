@@ -192,6 +192,7 @@ function render() {
   <nav class="tabs">
     <button data-v="board">Tableau</button>
     <button data-v="team">Tour de table</button>
+    <button data-v="objectives">Objectifs</button>
     <button data-v="history" class="cfg">Historique</button>
     <button data-v="settings" class="cfg">Paramètres</button>
   </nav>
@@ -216,7 +217,7 @@ function render() {
   $('#presentBtn').addEventListener('click', togglePresent);
   $('#photoBtn').addEventListener('click', takePhoto);
   $('#quitBtn').addEventListener('click', quitApp);
-  ({ board: renderBoard, team: renderTeam, history: renderHistory, settings: renderSettings })[S.view]();
+  ({ board: renderBoard, team: renderTeam, objectives: renderObjectives, history: renderHistory, settings: renderSettings })[S.view]();
 }
 
 function togglePresent() {
@@ -632,6 +633,69 @@ async function subjectDetail(id) {
 }
 
 // ---------- Tour de table ----------
+// ---------- Objectifs de l'équipe ----------
+// Évolution de la météo d'un objectif depuis la photo précédente : ▲ vert, ▼ rouge, = gris.
+function evoHTML(e) {
+  if (e === 'up') return '<span class="evo up" title="Météo en amélioration depuis la photo précédente">▲</span>';
+  if (e === 'down') return '<span class="evo down" title="Météo en baisse depuis la photo précédente">▼</span>';
+  return '<span class="evo same" title="Météo inchangée depuis la photo précédente">=</span>';
+}
+
+function renderObjectives() {
+  const a = active();
+  const today = S.state.today;
+  const objs = a.objectives || [];
+  $('#main').innerHTML = `
+    <div class="card">
+      <div class="row" style="margin-bottom:6px"><h2>Objectifs</h2><span class="muted small">Ils figurent dans la synthèse du jour, avec leur météo et leur échéance.</span></div>
+      <form id="newObj" class="row cfg" style="align-items:flex-end;margin:12px 0 16px">
+        <label class="field" style="margin:0;flex:3;min-width:240px"><span>Objectif</span><input type="text" name="title" required placeholder="Ex. : Livrer le parcours de paiement en recette"></label>
+        <div class="field" style="margin:0"><span>Météo</span><div class="wpicker" id="newObjW" role="group" aria-label="Météo de l'objectif">${ORDER.map(w =>
+          `<button type="button" data-w="${w}" class="${w === 'soleil' ? 'on' : ''}" title="${W[w].l}" aria-label="${W[w].l}" aria-pressed="${w === 'soleil'}">${W[w].i}</button>`).join('')}</div></div>
+        <label class="field" style="margin:0"><span>Échéance</span><input type="date" name="dueDate" required></label>
+        <button class="btn primary">＋ Ajouter l'objectif</button>
+      </form>
+      ${objs.length ? `<table class="subjects objectives"><thead><tr>
+          <th>Objectif</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:40px"></th>
+        </tr></thead><tbody>${objs.map(o => `<tr data-o="${o.id}">
+          <td><input class="inline" data-title value="${esc(o.title)}" aria-label="Libellé de l'objectif"></td>
+          <td><div class="wpicker" role="group" aria-label="Météo de l'objectif">${ORDER.map(w =>
+            `<button data-w="${w}" class="${o.weather === w ? 'on' : ''}" title="${W[w].l}" aria-label="${W[w].l}" aria-pressed="${o.weather === w}">${W[w].i}</button>`).join('')}</div>
+            <div class="wlabel">${W[o.weather].l}</div></td>
+          <td><input type="date" class="inline" data-due value="${esc(o.dueDate)}" aria-label="Échéance">
+            ${o.dueDate && o.dueDate < today ? '<div><span class="chip late">Échéance dépassée</span></div>' : ''}</td>
+          <td style="text-align:right">${evoHTML(o.evolution)}${o.prevWeather ? `<div class="muted small">depuis ${W[o.prevWeather].i}</div>` : ''}</td>
+          <td class="cfg"><button class="btn link" data-del title="Supprimer l'objectif" aria-label="Supprimer l'objectif">✕</button></td>
+        </tr>`).join('')}</tbody></table>
+        <p class="muted small" style="margin-top:8px">L'évolution compare la météo actuelle à celle de la dernière photo du jour d'un jour précédent.</p>`
+      : '<p class="muted">Aucun objectif pour l\'instant.</p>'}
+    </div>`;
+
+  let newWeather = 'soleil';
+  $$('#newObjW button').forEach(b => b.addEventListener('click', () => {
+    newWeather = b.dataset.w;
+    $$('#newObjW button').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+  }));
+  $('#newObj').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    run(async () => { await api('POST', '/objectives', { title: f.title.value, weather: newWeather, dueDate: f.dueDate.value }); await load(); });
+  });
+  $$('tr[data-o]').forEach(tr => {
+    const id = tr.dataset.o;
+    const put = body => run(async () => { await api('PUT', `/objectives/${id}`, body); await load(); });
+    $$('.wpicker button', tr).forEach(b => b.addEventListener('click', () => put({ weather: b.dataset.w })));
+    $('[data-title]', tr).addEventListener('change', e => put({ title: e.target.value }));
+    $('[data-due]', tr).addEventListener('change', e => put({ dueDate: e.target.value }));
+    $('[data-del]', tr).addEventListener('click', async () => {
+      const o = objs.find(x => x.id === id);
+      if (await confirmBox('Supprimer l\'objectif', `L'objectif « ${esc(o.title)} » sera retiré des prochaines synthèses.`, 'Supprimer', true)) {
+        run(async () => { await api('DELETE', `/objectives/${id}`); await load(); });
+      }
+    });
+  });
+}
+
 function renderTeam() {
   const a = active();
   const members = a.members.filter(x => x.active);
@@ -810,6 +874,11 @@ function syntheseHTML(p) {
       <div class="s-card"><h3>Ce qui a changé${ch.prevDate ? ' depuis le ' + fmtDate(ch.prevDate) : ''}</h3>
         ${ch.first ? '<p>Première photo : pas encore de comparaison.</p>' : items.length ? `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p>Aucun changement.</p>'}</div>
     </div>
+    ${(p.objectives || []).length ? `<div class="s-card objs"><h3>Objectifs</h3><table>
+      <thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th class="evo-col">Évolution</th></tr></thead>
+      <tbody>${p.objectives.map(o => `<tr><td>${esc(o.title)}</td><td class="w">${W[o.weather].i} ${W[o.weather].l}</td>
+        <td>${fmtDate(o.dueDate)}${o.dueDate && o.dueDate < p.date ? ' <span class="late">Échéance dépassée</span>' : ''}</td>
+        <td class="evo-col">${evoHTML(o.evolution)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${p.keyPoints?.trim() ? `<h3 style="font-size:13px;text-transform:uppercase;color:#4a5568;margin-bottom:6px">Points clés du daily</h3><div class="kp">${esc(p.keyPoints.trim())}</div>` : ''}
     <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th class="obj">Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
     <tbody>${(p.subjects || []).map(s => `<tr${s.done ? ' class="done"' : ''}>

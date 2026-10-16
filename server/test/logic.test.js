@@ -87,3 +87,23 @@ test('photo du jour : sujets terminés (outil ou Jira) inclus, marqués, en dern
   assert.equal(p.subjects.find(s => s.jiraKey === 'A-2').closedAt, '2030-01-06'); // date de clôture Jira
   assert.equal(p.subjects.find(s => s.jiraKey === 'A-3').closedAt, '');
 });
+
+test("objectifs : évolution de la météo par rapport à la photo précédente", () => {
+  const now = new Date(2030, 0, 8, 10);
+  const t = {
+    sprint: null, members: [], daily: {}, subjects: [],
+    objectives: [
+      { id: 'o1', title: 'Livrer le paiement', weather: 'soleil', dueDate: '2030-01-20' },
+      { id: 'o2', title: 'Stabiliser la recette', weather: 'orage', dueDate: '2030-01-15' },
+      { id: 'o3', title: 'Former l\'équipe', weather: 'nuage', dueDate: '2030-01-31' },
+      { id: 'o4', title: 'Nouvel objectif', weather: 'brouillard', dueDate: '2030-02-01' },
+    ],
+    photos: [{ id: 'p0', date: '2030-01-07', takenAt: new Date(2030, 0, 7).toISOString(), subjects: [], team: {},
+      objectives: [{ id: 'o1', weather: 'nuage' }, { id: 'o2', weather: 'nuage' }, { id: 'o3', weather: 'nuage' }] }],
+  };
+  const p = L.buildPhoto({ name: 'X' }, t, now, '');
+  assert.deepEqual(p.objectives.map(o => [o.id, o.evolution]), [['o1', 'up'], ['o2', 'down'], ['o3', 'same'], ['o4', 'same']]);
+  assert.equal(p.objectives[0].dueDate, '2030-01-20');
+  // Première photo : pas de référence, évolution « = ».
+  assert.deepEqual(L.buildPhoto({ name: 'X' }, { ...t, photos: [] }, now, '').objectives.map(o => o.evolution), ['same', 'same', 'same', 'same']);
+});
