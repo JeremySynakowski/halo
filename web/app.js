@@ -39,10 +39,11 @@ function isBug(type) { return /bug|bogue|anomalie/i.test(type || ''); }
 // Famille de ticket, pour la couleur de l'identifiant : US vert, bug rouge, enabler orange, tâche bleu, sous-tâche blanc.
 function ticketKind(type) {
   const t = String(type || '').toLowerCase();
+  // L'ordre compte : « Enabler Story » est un enabler, « Sous-tâche » n'est pas une tâche.
   if (/sous[- ]?t[âa]che|sub[- ]?task/.test(t)) return 'subtask';
-  if (/story|r[ée]cit|histoire/.test(t)) return 'us';
-  if (/bug|bogue|anomalie/.test(t)) return 'bug';
   if (/enabler|habilitant|facilitateur/.test(t)) return 'enabler';
+  if (/bug|bogue|anomalie/.test(t)) return 'bug';
+  if (/story|r[ée]cit|histoire/.test(t)) return 'us';
   if (/t[âa]che|task/.test(t)) return 'task';
   return 'other';
 }
@@ -340,9 +341,8 @@ async function chooseBoard(clientId) {
 }
 
 // ---------- Tableau ----------
-function isStory(type) { return /story|récit|recit|histoire/i.test(type || ''); }
 // Catégorie de ticket : 'us', 'bug', ou 'autre' (types ajoutés à la main, sujets manuels).
-function kind(s) { return isBug(s.jiraType) ? 'bug' : isStory(s.jiraType) ? 'us' : 'autre'; }
+function kind(s) { const k = ticketKind(s.jiraType); return k === 'us' || k === 'bug' ? k : 'autre'; }
 function keyNum(s) { const m = /-(\d+)$/.exec(s.jiraKey || ''); return m ? Number(m[1]) : 0; }
 
 function visibleSubjects(a) {
