@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.14 (brouillon) |
+| **Version** | 0.15 (brouillon) |
 | **Date** | 2026-10-16 |
 | **Auteur** | Scrum Master |
 | **Statut** | À valider |
@@ -205,6 +205,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | VIS-01 | Permanente | Le système doit afficher sur une seule vue tous les sujets du sprint en cours avec leur titre, objectif, objectif du jour, date cible, responsable, météo et alertes ouvertes. |
 | VIS-02 | Permanente | Le système doit permettre de trier et filtrer les sujets par météo, responsable, date cible et présence d'alerte. |
 | VIS-02b | Permanente | Le système doit permettre de filtrer le tableau par type de ticket (user stories ou bugs) et de le classer par type, user stories puis bugs ou bugs puis user stories, chaque groupe étant trié du ticket le plus récent au plus ancien ; ces choix sont mémorisés sur le poste. |
+| VIS-02c | Permanente | Le système doit afficher l'identifiant de chaque ticket Jira sur une pastille colorée selon son type, dans le tableau, la fiche du sujet, la synthèse du jour et la vue d'ensemble : user story en vert, bug en rouge, enabler en orange, tâche en bleu, sous-tâche en blanc (bordée de gris). |
 | VIS-03 | Permanente | Le système doit afficher un résumé du sprint indiquant le nombre de sujets par météo. |
 | VIS-04 | Lorsque | Lorsque le mode présentation est activé, le système doit afficher le tableau en plein écran, lisible lors d'un partage d'écran, et masquer tous les éléments de configuration (profils client, identifiants, paramètres). |
 | VIS-05 | Tant que | Tant que le mode présentation est activé, le système doit permettre au Scrum Master de modifier la météo, l'objectif du jour, les dates et les alertes, et de prendre la photo du jour, sans quitter ce mode. |

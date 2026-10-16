@@ -36,6 +36,23 @@ function fmtAvg(avg) { return avg.toFixed(1).replace('.', ','); }
 function wtag(w) { return w && W[w] ? `${W[w].i} ${W[w].l}` : '—'; }
 function prettyChange(s) { return esc(s).replace(/(soleil|nuage|brouillard|orage) → (soleil|nuage|brouillard|orage)$/, (_, a, b) => `${W[a].i} → ${W[b].i} ${W[b].l}`); }
 function isBug(type) { return /bug|bogue|anomalie/i.test(type || ''); }
+// Famille de ticket, pour la couleur de l'identifiant : US vert, bug rouge, enabler orange, tâche bleu, sous-tâche blanc.
+function ticketKind(type) {
+  const t = String(type || '').toLowerCase();
+  if (/sous[- ]?t[âa]che|sub[- ]?task/.test(t)) return 'subtask';
+  if (/story|r[ée]cit|histoire/.test(t)) return 'us';
+  if (/bug|bogue|anomalie/.test(t)) return 'bug';
+  if (/enabler|habilitant|facilitateur/.test(t)) return 'enabler';
+  if (/t[âa]che|task/.test(t)) return 'task';
+  return 'other';
+}
+// Identifiant Jira coloré selon le type de ticket ; en lien vers Jira si l'URL est fournie.
+function keyBadge(key, type, url) {
+  const label = `${esc(key)}`;
+  const title = type ? ` title="${esc(type)}"` : '';
+  const cls = `key k-${ticketKind(type)}`;
+  return url ? `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener"${title}>${label}</a>` : `<span class="${cls}"${title}>${label}</span>`;
+}
 // Mention du type de ticket : les bugs en rouge, les autres types en neutre.
 function typeChip(type) {
   if (!type) return '';
@@ -458,7 +475,7 @@ function subjectRow(s, a, today) {
       `<button data-w="${w}" class="${s.weather === w ? 'on' : ''}" title="${W[w].l} : ${W[w].sujet}" aria-label="${W[w].l}" aria-pressed="${s.weather === w}">${W[w].i}</button>`).join('')}</div>
       <div class="wlabel">${W[s.weather].l}${s.weatherComment ? ' · ' + esc(s.weatherComment) : ''}</div>
       ${worse ? `<span class="chip worse" title="Météo à la dernière photo : ${W[prev].l}">↘ en baisse depuis ${W[prev].i}</span>` : ''}</td>
-    <td class="title ${isBug(s.jiraType) ? 'is-bug' : ''}">${s.jiraKey ? `<a href="${esc(s.jiraUrl)}" target="_blank" rel="noopener">${esc(s.jiraKey)}</a>` : '<span class="chip">Manuel</span>'}
+    <td class="title">${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) : '<span class="chip">Manuel</span>'}
       <div>${esc(s.title)}</div>
       <div class="row" style="margin-top:4px;gap:4px">
         ${typeChip(s.jiraType)}
@@ -530,7 +547,7 @@ async function subjectDetail(id) {
   const open = (s.alerts || []).filter(x => !x.resolvedAt);
   const closed = (s.alerts || []).filter(x => x.resolvedAt);
   const m = modal(`
-    <h2>${s.jiraKey ? `<a href="${esc(s.jiraUrl)}" target="_blank" rel="noopener">${esc(s.jiraKey)}</a> · ` : ''}${esc(s.title)}</h2>
+    <h2>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) + ' ' : ''}${esc(s.title)}</h2>
     <form id="sf">
       ${s.jiraKey ? '' : `<label class="field"><span>Titre</span><input type="text" name="title" value="${esc(s.title)}"></label>`}
       <label class="field"><span>Objectif</span><textarea name="objective">${esc(s.objective)}</textarea></label>
@@ -777,7 +794,7 @@ function syntheseHTML(p) {
     <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th>Objectif</th><th>Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
     <tbody>${(p.subjects || []).map(s => `<tr>
       <td class="w">${W[s.weather].i} ${W[s.weather].l}${s.weatherComment ? `<div style="font-weight:400;color:#4a5568;font-size:12px;white-space:normal">${esc(s.weatherComment)}</div>` : ''}</td>
-      <td>${s.jiraKey ? `<b${isBug(s.jiraType) ? ' class="bug"' : ''}>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}${s.jiraType ? `<div class="type${isBug(s.jiraType) ? ' bug' : ''}">${isBug(s.jiraType) ? '🐞 ' : ''}${esc(s.jiraType)}</div>` : ''}</td>
+      <td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${s.jiraType ? `<div class="type${isBug(s.jiraType) ? ' bug' : ''}">${isBug(s.jiraType) ? '🐞 ' : ''}${esc(s.jiraType)}</div>` : ''}</td>
       <td>${esc(s.owner)}</td>
       <td>${esc(s.objective) || '—'}</td>
       <td>${esc(s.dailyObjective) || '—'}</td>
@@ -883,7 +900,7 @@ async function renderHistory() {
           <thead><tr><th>Sujet</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}</tr></thead>
           <tbody>
             <tr><td><b>🌡️ Météo moyenne de l'équipe</b></td>${dates.map(d => `<td>${cell(d, p => p.team?.avg != null ? `${W[avgWeather(p.team.avg)].i}<div style="font-size:12px">${fmtAvg(p.team.avg)}</div>` : '·')}</td>`).join('')}</tr>
-            ${rows.map(s => `<tr><td>${s.jiraKey ? `<b${isBug(s.jiraType) ? ' style="color:#c0392b"' : ''}>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
+            ${rows.map(s => `<tr><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
               const x = (p.subjects || []).find(y => y.id === s.id);
               if (!x) return '<span class="empty">·</span>';
               const prevP = dates.slice(0, i).reverse().map(dd => byDate[dd]).find(Boolean);

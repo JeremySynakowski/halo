@@ -75,7 +75,15 @@ main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 .chip.late { background: #fde3df; color: #8e2416; font-weight: 600; }
 .chip.worse { background: #fff0c2; color: #6b4b00; }
 .chip.bug { background: #fde3df; color: #b03a26; font-weight: 600; }
-.title.is-bug a { color: var(--danger); }
+/* Identifiant de ticket coloré par type (mêmes couleurs dans l'outil, la synthèse et la vue d'ensemble). */
+.key { display: inline-block; padding: 1px 8px; border-radius: 6px; font-weight: 700; font-size: .85rem; text-decoration: none;
+  color: #fff; background: #5d6779; border: 1px solid transparent; line-height: 1.5; white-space: nowrap; }
+a.key:hover { filter: brightness(1.1); text-decoration: underline; }
+.key.k-us { background: #1e7e34; }
+.key.k-bug { background: #c0392b; }
+.key.k-enabler { background: #c05600; }
+.key.k-task { background: #2f5bd3; }
+.key.k-subtask { background: #ffffff; color: #1c2433; border-color: #8a93a6; }
 
 /* Tableau des sujets */
 table.subjects { width: 100%; border-collapse: collapse; }
@@ -96,7 +104,7 @@ input.inline, textarea.inline {
 input.inline:hover, textarea.inline:hover { border-color: var(--border); }
 input.inline:focus, textarea.inline:focus { border-color: var(--accent); background: var(--surface); outline: none; }
 .prev { font-size: .8rem; color: var(--muted); font-style: italic; }
-.title a { font-weight: 600; text-decoration: none; }
+.title a:not(.key) { font-weight: 600; text-decoration: none; }
 
 /* Formulaires */
 label.field { display: grid; gap: 4px; margin-bottom: 12px; }
@@ -178,7 +186,6 @@ body.presenting { font-size: 17px; }
 .synthese td { border-bottom: 1px solid #e3e7ef; padding: 7px 8px; vertical-align: top; }
 .synthese td.w { white-space: nowrap; font-weight: 600; }
 .synthese .late { color: #b03a26; font-weight: 600; }
-.synthese b.bug { color: #b03a26; }
 .synthese .type { font-size: 12px; color: #4a5568; margin-top: 2px; }
 .synthese .type.bug { color: #b03a26; font-weight: 600; }
 .synthese .alert { color: #b03a26; }
@@ -193,7 +200,6 @@ body.presenting { font-size: 17px; }
   :root:not([data-theme="light"]) .chip.alert, :root:not([data-theme="light"]) .chip.late { background: #4a1f19; color: #ffb4a8; }
   :root:not([data-theme="light"]) .chip.worse { background: #4a3a10; color: #ffe08a; }
   :root:not([data-theme="light"]) .chip.bug { background: #4a1f19; color: #ffb4a8; }
-  :root:not([data-theme="light"]) .title.is-bug a { color: #ff8a78; }
   :root:not([data-theme="light"]) table.subjects tr.worse td { background: #2a2414; }
   :root:not([data-theme="light"]) .bigweather button.on { background: #24305a; }
 }
