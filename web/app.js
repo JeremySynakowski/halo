@@ -894,9 +894,21 @@ async function renderHistory() {
   }
   const subj = new Map();
   ps.forEach(p => (p.subjects || []).forEach(s => subj.set(s.id, s)));
+  // Pour le sprint affiché dans l'outil, la vue d'ensemble reflète aussi l'état actuel des sujets :
+  // un sujet terminé depuis la dernière photo (ou absent des photos) apparaît barré.
+  const isCurrentSprint = !!(a.sprint && a.sprint.id === cur.id);
+  const current = new Map(isCurrentSprint ? (a.subjects || []).filter(s => s.status !== 'archive').map(s => [s.id, s]) : []);
+  if (isCurrentSprint) {
+    for (const s of current.values()) {
+      if (!subj.has(s.id)) subj.set(s.id, { id: s.id, jiraKey: s.jiraKey, jiraType: s.jiraType, title: s.title, rank: s.rank });
+    }
+  }
   // Lignes dans l'ordre de priorité Jira : rang de la photo la plus récente, sinon rang actuel du sujet.
   const currentRank = Object.fromEntries((a.subjects || []).map(s => [s.id, s.rank]));
-  const rows = [...subj.values()].map(s => ({ ...s, rank: s.rank ?? currentRank[s.id] })).sort(byJiraRank);
+  const rows = [...subj.values()].map(s => {
+    const now = current.get(s.id);
+    return { ...s, jiraType: s.jiraType || now?.jiraType, rank: s.rank ?? currentRank[s.id], done: !!s.done || (!!now && isDone(now)) };
+  }).sort(byJiraRank);
   const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
   const cell = (d, f) => { const p = byDate[d]; return p ? f(p) : '<span class="empty" title="Pas de photo ce jour">–</span>'; };
 
