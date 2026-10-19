@@ -108,7 +108,7 @@ class JiraClient {
     const out = [];
     for (let start = 0; start < 2000;) {
       // Ordre du board (Rank) : c'est l'ordre de priorité des sujets dans Jira.
-      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate', maxResults: '100', startAt: String(start) });
+      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,parent', maxResults: '100', startAt: String(start) });
       const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
       const issues = page.issues || [];
       for (const is of issues) {
@@ -118,6 +118,9 @@ class JiraClient {
           type: (f.issuetype && f.issuetype.name) || '',
           summary: f.summary || '',
           status: (f.status && f.status.name) || '',
+          // Catégorie du statut : 'new' (à faire), 'indeterminate' (en cours) ou 'done' (terminé).
+          statusCategory: (f.status && f.status.statusCategory && f.status.statusCategory.key) || '',
+          parent: (f.parent && f.parent.key) || '',
           done: !!(f.status && f.status.statusCategory && f.status.statusCategory.key === 'done'),
           assignee: (f.assignee && f.assignee.displayName) || '',
           dueDate: f.duedate || '',

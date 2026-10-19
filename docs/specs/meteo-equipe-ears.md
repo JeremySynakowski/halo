@@ -274,7 +274,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | JIR-03 | Événementielle | Quand un ticket du sprint actif n'est lié à aucun sujet, le système doit créer un sujet correspondant, pré-rempli avec le résumé, l'assigné (comme responsable) et la date d'échéance du ticket. |
 | JIR-04 | Événementielle | Quand un ticket Jira déjà lié à un sujet est modifié dans Jira, le système doit mettre à jour les champs issus de Jira sans écraser l'objectif, l'objectif du jour, la météo, les alertes ni les commentaires saisis dans l'outil. |
 | JIR-05 | Permanente | Le système doit afficher sur chaque sujet importé la clé du ticket Jira sous forme de lien vers le ticket. |
-| JIR-06 | Événementielle | Quand un ticket est retiré du sprint actif dans Jira, le système doit marquer le sujet correspondant comme « Hors sprint » sans le supprimer. |
+| JIR-06 | Événementielle | Quand un ticket est retiré du sprint actif dans Jira, le système doit marquer le sujet correspondant comme « Hors sprint » sans le supprimer, le masquer par défaut du tableau en indiquant leur nombre et permettre de les réafficher temporairement. |
 | JIR-07 | Événementielle | Quand un nouveau sprint devient actif dans Jira, le système doit importer ses tickets et rattacher les sujets non terminés reportés depuis le sprint précédent en conservant leur historique. |
 | JIR-08 | Événementielle | Quand le Scrum Master ouvre l'outil, change de profil client, d'équipe ou de sprint, ou prend la photo du jour, le système doit synchroniser les données Jira de l'équipe active. |
 | JIR-09 | Événementielle | Quand le Scrum Master clique sur « Synchroniser maintenant », le système doit lancer immédiatement une synchronisation Jira. |

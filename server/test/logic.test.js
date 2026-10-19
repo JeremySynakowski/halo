@@ -42,12 +42,15 @@ test('synchronisation : création, passage hors sprint et assignés inconnus', (
   const missing = L.applySync(t, 'https://x.atlassian.net/', sprint, [
     { key: 'A-1', type: 'Story', summary: 'Un', status: 'En cours', assignee: 'Alice', dueDate: '' },
     { key: 'A-2', type: 'Bug', summary: 'Deux', status: 'À faire', assignee: 'Bruno', dueDate: '2030-01-05' },
+    { key: 'A-3', type: 'Sous-tâche', summary: 'Trois', status: 'Test', statusCategory: 'indeterminate', parent: 'A-1', assignee: 'Alice' },
   ]);
   assert.deepEqual(missing, ['Bruno']);
-  assert.equal(t.subjects.length, 2);
+  assert.equal(t.subjects[2].jiraParent, 'A-1');
+  assert.equal(t.subjects[2].jiraStatusCategory, 'indeterminate');
+  assert.equal(t.subjects.length, 3);
   assert.equal(t.subjects[0].targetDate, '2030-01-10');
   assert.equal(t.subjects[0].jiraUrl, 'https://x.atlassian.net/browse/A-1');
-  assert.deepEqual(t.subjects.map(s => s.rank), [0, 1]); // ordre de priorité Jira
+  assert.deepEqual(t.subjects.map(s => s.rank), [0, 1, 2]); // ordre de priorité Jira
   L.applySync(t, 'https://x.atlassian.net', sprint, [{ key: 'A-1', type: 'Story', summary: 'Un', status: 'Fini', assignee: 'Alice' }]);
   assert.equal(t.subjects[1].status, 'hors_sprint');
 });

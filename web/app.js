@@ -14,7 +14,7 @@ const GRAV = { orage: 0, brouillard: 1, nuage: 2, soleil: 3 };
 function pref(key, def) { try { return localStorage.getItem('meteo.' + key) ?? def; } catch (e) { return def; } }
 function savePref(key, v) { try { localStorage.setItem('meteo.' + key, v); } catch (e) { /* stockage indisponible */ } }
 
-const S = { state: null, view: 'board', presenting: false, showClosed: false, filter: '', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
+const S = { state: null, view: 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -357,18 +357,62 @@ function isDone(s) { return s.status === 'termine' || !!s.jiraDone || !!s.done; 
 // Un ticket clos au statut Jira « Ignoré » s'affiche « Ignoré » ; sinon « Terminé ».
 function isIgnored(status) { return /ignor/i.test(status || ''); }
 function doneChip(status) { return isIgnored(status) ? '<span class="chip ignored">⊘ Ignoré</span>' : '<span class="chip done">✓ Terminé</span>'; }
+const OUT_TAG = '<span class="done-tag out" title="Ticket retiré du sprint dans Jira">↪ Sorti du sprint</span>';
 function doneTag(status) { return isIgnored(status) ? '<span class="done-tag ignored">⊘ Ignoré</span>' : '<span class="done-tag">✓ Terminé</span>'; }
 
 // Ticket clos dans Jira : statut « Terminé(e) » ou « Ignoré », ou tout statut de la catégorie « Terminé ».
 // Ces sujets sont masqués du tableau (ils restent dans l'historique).
 function closedInJira(s) { return !!s.jiraDone || /termin|ignor/i.test(s.jiraStatus || ''); }
 
+// Sujets du tableau avant les filtres de météo, de statut et de type.
+// Les tickets clos dans Jira et ceux sortis du sprint sont masqués tant qu'on ne demande pas à les voir.
+function boardSubjects(a) {
+  return a.subjects.filter(s => (s.status === 'actif' || s.status === 'termine' || (s.status === 'hors_sprint' && S.showOut))
+    && (S.showClosed || !closedInJira(s)));
+}
+
+// Statuts Jira dans l'ordre du flux : à faire, en cours, terminé (catégorie Jira), puis par nom.
+const CAT_ORDER = { new: 0, indeterminate: 1, done: 2 };
+function statusList(subjects) {
+  const m = new Map();
+  for (const s of subjects) {
+    if (!s.jiraStatus) continue;
+    const e = m.get(s.jiraStatus) || { name: s.jiraStatus, cat: CAT_ORDER[s.jiraStatusCategory] ?? (closedInJira(s) ? 2 : 1), count: 0 };
+    e.count++;
+    m.set(s.jiraStatus, e);
+  }
+  return [...m.values()].sort((x, y) => (x.cat - y.cat) || x.name.localeCompare(y.name));
+}
+
+// Place chaque sous-tâche juste sous son ticket parent lorsque celui-ci est dans la liste.
+function nestChildren(list) {
+  const keys = new Set(list.map(s => s.jiraKey).filter(Boolean));
+  const kids = new Map();
+  const top = [];
+  for (const s of list) {
+    if (s.jiraParent && keys.has(s.jiraParent)) kids.set(s.jiraParent, [...(kids.get(s.jiraParent) || []), s]);
+    else top.push(s);
+  }
+  const out = [];
+  const add = s => { out.push(s); for (const k of kids.get(s.jiraKey) || []) add(k); };
+  top.forEach(add);
+  return out;
+}
+
 function visibleSubjects(a) {
-  let list = a.subjects.filter(s => s.status === 'actif' || s.status === 'hors_sprint' || s.status === 'termine');
-  if (!S.showClosed) list = list.filter(s => !closedInJira(s));
+  return nestChildren(sortSubjects(filterSubjects(a)));
+}
+
+function filterSubjects(a) {
+  let list = boardSubjects(a);
+  if (S.statusFilter) list = list.filter(s => s.jiraStatus === S.statusFilter);
   if (S.filter === 'alerte') list = list.filter(s => (s.alerts || []).some(x => !x.resolvedAt));
   else if (S.filter) list = list.filter(s => s.weather === S.filter);
   if (S.typeFilter) list = list.filter(s => kind(s) === S.typeFilter);
+  return list;
+}
+
+function sortSubjects(list) {
   const byWeather = (x, y) => (isDone(x) - isDone(y)) || (GRAV[x.weather] - GRAV[y.weather]) || (x.status === 'hors_sprint') - (y.status === 'hors_sprint') || x.title.localeCompare(y.title);
   if (S.sort === 'meteo') return list.sort(byWeather);
   if (S.sort === 'jira') return list.sort(byJiraRank);
@@ -393,9 +437,13 @@ function renderBoard() {
   const a = active();
   const today = S.state.today;
   const list = visibleSubjects(a);
+  const statuses = statusList(boardSubjects(a));
+  const hiddenTypes = a.issueTypes.filter(t => !t.shown);
+  const hidden = hiddenTypes.reduce((n, t) => n + t.count, 0);
   // Le résumé par météo ne compte que les sujets en cours.
   const all = a.subjects.filter(s => s.status === 'actif' && !isDone(s) && !closedInJira(s));
   const closed = a.subjects.filter(s => s.status !== 'archive' && closedInJira(s)).length;
+  const out = a.subjects.filter(s => s.status === 'hors_sprint' && (S.showClosed || !closedInJira(s))).length;
   const counts = {}; all.forEach(s => { counts[s.weather] = (counts[s.weather] || 0) + 1; });
   $('#main').innerHTML = `
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
@@ -408,6 +456,8 @@ function renderBoard() {
     <div class="card">
       <div class="row" style="margin-bottom:10px">
         <h2>Sujets du sprint</h2><span class="muted small">(${list.length})</span>
+        ${hidden ? `<button class="btn link small" id="typesBtn3" title="Types de tickets non affichés : cliquez pour les choisir">${hidden} ticket(s) masqué(s) : ${hiddenTypes.map(t => esc(t.name)).join(', ')}</button>` : ''}
+        ${out ? `<button class="btn link small" id="toggleOut" title="Tickets retirés du sprint dans Jira : ils restent dans l'historique">${S.showOut ? 'Masquer' : 'Afficher'} les ${out} ticket(s) sortis du sprint</button>` : ''}
         ${closed ? `<button class="btn link small" id="toggleClosed" title="Tickets au statut « Terminé(e) » ou « Ignoré » dans Jira">${S.showClosed ? 'Masquer' : 'Afficher'} les ${closed} ticket(s) terminé(s) ou ignoré(s) dans Jira</button>` : ''}
         <span class="spacer"></span>
         <select id="filter" style="width:auto" aria-label="Filtrer">
@@ -415,8 +465,13 @@ function renderBoard() {
           ${ORDER.map(w => `<option value="${w}" ${S.filter === w ? 'selected' : ''}>${W[w].i} ${W[w].l}</option>`).join('')}
           <option value="alerte" ${S.filter === 'alerte' ? 'selected' : ''}>⚠️ Avec alerte</option>
         </select>
+        <select id="statusFilter" style="width:auto" aria-label="Filtrer par statut Jira">
+          <option value="">Tous les statuts</option>
+          ${statuses.map(st => `<option value="${esc(st.name)}" ${S.statusFilter === st.name ? 'selected' : ''}>${esc(st.name)} (${st.count})</option>`).join('')}
+          ${S.statusFilter && !statuses.some(st => st.name === S.statusFilter) ? `<option value="${esc(S.statusFilter)}" selected>${esc(S.statusFilter)} (0)</option>` : ''}
+        </select>
         <select id="typeFilter" style="width:auto" aria-label="Filtrer par type">
-          <option value="">US et bugs</option>
+          <option value="">Tous les types affichés</option>
           <option value="us" ${S.typeFilter === 'us' ? 'selected' : ''}>📘 User stories</option>
           <option value="bug" ${S.typeFilter === 'bug' ? 'selected' : ''}>🐞 Bugs</option>
         </select>
@@ -426,13 +481,14 @@ function renderBoard() {
           <option value="us" ${S.sort === 'us' ? 'selected' : ''}>Tri : US puis bugs ↓</option>
           <option value="bug" ${S.sort === 'bug' ? 'selected' : ''}>Tri : bugs puis US ↓</option>
         </select>
+        <label class="row small" style="gap:4px" title="Regrouper les sujets par statut Jira, dans l'ordre du flux"><input type="checkbox" id="groupChk" ${S.group ? 'checked' : ''}> Par statut</label>
         <button class="btn cfg" id="typesBtn" title="Types de tickets Jira affichés">🏷️ ${typesLabel(a)}</button>
         <button class="btn" id="addSubject">＋ Sujet</button>
       </div>
       ${list.length ? `<table class="subjects"><thead><tr>
         <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th style="width:30%">Objectif du jour</th><th>Date cible</th><th></th>
-      </tr></thead><tbody>${list.map(s => subjectRow(s, a, today)).join('')}</tbody></table>`
-      : `<p class="muted">Aucun sujet${S.filter || S.typeFilter ? ' pour ce filtre' : ''}.
+      </tr></thead><tbody>${rowsHTML(list, a, today)}</tbody></table>`
+      : `<p class="muted">Aucun sujet${S.filter || S.typeFilter || S.statusFilter ? ' pour ce filtre' : ''}.
           ${!S.filter && a.issueTypes.length && !a.issueTypes.some(t => t.shown) ? `Aucun ticket de ce sprint n'est du type affiché. Types présents : ${a.issueTypes.map(t => esc(t.name)).join(', ')} — <button class="btn link" id="typesBtn2">changer les types affichés</button>.` : 'Lancez une synchronisation Jira ou ajoutez un sujet.'}</p>`}
     </div>
     <div class="card" style="margin-top:16px">
@@ -442,12 +498,16 @@ function renderBoard() {
     </div>`;
 
   $('#filter').addEventListener('change', e => { S.filter = e.target.value; renderBoard(); });
+  $('#statusFilter').addEventListener('change', e => { S.statusFilter = e.target.value; renderBoard(); });
+  $('#groupChk').addEventListener('change', e => { S.group = e.target.checked; savePref('groupe', S.group ? '1' : ''); renderBoard(); });
   $('#typeFilter').addEventListener('change', e => { S.typeFilter = e.target.value; savePref('typeFilter', S.typeFilter); renderBoard(); });
   $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; savePref('tri', S.sort); renderBoard(); });
   $('#addSubject').addEventListener('click', newSubject);
   $('#toggleClosed')?.addEventListener('click', () => { S.showClosed = !S.showClosed; renderBoard(); });
+  $('#toggleOut')?.addEventListener('click', () => { S.showOut = !S.showOut; renderBoard(); });
   $('#typesBtn').addEventListener('click', chooseTypes);
   $('#typesBtn2')?.addEventListener('click', chooseTypes);
+  $('#typesBtn3')?.addEventListener('click', chooseTypes);
   let kpTimer;
   $('#kp').addEventListener('input', e => {
     clearTimeout(kpTimer);
@@ -485,25 +545,45 @@ function chooseTypes() {
   }));
 }
 
-function subjectRow(s, a, today) {
+// Lignes du tableau : regroupées par statut Jira si demandé ; les sous-tâches sont décalées sous leur parent.
+// Les tickets sortis du sprint, quand ils sont affichés, forment un bloc à part en fin de tableau.
+function rowsHTML(list, a, today) {
+  const out = list.filter(s => s.status === 'hors_sprint');
+  const rest = list.filter(s => s.status !== 'hors_sprint');
+  return sprintRowsHTML(rest, a, today) + (out.length
+    ? `<tr class="group out"><td colspan="6">↪ Sortis du sprint <span class="muted small">(${out.length}) · retirés du sprint dans Jira, conservés dans l'historique</span></td></tr>${nestChildren(out).map(s => subjectRow(s, a, today, false)).join('')}`
+    : '');
+}
+
+function sprintRowsHTML(list, a, today) {
+  const row = (s, group) => subjectRow(s, a, today, !!s.jiraParent && group.some(p => p.jiraKey === s.jiraParent));
+  if (!S.group) return list.map(s => row(s, list)).join('');
+  const groups = statusList(list).map(st => ({ name: st.name, items: list.filter(s => s.jiraStatus === st.name) }));
+  const none = list.filter(s => !s.jiraStatus);
+  if (none.length) groups.push({ name: 'Sans statut Jira (sujets manuels)', items: none });
+  return groups.map(g => `<tr class="group"><td colspan="6">${esc(g.name)} <span class="muted small">(${g.items.length})</span></td></tr>`
+    + nestChildren(g.items).map(s => row(s, g.items)).join('')).join('');
+}
+
+function subjectRow(s, a, today, child = false) {
   const prev = a.prevWeather[s.id];
   const worse = prev && GRAV[s.weather] < GRAV[prev];
   const open = (s.alerts || []).filter(x => !x.resolvedAt);
   const done = isDone(s);
   const late = !done && s.targetDate && s.targetDate < today;
   const shift = s.initialTargetDate && s.targetDate !== s.initialTargetDate ? daysBetween(s.initialTargetDate, s.targetDate) : 0;
-  return `<tr data-id="${s.id}" class="${worse && !done ? 'worse' : ''}${done ? ' done' : ''}">
+  return `<tr data-id="${s.id}" class="${worse && !done ? 'worse' : ''}${done ? ' done' : ''}${child ? ' child' : ''}${s.status === 'hors_sprint' ? ' out' : ''}">
     <td><div class="wpicker" role="group" aria-label="Météo du sujet">${ORDER.map(w =>
       `<button data-w="${w}" class="${s.weather === w ? 'on' : ''}" title="${W[w].l} : ${W[w].sujet}" aria-label="${W[w].l}" aria-pressed="${s.weather === w}">${W[w].i}</button>`).join('')}</div>
       <div class="wlabel">${W[s.weather].l}${s.weatherComment ? ' · ' + esc(s.weatherComment) : ''}</div>
       ${worse ? `<span class="chip worse" title="Météo à la dernière photo : ${W[prev].l}">↘ en baisse depuis ${W[prev].i}</span>` : ''}</td>
-    <td class="title">${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) : '<span class="chip">Manuel</span>'}
+    <td class="title">${child ? '<span class="muted" title="Sous-tâche de ' + esc(s.jiraParent) + '">↳ </span>' : ''}${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) : '<span class="chip">Manuel</span>'}
       <div class="stitle">${esc(s.title)}</div>
       <div class="row" style="margin-top:4px;gap:4px">
         ${done ? doneChip(s.jiraStatus) : ''}
         ${typeChip(s.jiraType)}
         ${s.jiraStatus ? `<span class="chip">${esc(s.jiraStatus)}</span>` : ''}
-        ${s.status === 'hors_sprint' ? '<span class="chip">Hors sprint</span>' : ''}
+        ${s.status === 'hors_sprint' ? '<span class="chip out">↪ Sorti du sprint</span>' : ''}
         ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
       </div></td>
     <td>${esc(s.owner) || '<span class="muted">—</span>'}</td>
@@ -1092,6 +1172,105 @@ function weekdaysBetween(start, end) {
   return out;
 }
 
+// ---------- Rétrospective ----------
+// Indicateurs d'un sprint, calculés à partir de ses photos (ordre chronologique).
+// `rows` (facultatif) : sujets du sprint en cours, pour tenir compte de ceux terminés depuis la dernière photo.
+function sprintStats(ps, rows) {
+  const last = new Map();
+  const first = new Set((ps[0]?.subjects || []).map(s => s.id));
+  const alerts = new Set();
+  for (const p of ps) for (const s of p.subjects || []) {
+    last.set(s.id, s);
+    (s.openAlerts || []).forEach(r => alerts.add(s.id + '|' + r));
+  }
+  const subjects = rows || [...last.values()];
+  const revised = [...last.values()].filter(s => s.revisionCount > 0);
+  const avgs = ps.filter(p => p.team?.avg != null).map(p => ({ date: p.date, avg: p.team.avg }));
+  return {
+    photos: ps.length, tracked: subjects.length, done: subjects.filter(s => s.done).length,
+    added: ps.length > 1 ? subjects.filter(s => last.has(s.id) && !first.has(s.id)).length : 0,
+    revised: revised.length, shift: revised.reduce((n, s) => n + daysBetween(s.initialTargetDate, s.targetDate), 0),
+    alerts: alerts.size, avgs, mean: avgs.length ? avgs.reduce((n, x) => n + x.avg, 0) / avgs.length : null,
+  };
+}
+
+// Parcours météo de chaque sujet sur le sprint : les sujets passés par le brouillard ou l'orage d'abord.
+function subjectJourneys(ps) {
+  const m = new Map();
+  for (const p of ps) for (const s of p.subjects || []) {
+    const j = m.get(s.id) || { s, path: [], bad: 0, done: false };
+    j.s = s;
+    if (s.done) j.done = true;
+    else {
+      if (j.path[j.path.length - 1] !== s.weather) j.path.push(s.weather);
+      if (s.weather === 'orage' || s.weather === 'brouillard') j.bad++;
+    }
+    m.set(s.id, j);
+  }
+  return [...m.values()].filter(j => j.bad > 0 || (j.path.length > 1 && GRAV[j.path[j.path.length - 1]] < GRAV[j.path[0]]))
+    .sort((x, y) => (y.bad - x.bad) || (GRAV[x.path[x.path.length - 1]] - GRAV[y.path[y.path.length - 1]]));
+}
+
+// Courbe de la météo moyenne de l'équipe (échelle 1 à 4), une série : pas de légende, le titre la nomme.
+function teamTrendSVG(avgs) {
+  if (avgs.length < 2) return '<p class="muted small">La courbe apparaîtra à partir de deux photos avec une météo d\'équipe.</p>';
+  // Couleurs du thème lues à l'avance : les attributs SVG et l'export PDF ne résolvent pas les variables CSS.
+  const css = getComputedStyle(document.documentElement);
+  const [accent, border, muted, surface] = ['--accent', '--border', '--muted', '--surface'].map(v => css.getPropertyValue(v).trim());
+  const Wd = 640, H = 170, L = 34, R = 24, T = 10, B = 24;
+  const x = i => L + (i * (Wd - L - R)) / (avgs.length - 1);
+  const y = v => T + ((4 - v) * (H - T - B)) / 3;
+  const grid = [4, 3, 2, 1].map((v, i) => `<line x1="${L}" x2="${Wd - R}" y1="${y(v)}" y2="${y(v)}" stroke="${border}" stroke-width="1"/>
+    <text x="${L - 8}" y="${y(v) + 5}" text-anchor="end" font-size="13">${W[ORDER[i]].i}</text>`).join('');
+  const every = Math.ceil(avgs.length / 10);
+  const labels = avgs.map((a, i) => i % every === 0 || i === avgs.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="${muted}">${fmtShort(a.date)}</text>` : '').join('');
+  const line = avgs.map((a, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(a.avg).toFixed(1)}`).join(' ');
+  const dots = avgs.map((a, i) => `<g class="pt"><circle cx="${x(i)}" cy="${y(a.avg)}" r="12" fill="transparent"/><circle cx="${x(i)}" cy="${y(a.avg)}" r="4" fill="${accent}" stroke="${surface}" stroke-width="2"/>
+    <title>${fmtDate(a.date)} : ${fmtAvg(a.avg)} / 4 (${W[avgWeather(a.avg)].l})</title></g>`).join('');
+  return `<svg viewBox="0 0 ${Wd} ${H}" class="trend" role="img" aria-label="Météo moyenne de l'équipe par jour">${grid}${labels}
+    <path d="${line}" fill="none" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>`;
+}
+
+function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
+  const st = sprintStats(ps, rows);
+  const journeys = subjectJourneys(ps).slice(0, 6);
+  const open = isCurrentSprint ? [] : rows.filter(s => !s.done);
+  const delta = st.avgs.length > 1 ? st.avgs[st.avgs.length - 1].avg - st.avgs[0].avg : null;
+  const tile = (title, big, sub) => `<div class="card"><h3>${title}</h3><div class="big">${big}</div><div class="muted small">${sub}</div></div>`;
+  const history = sprints.map(sp => {
+    const sps = photos.filter(p => `${p.sprintId}|${p.sprintName}` === sp.k);
+    return { sp, st: sp.k === cur.k ? st : sprintStats(sps) };
+  });
+  return `<div class="card" style="margin-top:16px" id="retro">
+    <div class="row" style="margin-bottom:12px"><h2>🔁 Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}</span>
+      <span class="spacer"></span><button class="btn" id="retroPdf">⬇ PDF</button></div>
+    <div class="summary retro-tiles">
+      ${tile('Météo de l\'équipe', st.mean == null ? '—' : `${W[avgWeather(st.mean)].i} ${fmtAvg(st.mean)} <span class="muted small">/ 4</span>`,
+        st.mean == null ? 'Aucune météo personnelle saisie.' : `moyenne du sprint${delta != null ? ` · ${delta > 0 ? '↗ +' : delta < 0 ? '↘ ' : '→ '}${fmtAvg(delta)} du premier au dernier jour` : ''}`)}
+      ${tile('Sujets terminés', `${st.done} <span class="muted small">/ ${st.tracked}</span>`,
+        `${st.tracked ? Math.round((100 * st.done) / st.tracked) : 0} % des sujets suivis${st.added ? ` · ${st.added} ajouté(s) en cours de sprint` : ''}`)}
+      ${tile('Dates cibles révisées', st.revised, st.revised ? `décalage cumulé : ${st.shift > 0 ? '+' : ''}${st.shift} jour(s)` : 'aucune révision')}
+      ${tile('Alertes levées', st.alerts, `sur ${st.photos} photo(s)`)}
+    </div>
+    <h3>Météo moyenne de l'équipe, jour après jour</h3>
+    ${teamTrendSVG(st.avgs)}
+    <div class="grid2" style="margin-top:12px">
+      <div><h3>Sujets passés par le brouillard ou l'orage</h3>
+        ${journeys.length ? `<ul class="retro-list">${journeys.map(j => `<li>${j.s.jiraKey ? keyBadge(j.s.jiraKey, j.s.jiraType) + ' ' : ''}${esc(j.s.title)}
+          <div class="small">${j.path.map(w => `<span title="${W[w].l}">${W[w].i}</span>`).join(' → ')}${j.done ? ' → ✅' : ''}
+          <span class="muted">· ${j.bad} jour(s) en brouillard ou orage${j.s.revisionCount ? ` · 📅 révisée ${j.s.revisionCount}×` : ''}</span></div></li>`).join('')}</ul>`
+          : '<p class="muted small">Aucun sujet n\'est passé par le brouillard ou l\'orage.</p>'}</div>
+      <div><h3>${isCurrentSprint ? 'Comparaison avec les sprints précédents' : 'Sujets non terminés à la fin du sprint'}</h3>
+        ${isCurrentSprint ? '' : open.length ? `<ul class="retro-list">${open.map(s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${s.out ? ' ' + OUT_TAG : ''}</li>`).join('')}</ul>` : '<p class="muted small">Tous les sujets suivis ont été terminés. 🎉</p>'}
+        ${!isCurrentSprint ? '<h3 style="margin-top:12px">Comparaison avec les autres sprints</h3>' : ''}
+        <div class="timeline"><table class="compare"><thead><tr><th>Sprint</th><th>Météo équipe</th><th>Terminés</th><th>Dates révisées</th><th>Alertes</th></tr></thead>
+        <tbody>${history.map(({ sp, st: x }) => `<tr${sp.k === cur.k ? ' class="cur"' : ''}><td>${esc(sp.name)}</td>
+          <td>${x.mean == null ? '—' : `${W[avgWeather(x.mean)].i} ${fmtAvg(x.mean)}`}</td>
+          <td>${x.done} / ${x.tracked}</td><td>${x.revised}</td><td>${x.alerts}</td></tr>`).join('')}</tbody></table></div></div>
+    </div>
+  </div>`;
+}
+
 async function renderHistory() {
   const a = active();
   $('#main').innerHTML = '<p class="muted">⏳ Chargement de l\'historique…</p>';
@@ -1123,9 +1302,14 @@ async function renderHistory() {
   }
   // Lignes dans l'ordre de priorité Jira : rang de la photo la plus récente, sinon rang actuel du sujet.
   const currentRank = Object.fromEntries((a.subjects || []).map(s => [s.id, s.rank]));
+  // Sorti du sprint : pour le sprint en cours, ticket marqué « Hors sprint » à la synchronisation ;
+  // pour un sprint passé, sujet non terminé photographié pendant le sprint mais absent de sa dernière photo.
+  const inLastPhoto = new Set((ps[ps.length - 1].subjects || []).map(s => s.id));
   const rows = [...subj.values()].map(s => {
     const now = current.get(s.id);
-    return { ...s, jiraType: s.jiraType || now?.jiraType, jiraStatus: now?.jiraStatus || s.jiraStatus, rank: s.rank ?? currentRank[s.id], done: !!s.done || (!!now && isDone(now)) };
+    const done = !!s.done || (!!now && isDone(now));
+    const out = !done && (isCurrentSprint ? now?.status === 'hors_sprint' : !inLastPhoto.has(s.id));
+    return { ...s, jiraType: s.jiraType || now?.jiraType, jiraStatus: now?.jiraStatus || s.jiraStatus, rank: s.rank ?? currentRank[s.id], done, out };
   }).sort(byJiraRank);
   // Objectifs de l'équipe présents dans les photos du sprint (et objectifs actuels pour le sprint en cours).
   const objMap = new Map();
@@ -1152,7 +1336,7 @@ async function renderHistory() {
             ${objRows.length ? `<tr class="sep"><td colspan="${dates.length + 1}">🎯 Objectifs</td></tr>
               ${objRows.map(o => `<tr><td>${esc(o.title)} ${achievedChip(o)}${o.dueDate ? `<div class="muted small">échéance ${fmtDate(o.dueDate)}</div>` : ''}</td>${objectiveCells(o, dates, byDate).join('')}</tr>`).join('')}
               <tr class="sep"><td colspan="${dates.length + 1}">Sujets</td></tr>` : ''}
-            ${rows.map(s => `<tr${s.done ? ' class="done"' : ''}><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
+            ${rows.map(s => `<tr${s.done ? ' class="done"' : ''}><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.out ? ' ' + OUT_TAG : ''}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
               const x = (p.subjects || []).find(y => y.id === s.id);
               if (!x) return '<span class="empty">·</span>';
               if (x.done) return isIgnored(x.jiraStatus || (current.get(s.id) || {}).jiraStatus) ? '<span title="Ignoré">⊘</span>' : '<span title="Terminé">✅</span>';
@@ -1161,9 +1345,11 @@ async function renderHistory() {
               return `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${px && px.targetDate !== x.targetDate ? '<span title="Date révisée">📅</span>' : ''}${x.openAlerts?.length ? '<span title="Alerte ouverte">⚠️</span>' : ''}`;
             })}</td>`).join('')}</tr>`).join('')}
           </tbody></table></div>
-        <div class="foot"><span>▲▼= évolution d'un objectif · 🏆 objectif atteint · 📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · – pas de photo ce jour</span><span>Météo équipe</span></div>
+        <div class="foot"><span>▲▼= évolution d'un objectif · 🏆 objectif atteint · 📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · ↪ sorti du sprint · – pas de photo ce jour</span><span>Météo équipe</span></div>
       </div></div>
     </div>
+
+    ${retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint)}
 
     <div class="card" style="margin-top:16px">
       <h3>Synthèses du sprint</h3>
@@ -1191,6 +1377,7 @@ async function renderHistory() {
   const ov = $('#overview');
   $('#ovPdf').addEventListener('click', () => run(() => exportPDF(ov, `meteo-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
   $('#ovPng').addEventListener('click', () => run(() => exportPNG(ov, `meteo-${slug(a.client.name)}-${slug(cur.name)}.png`)));
+  $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
   $$('[data-ph]').forEach(b => b.addEventListener('click', () => showSynthese(photos.find(p => p.id === b.dataset.ph))));
   $('#cmp').addEventListener('click', () => {
     const p1 = photos.find(p => p.id === $('#c1').value), p2 = photos.find(p => p.id === $('#c2').value);

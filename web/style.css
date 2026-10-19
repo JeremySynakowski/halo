@@ -70,6 +70,15 @@ main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 .counts { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
 .count { display: flex; align-items: center; gap: 6px; font-size: 1.05rem; }
 .count .n { font-weight: 700; }
+.card .big { font-size: 1.6rem; font-weight: 700; margin: 6px 0 2px; }
+.trend { width: 100%; max-width: 760px; height: auto; display: block; margin-top: 6px; }
+.trend .pt:hover circle:last-of-type { r: 6; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.retro-list { margin: 8px 0 0; padding-left: 18px; }
+.retro-list li { margin-bottom: 8px; }
+.timeline tr.cur td { font-weight: 700; }
+.summary.retro-tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.timeline table.compare td:first-child, .timeline table.compare th:first-child { min-width: 120px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); font-size: .82rem; }
 .chip.alert { background: #fde3df; color: #8e2416; }
 .chip.late { background: #fde3df; color: #8e2416; font-weight: 600; }
@@ -115,6 +124,13 @@ table.subjects { width: 100%; border-collapse: collapse; }
 table.subjects th, table.subjects td { padding: 10px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 table.subjects th { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
 table.subjects tr.worse td { background: #fffaf0; }
+table.subjects tr.group td { background: var(--surface-2); font-weight: 600; padding: 6px 8px; }
+table.subjects tr.child td.title { padding-left: 28px; }
+table.subjects tr.group.out td { background: var(--warn-bg); color: var(--warn-text); border-top: 2px dashed var(--warn-text); }
+table.subjects tr.out td { background: color-mix(in srgb, var(--warn-bg) 45%, var(--surface)); }
+table.subjects tr.out td:first-child { box-shadow: inset 4px 0 0 #e0a800; }
+table.subjects tr.out .wpicker, table.subjects tr.out .stitle { opacity: .75; }
+.chip.out { background: var(--warn-bg); color: var(--warn-text); font-weight: 600; }
 .wpicker { display: flex; gap: 2px; }
 .wpicker button {
   border: 2px solid transparent; background: none; border-radius: 8px; font-size: 1.35rem;
@@ -219,6 +235,7 @@ main { padding-bottom: 36px; }
 .synthese tr.done td { color: #8a93a6; }
 .synthese .done-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #1e6b33; background: #dff3e4; border-radius: 4px; padding: 0 6px; }
 .synthese .done-tag.ignored { color: #4a5263; background: #e9ebf0; }
+.done-tag.out { display: inline-block; font-size: 11px; font-weight: 700; color: #7a5600; background: #fff4d6; border-radius: 4px; padding: 0 6px; }
 .synthese .closed-at { color: #1e6b33; font-weight: 600; }
 .synthese .s-card.objs { margin-bottom: 16px; }
 .synthese .s-card.objs th { background: none; padding: 4px 8px; border-bottom: 1px solid #d9dee8; }
