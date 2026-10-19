@@ -65,12 +65,14 @@ class JiraClient {
     return me.displayName || me.name || this.email;
   }
 
+  // Boards Scrum : type « scrum » (projet géré par l'entreprise) ou « simple » (projet géré par l'équipe,
+  // dont l'API ne distingue pas Scrum et Kanban) ; seuls les boards Kanban sont écartés.
   async boards(signal) {
     const all = [];
     for (let start = 0; start < 1000;) {
-      const page = await this.get(`/rest/agile/1.0/board?type=scrum&maxResults=50&startAt=${start}`, signal);
+      const page = await this.get(`/rest/agile/1.0/board?maxResults=50&startAt=${start}`, signal);
       const values = page.values || [];
-      all.push(...values.map(b => ({ id: b.id, name: b.name })));
+      all.push(...values.filter(b => b.type !== 'kanban').map(b => ({ id: b.id, name: b.name })));
       if (page.isLast || values.length === 0) break;
       start += values.length;
     }
