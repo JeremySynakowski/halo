@@ -277,7 +277,7 @@ class App {
     out.active = {
       prevWeather, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
-      members: t.members || [], objectives: this.objectivesView(t, prev), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, warnings,
+      members: t.members || [], objectives: this.objectivesView(t, prev), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };
     return out;
   }

@@ -87,10 +87,10 @@ function toast(msg, error = false) {
 }
 async function run(fn) { try { return await fn(); } catch (e) { toast(e.message, true); } }
 
-function modal(html, { wide = false, onClose } = {}) {
+function modal(html, { wide = false, full = false, onClose } = {}) {
   const ov = document.createElement('div');
-  ov.className = 'overlay';
-  ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
+  ov.className = 'overlay' + (full ? ' full' : '');
+  ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${full ? 'full' : ''}" role="dialog" aria-modal="true">${html}</div>`;
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
   const onKey = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
@@ -451,7 +451,10 @@ function renderBoard() {
     <div class="summary">
       <div class="card"><h3>Sujets par météo</h3>${countsHTML(counts)}</div>
       <div class="card"><h3>Météo de l'équipe</h3><div style="margin-top:8px">${teamCardHTML(a.team)}</div></div>
-      <div class="card"><h3>Photo du jour</h3><p class="muted" style="margin:8px 0 0">${S.state.weekend ? 'Pas de photo le week-end.' : a.photoToday ? '✓ Prise aujourd\'hui. Vous pouvez la reprendre si besoin.' : 'Pas encore prise : cliquez sur « Photo du jour » à la fin du daily.'}</p></div>
+      <div class="card"><h3>Photo du jour</h3>${a.photoTodayId
+        ? `<button class="thumb" id="photoThumb" title="Afficher la photo du jour en plein écran" aria-label="Afficher la photo du jour en plein écran"><span class="muted small">⏳ Chargement…</span></button>
+          <p class="muted small" style="margin:6px 0 0">✓ Prise aujourd'hui · cliquez pour l'agrandir. Vous pouvez la reprendre si besoin.</p>`
+        : `<p class="muted" style="margin:8px 0 0">${S.state.weekend ? 'Pas de photo le week-end.' : 'Pas encore prise : cliquez sur « Photo du jour » à la fin du daily.'}</p>`}</div>
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:10px">
@@ -503,6 +506,7 @@ function renderBoard() {
   $('#typeFilter').addEventListener('change', e => { S.typeFilter = e.target.value; savePref('typeFilter', S.typeFilter); renderBoard(); });
   $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; savePref('tri', S.sort); renderBoard(); });
   $('#addSubject').addEventListener('click', newSubject);
+  if (a.photoTodayId) photoThumb(a.photoTodayId);
   $('#toggleClosed')?.addEventListener('click', () => { S.showClosed = !S.showClosed; renderBoard(); });
   $('#toggleOut')?.addEventListener('click', () => { S.showOut = !S.showOut; renderBoard(); });
   $('#typesBtn').addEventListener('click', chooseTypes);
@@ -1112,10 +1116,28 @@ function syntheseHTML(p) {
   </div>`;
 }
 
-function showSynthese(p) {
+// Miniature de la photo du jour dans l'encadré du tableau ; un clic l'ouvre en plein écran.
+async function photoThumb(id) {
+  if (S.thumb?.id !== id) {
+    const [p] = await api('GET', `/photos?id=${encodeURIComponent(id)}`).catch(() => []);
+    if (!p) return;
+    S.thumb = { id, photo: p };
+  }
+  const btn = $('#photoThumb');
+  if (!btn) return;
+  const p = S.thumb.photo;
+  btn.innerHTML = `<div class="thumb-in">${syntheseHTML(p).replace('id="synth"', '')}</div>`;
+  const inner = btn.firstElementChild;
+  const k = btn.clientWidth / inner.offsetWidth;
+  inner.style.transform = `scale(${k})`;
+  btn.style.height = Math.min(inner.offsetHeight * k, 200) + 'px';
+  btn.onclick = () => showSynthese(p, { full: true });
+}
+
+function showSynthese(p, { full = false } = {}) {
   const m = modal(`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Synthèse du ${fmtDate(p.date)}</h2><span class="spacer"></span>
       <button class="btn primary" id="dlPdf">⬇ PDF</button><button class="btn" id="dlPng">⬇ PNG</button><button class="btn" id="cpPng">📋 Copier l'image</button><button class="btn" data-close>Fermer</button></div>
-    <div class="synth-wrap">${syntheseHTML(p)}</div>`, { wide: true });
+    <div class="synth-wrap">${syntheseHTML(p)}</div>`, { wide: true, full });
   const el = $('#synth', m.el);
   const base = `meteo-${slug(p.clientName)}-${p.date}`;
   $('#dlPdf', m.el).addEventListener('click', () => run(() => exportPDF(el, base + '.pdf')));
