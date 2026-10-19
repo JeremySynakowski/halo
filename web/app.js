@@ -555,6 +555,11 @@ function renderBoard() {
     const daily = $('textarea[data-daily]', tr);
     daily.addEventListener('change', () => run(async () => { await api('PUT', `/subjects/${s.id}`, { dailyObjective: daily.value }); s.dailyObjective = daily.value; }));
     $('[data-detail]', tr).addEventListener('click', () => subjectDetail(s.id));
+    // Ligne d'un ticket parent : un clic hors des champs et boutons de saisie déplie ou replie ses sous-tâches.
+    if (tr.dataset.key) tr.addEventListener('click', e => {
+      if (e.target.closest('textarea, input, select, a, .wpicker, [data-detail]')) return;
+      toggleCollapsed(tr.dataset.key); renderBoard();
+    });
   });
 }
 
@@ -590,8 +595,26 @@ function rowsHTML(list, a, today) {
     : '');
 }
 
+// Tickets dont les sous-tâches sont repliées, mémorisés dans le navigateur.
+function collapsedKeys() { try { return new Set(JSON.parse(pref('replies', '[]'))); } catch (e) { return new Set(); } }
+function toggleCollapsed(key) {
+  const c = collapsedKeys();
+  c.has(key) ? c.delete(key) : c.add(key);
+  savePref('replies', JSON.stringify([...c]));
+}
+
 function sprintRowsHTML(list, a, today) {
-  const row = (s, group) => subjectRow(s, a, today, !!s.jiraParent && group.some(p => p.jiraKey === s.jiraParent));
+  const collapsed = collapsedKeys();
+  // Une sous-tâche est masquée si l'un de ses ancêtres présents dans le groupe est replié.
+  const hiddenUnder = (s, group) => {
+    for (let p = group.find(x => x.jiraKey === s.jiraParent); p; p = group.find(x => x.jiraKey === p.jiraParent)) if (collapsed.has(p.jiraKey)) return true;
+    return false;
+  };
+  const row = (s, group) => {
+    if (s.jiraParent && hiddenUnder(s, group)) return '';
+    const kids = s.jiraKey ? group.filter(x => x.jiraParent === s.jiraKey).length : 0;
+    return subjectRow(s, a, today, !!s.jiraParent && group.some(p => p.jiraKey === s.jiraParent), kids, collapsed.has(s.jiraKey));
+  };
   if (!S.group) return list.map(s => row(s, list)).join('');
   const groups = statusList(list).map(st => ({ name: st.name, items: list.filter(s => s.jiraStatus === st.name) }));
   const none = list.filter(s => !s.jiraStatus);
@@ -600,20 +623,21 @@ function sprintRowsHTML(list, a, today) {
     + nestChildren(g.items).map(s => row(s, g.items)).join('')).join('');
 }
 
-function subjectRow(s, a, today, child = false) {
+function subjectRow(s, a, today, child = false, kids = 0, folded = false) {
   const prev = a.prevWeather[s.id];
   const worse = prev && GRAV[s.weather] < GRAV[prev];
   const open = (s.alerts || []).filter(x => !x.resolvedAt);
   const done = isDone(s);
   const late = !done && s.targetDate && s.targetDate < today;
   const shift = s.initialTargetDate && s.targetDate !== s.initialTargetDate ? daysBetween(s.initialTargetDate, s.targetDate) : 0;
-  return `<tr data-id="${s.id}" class="${worse && !done ? 'worse' : ''}${done ? ' done' : ''}${child ? ' child' : ''}${s.status === 'hors_sprint' ? ' out' : ''}">
+  return `<tr data-id="${s.id}" class="${worse && !done ? 'worse' : ''}${done ? ' done' : ''}${child ? ' child' : ''}${s.status === 'hors_sprint' ? ' out' : ''}${kids ? ' parent' : ''}"${kids ? ` data-key="${esc(s.jiraKey)}" title="Cliquez sur la ligne pour ${folded ? 'déplier' : 'replier'} les sous-tâches"` : ''}>
     <td><div class="wpicker" role="group" aria-label="Météo du sujet">${ORDER.map(w =>
       `<button data-w="${w}" class="${s.weather === w ? 'on' : ''}" title="${W[w].l} : ${W[w].sujet}" aria-label="${W[w].l}" aria-pressed="${s.weather === w}">${W[w].i}</button>`).join('')}</div>
       <div class="wlabel">${W[s.weather].l}${s.weatherComment ? ' · ' + esc(s.weatherComment) : ''}</div>
       ${worse ? `<span class="chip worse" title="Météo à la dernière photo : ${W[prev].l}">↘ en baisse depuis ${W[prev].i}</span>` : ''}</td>
     <td class="title">${child ? '<span class="muted" title="Sous-tâche de ' + esc(s.jiraParent) + '">↳ </span>' : ''}${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) : '<span class="chip">Manuel</span>'}
       <div class="stitle">${esc(s.title)}</div>
+      ${kids ? `<button class="btn link small fold" aria-expanded="${!folded}">${folded ? '▸' : '▾'} ${kids} sous-tâche(s)${folded ? ' masquée(s)' : ''}</button>` : ''}
       <div class="row" style="margin-top:4px;gap:4px">
         ${done ? doneChip(s.jiraStatus) : ''}
         ${typeChip(s.jiraType)}

@@ -126,6 +126,9 @@ table.subjects th { font-size: .8rem; text-transform: uppercase; letter-spacing:
 table.subjects tr.worse td { background: #fffaf0; }
 table.subjects tr.group td { background: var(--surface-2); font-weight: 600; padding: 6px 8px; }
 table.subjects tr.child td.title { padding-left: 28px; }
+table.subjects tr.parent { cursor: pointer; }
+table.subjects tr.parent:hover td { background: var(--surface-2); }
+table.subjects .fold { padding: 2px 0; margin-top: 2px; }
 table.subjects tr.group.out td { background: var(--warn-bg); color: var(--warn-text); border-top: 2px dashed var(--warn-text); }
 table.subjects tr.out td { background: color-mix(in srgb, var(--warn-bg) 45%, var(--surface)); }
 table.subjects tr.out td:first-child { box-shadow: inset 4px 0 0 #e0a800; }

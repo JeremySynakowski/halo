@@ -18,6 +18,29 @@ function statusSince(changelog, categoryChange) {
   return dateOnly(since);
 }
 
+// changelog (demandé à part) : date du dernier changement de statut ; flagged : drapeau « signalé » du board.
+const ISSUE_FIELDS = 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,parent,flagged';
+
+function toIssue(is) {
+  const f = is.fields || {};
+  return {
+    key: is.key,
+    type: (f.issuetype && f.issuetype.name) || '',
+    summary: f.summary || '',
+    status: (f.status && f.status.name) || '',
+    // Catégorie du statut : 'new' (à faire), 'indeterminate' (en cours) ou 'done' (terminé).
+    statusCategory: (f.status && f.status.statusCategory && f.status.statusCategory.key) || '',
+    parent: (f.parent && f.parent.key) || '',
+    flagged: !!f.flagged,
+    statusSince: statusSince(is.changelog, f.statuscategorychangedate),
+    done: !!(f.status && f.status.statusCategory && f.status.statusCategory.key === 'done'),
+    assignee: (f.assignee && f.assignee.displayName) || '',
+    dueDate: f.duedate || '',
+    // Date de clôture : date de résolution, sinon date du dernier changement de catégorie de statut.
+    closedAt: dateOnly(f.resolutiondate || f.statuscategorychangedate || ''),
+  };
+}
+
 class JiraClient {
   constructor(base, email, token) {
     this.base = String(base).trim().replace(/\/+$/, '');
@@ -116,33 +139,38 @@ class JiraClient {
 
   async sprintIssues(sprint, signal) {
     const out = [];
+    const subtaskKeys = new Map(); // clé du parent → clés de ses sous-tâches
     for (let start = 0; start < 2000;) {
       // Ordre du board (Rank) : c'est l'ordre de priorité des sujets dans Jira.
-      // changelog : date du dernier changement de statut ; flagged : drapeau « signalé » du board.
-      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,parent,flagged', expand: 'changelog', maxResults: '100', startAt: String(start) });
+      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: ISSUE_FIELDS + ',subtasks', expand: 'changelog', maxResults: '100', startAt: String(start) });
       const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
       const issues = page.issues || [];
       for (const is of issues) {
-        const f = is.fields || {};
-        out.push({
-          key: is.key,
-          type: (f.issuetype && f.issuetype.name) || '',
-          summary: f.summary || '',
-          status: (f.status && f.status.name) || '',
-          // Catégorie du statut : 'new' (à faire), 'indeterminate' (en cours) ou 'done' (terminé).
-          statusCategory: (f.status && f.status.statusCategory && f.status.statusCategory.key) || '',
-          parent: (f.parent && f.parent.key) || '',
-          flagged: !!f.flagged,
-          statusSince: statusSince(is.changelog, f.statuscategorychangedate),
-          done: !!(f.status && f.status.statusCategory && f.status.statusCategory.key === 'done'),
-          assignee: (f.assignee && f.assignee.displayName) || '',
-          dueDate: f.duedate || '',
-          // Date de clôture : date de résolution, sinon date du dernier changement de catégorie de statut.
-          closedAt: dateOnly(f.resolutiondate || f.statuscategorychangedate || ''),
-        });
+        out.push(toIssue(is));
+        const subs = ((is.fields || {}).subtasks || []).map(x => x.key);
+        if (subs.length) subtaskKeys.set(is.key, subs);
       }
       start += issues.length;
       if (issues.length === 0 || start >= (page.total || 0)) break;
+    }
+    // Les sous-tâches ne sont pas toujours rattachées au sprint de leur parent (projets gérés par l'équipe
+    // notamment) : celles que le sprint ne renvoie pas sont lues une à une et placées juste après leur parent.
+    const seen = new Set(out.map(i => i.key));
+    const q = new URLSearchParams({ fields: ISSUE_FIELDS, expand: 'changelog' });
+    for (const [parent, keys] of subtaskKeys) {
+      const missing = keys.filter(k => !seen.has(k));
+      if (!missing.length) continue;
+      const subs = [];
+      for (const key of missing) {
+        try { subs.push(toIssue(await this.get(`/rest/agile/1.0/issue/${encodeURIComponent(key)}?${q}`, signal))); } catch (e) {
+          if (!(e instanceof JiraError) || e.status !== 404) throw e; // sous-tâche supprimée ou non visible : ignorée
+        }
+      }
+      subs.forEach(x => { x.parent = x.parent || parent; seen.add(x.key); });
+      const at = out.findIndex(i => i.key === parent);
+      let after = at + 1;
+      while (after < out.length && out[after].parent === parent) after++;
+      out.splice(after, 0, ...subs);
     }
     return out;
   }
