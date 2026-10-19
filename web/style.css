@@ -273,6 +273,11 @@ main { padding-bottom: 36px; }
 .synthese .s-subjects td.brace { position: relative; padding: 0; border-bottom: none; }
 .synthese .s-subjects .brace-line { position: absolute; top: 9px; bottom: 9px; left: 9px; width: 9px; border: 2px solid #6b3fa0; border-right: none; border-radius: 9px 0 0 9px; }
 .synthese .s-subjects tr.epic-label td { border-bottom: none; padding: 8px 8px 0; font-size: 12px; font-weight: 600; color: #6b3fa0; }
+.synthese .s-progress { margin-left: 8px; color: #4a5568; font-weight: 600; white-space: nowrap; }
+.synthese .s-progress .bar { display: inline-block; width: 70px; height: 7px; vertical-align: middle; border: 1px solid #b9c0cc; border-radius: 4px; overflow: hidden; background: #fff; }
+.synthese .s-progress .bar > span { display: block; height: 100%; background: #2e9e4f; }
+.synthese .s-progress .detail { font-weight: 400; color: #6b7385; }
+.timeline td.forecast { white-space: normal; text-align: left; max-width: 340px; font-size: .85rem; }
 .synthese .s-subjects .epic-key { font-weight: 700; letter-spacing: .02em; }
 .synthese .done-tag { display: inline-block; font-size: 11px; font-weight: 700; color: #1e6b33; background: #dff3e4; border-radius: 4px; padding: 0 6px; }
 .synthese .done-tag.ignored { color: #4a5263; background: #e9ebf0; }

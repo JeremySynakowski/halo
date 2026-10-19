@@ -677,8 +677,17 @@ function epicProgressHTML(key, a) {
   const p = jira && jira.total ? jira : { done: open.filter(s => isDone(s) || closedInJira(s)).length, total: open.length };
   if (!p.total) return '';
   const pct = Math.round((100 * p.done) / p.total);
-  const tip = `Avancement de l'epic : ${pct} % (${p.done} US, bug(s) ou enabler(s) terminé(s) sur ${p.total}${jira && jira.total ? ', tous sprints confondus' : ' dans ce sprint'})`;
+  const tip = `Avancement de l'epic : ${pct} % (${p.done} US, bug(s) ou enabler(s) terminé(s) sur ${p.total}${jira && jira.total ? ', tous sprints confondus' : ' dans ce sprint'})${jira?.forecast ? '\n' + forecastText(jira.forecast) : ''}`;
   return `<span class="epic-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(tip)}" title="${esc(tip)}"><span style="width:${pct}%"></span></span>`;
+}
+
+// Prévision de fin d'une epic, en clair (calculée au serveur : rythme réel en jours ouvrés depuis le début du travail).
+function forecastText(f) {
+  if (!f) return '';
+  if (f.daysLeft === 0) return 'Epic terminée';
+  if (f.daysLeft == null) return 'Pas de fin estimée : aucun ticket de l\'epic clos récemment pour mesurer le rythme';
+  const rate = String(f.rate || '< 0,1').replace('.', ',');
+  return `Fin estimée : vers le ${fmtDate(f.endDate)} (≈ ${f.daysLeft} jour(s) ouvré(s)) · rythme ${rate} ticket(s) clos par jour ouvré depuis le ${fmtDate(f.since)}`;
 }
 
 // Epic d'un sujet : la sienne, sinon celle de son parent (une sous-tâche hérite de l'epic de sa story).
@@ -1264,7 +1273,7 @@ function syntheseHTML(p) {
         <td class="evo-col">${evoCell(o)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${p.keyPoints?.trim() ? `<h3 style="font-size:13px;text-transform:uppercase;color:#4a5568;margin-bottom:6px">Points clés du daily</h3><div class="kp">${esc(p.keyPoints.trim())}</div>` : ''}
     <table class="s-subjects"><thead><tr><th class="brace-col"></th><th>Météo</th><th>Sujet</th><th>Responsable</th><th class="obj">Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
-    <tbody>${synthRowsHTML(p.subjects || [], s => `
+    <tbody>${synthRowsHTML(p.subjects || [], p.epicProgress || {}, s => `
       <td class="w">${s.done ? '<span class="muted-cell">—</span>' : `${W[s.weather].i} ${W[s.weather].l}${s.weatherComment ? `<div style="font-weight:400;color:#4a5568;font-size:12px;white-space:normal">${esc(s.weatherComment)}</div>` : ''}`}</td>
       <td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.jiraType ? `<div class="type${isBug(s.jiraType) ? ' bug' : ''}">${isBug(s.jiraType) ? '🐞 ' : ''}${esc(s.jiraType)}</div>` : ''}</td>
       <td>${esc(s.owner)}</td>
@@ -1296,7 +1305,7 @@ async function photoThumb(id) {
 
 // Lignes des sujets de la synthèse : les tickets d'une même epic sont regroupés, au rang de leur ticket le plus
 // prioritaire, sous une accolade violette portant la clé et le titre de l'epic. `cells` rend les cellules d'un sujet.
-function synthRowsHTML(subjects, cells) {
+function synthRowsHTML(subjects, progress, cells) {
   const blocks = [], byEpic = new Map();
   for (const s of subjects) {
     if (!s.epic?.key) { blocks.push({ items: [s] }); continue; }
@@ -1306,9 +1315,16 @@ function synthRowsHTML(subjects, cells) {
   const tr = s => `<tr${s.done ? ' class="done"' : ''}>`;
   return blocks.map(b => b.epic
     ? `<tr class="epic-label"><td class="brace" rowspan="${b.items.length + 1}"><div class="brace-line"></div></td>
-        <td colspan="6"><span class="epic-meteo">${epicWeatherHTML(b.items)}</span> <span class="epic-sep"></span> <span class="epic-key">${esc(b.epic.key)}</span> ${esc(b.epic.summary)}</td></tr>`
+        <td colspan="6"><span class="epic-meteo">${epicWeatherHTML(b.items)}</span> <span class="epic-sep"></span> <span class="epic-key">${esc(b.epic.key)}</span> ${esc(b.epic.summary)}${synthProgressHTML(progress[b.epic.key])}</td></tr>`
       + b.items.map(s => tr(s) + cells(s) + '</tr>').join('')
     : b.items.map(s => tr(s) + '<td></td>' + cells(s) + '</tr>').join('')).join('');
+}
+
+// Avancement d'une epic dans la synthèse : mini-barre et pourcentage écrit (lisible imprimé en noir et blanc).
+function synthProgressHTML(e) {
+  if (!e || !e.total) return '';
+  const pct = Math.round((100 * e.done) / e.total);
+  return ` <span class="s-progress"><span class="bar"><span style="width:${pct}%"></span></span> ${pct} % <span class="detail">(${e.done}/${e.total})</span></span>`;
 }
 
 function showSynthese(p, { full = false } = {}) {
@@ -1431,20 +1447,37 @@ function teamTrendSVG(avgs) {
 }
 
 // Lecture de la rétro par epic : météo à la dernière photo, tickets terminés, jours passés en brouillard ou orage.
-function epicRetroHTML(rows, ps) {
+function epicRetroHTML(rows, ps, isCurrentSprint) {
   const epics = new Map();
   for (const s of rows) if (s.epic?.key) {
     if (!epics.has(s.epic.key)) epics.set(s.epic.key, { epic: s.epic, items: [] });
     epics.get(s.epic.key).items.push(s);
   }
   if (!epics.size) return '';
-  const bad = id => ps.filter(p => (p.subjects || []).some(y => y.id === id && !y.done && (y.weather === 'orage' || y.weather === 'brouillard'))).length;
+  // Jours en difficulté : photos où l'epic était en brouillard ou en orage (au moins un de ses tickets en cours l'était),
+  // sur les photos où elle figure.
+  const hardDays = items => {
+    const ids = new Set(items.map(s => s.id));
+    const seen = ps.filter(p => (p.subjects || []).some(y => ids.has(y.id)));
+    const hard = seen.filter(p => (p.subjects || []).some(y => ids.has(y.id) && !y.done && (y.weather === 'orage' || y.weather === 'brouillard')));
+    return `${hard.length} j / ${seen.length}`;
+  };
   const last = new Map(); ps.forEach(p => (p.subjects || []).forEach(y => last.set(y.id, y)));
-  return `<div><h3>Par epic</h3><div class="timeline"><table class="compare"><thead><tr><th>Epic</th><th>Météo</th><th>Terminés</th><th>Jours difficiles</th></tr></thead>
+  // Avancement de l'epic à la première et à la dernière photo du sprint qui le mentionnent.
+  const progressAt = (key, list) => { for (const p of list) { const e = (p.epicProgress || {})[key]; if (e && e.total) return Math.round((100 * e.done) / e.total); } return null; };
+  const progressCell = key => {
+    const a = progressAt(key, ps), b = progressAt(key, [...ps].reverse());
+    if (a == null) return '<span class="muted">—</span>';
+    return a === b ? `${b} %` : `${a} % → <b>${b} %</b> <span class="muted small">(${b - a > 0 ? '+' : ''}${b - a} pts)</span>`;
+  };
+  const forecast = key => { const f = isCurrentSprint && (active().epicProgress || {})[key]?.forecast; return f ? esc(forecastText(f).replace(/^Fin estimée : /, '')) : '<span class="muted">—</span>'; };
+  return `<div><h3>Par epic</h3><div class="timeline"><table class="compare"><thead><tr><th>Epic</th><th>Météo</th><th title="Avancement de l'epic (US, bugs et enablers terminés, tous sprints confondus) à la première et à la dernière photo du sprint">Avancement</th><th>Terminés</th><th title="Nombre de jours (photos) où l'epic était en brouillard ou en orage, sur le nombre de photos où elle figure">Jours en difficulté</th>${isCurrentSprint ? '<th>Fin estimée</th>' : ''}</tr></thead>
     <tbody>${[...epics.values()].map(e => `<tr><td>${keyBadge(e.epic.key, 'Epic')} ${esc(e.epic.summary)}</td>
       <td>${epicWeatherHTML(e.items.map(s => ({ ...(last.get(s.id) || s), done: s.done })))}</td>
+      <td>${progressCell(e.epic.key)}</td>
       <td>${e.items.filter(s => s.done).length} / ${e.items.length}</td>
-      <td title="Somme, sur les photos du sprint, des jours où un ticket de l'epic était en brouillard ou en orage">${e.items.reduce((n, s) => n + bad(s.id), 0)}</td></tr>`).join('')}</tbody></table></div></div>`;
+      <td title="Jours où au moins un ticket en cours de l'epic était en brouillard ou en orage, sur les jours où l'epic figure dans la photo">${hardDays(e.items)}</td>
+      ${isCurrentSprint ? `<td class="forecast">${forecast(e.epic.key)}</td>` : ''}</tr>`).join('')}</tbody></table></div></div>`;
 }
 
 function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
@@ -1476,7 +1509,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
           <div class="small">${j.path.map(w => `<span title="${W[w].l}">${W[w].i}</span>`).join(' → ')}${j.done ? ' → ✅' : ''}
           <span class="muted">· ${j.bad} jour(s) en brouillard ou orage${j.s.revisionCount ? ` · 📅 révisée ${j.s.revisionCount}×` : ''}</span></div></li>`).join('')}</ul>`
           : '<p class="muted small">Aucun sujet n\'est passé par le brouillard ou l\'orage.</p>'}</div>
-      ${epicRetroHTML(rows, ps)}
+      ${epicRetroHTML(rows, ps, isCurrentSprint)}
       <div><h3>${isCurrentSprint ? 'Comparaison avec les sprints précédents' : 'Sujets non terminés à la fin du sprint'}</h3>
         ${isCurrentSprint ? '' : open.length ? `<ul class="retro-list">${open.map(s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${s.out ? ' ' + OUT_TAG : ''}</li>`).join('')}</ul>` : '<p class="muted small">Tous les sujets suivis ont été terminés. 🎉</p>'}
         ${!isCurrentSprint ? '<h3 style="margin-top:20px">Comparaison avec les autres sprints</h3>' : ''}

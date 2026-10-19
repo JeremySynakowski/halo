@@ -212,3 +212,16 @@ test("sous-tâches : terminées dès que leur ticket parent l'est, même ouverte
   assert.equal(L.doneByParent({ ...sub, jiraType: 'Story' }, byKey), false); // seulement les sous-tâches
   assert.equal(L.doneByParent(sub, new Map()), false); // parent inconnu
 });
+
+test("prévision de fin d'epic : rythme réel en jours ouvrés, sprint en cours compris", () => {
+  const sprint = { start: '2030-02-11', end: '2030-02-22' }; // lundi → vendredi suivant
+  // Exemple : 5 US, 1 close au bout d'un jour → 1 par jour, 4 restantes → fin 4 jours ouvrés plus tard.
+  assert.deepEqual(L.epicForecast({ done: 1, total: 5, doneDates: ['2030-02-12'] }, [], sprint, '2030-02-12'),
+    { rate: 1, remaining: 4, daysLeft: 4, endDate: '2030-02-18', since: '2030-02-11' });
+  // Epic commencée au sprint précédent : la période part du début de ce sprint (10 jours ouvrés le 25/02).
+  const closed = [{ start: '2030-01-28', end: '2030-02-08' }, { start: '2030-01-14', end: '2030-01-25' }];
+  const f = L.epicForecast({ done: 4, total: 8, doneDates: ['2030-02-01', '2030-02-06', '2030-02-12', '2030-02-15'] }, closed, sprint, '2030-02-15');
+  assert.deepEqual([f.since, f.rate, f.daysLeft, f.endDate], ['2030-01-28', 0.3, 14, '2030-03-07']);
+  assert.equal(L.epicForecast({ done: 2, total: 6, doneDates: [] }, closed, sprint, '2030-02-15').daysLeft, null); // aucun ticket clos récemment
+  assert.equal(L.epicForecast({ done: 5, total: 5, doneDates: [] }, [], sprint, '2030-02-15').daysLeft, 0); // terminée
+});

@@ -458,10 +458,16 @@ class App {
     } catch (e) { err = e; }
     // Avancement des epics du sprint : facultatif, un échec ne fait pas échouer la synchronisation.
     const epicProgress = {};
-    if (!err) {
-      for (const key of new Set(issues.map(i => i.epic && i.epic.key).filter(Boolean))) {
-        try { epicProgress[key] = await j.epicProgress(t.boardId, key, signal); } catch (e) { console.error(`avancement de l'epic ${key} indisponible :`, e.message); }
-      }
+    const epicKeys = err ? [] : [...new Set(issues.map(i => i.epic && i.epic.key).filter(Boolean))];
+    let closedSprints = [];
+    if (epicKeys.length) {
+      try { closedSprints = (await j.sprints(t.boardId, signal)).filter(s => s.state === 'closed'); } catch (e) { console.error('sprints terminés indisponibles :', e.message); }
+    }
+    for (const key of epicKeys) {
+      try {
+        const p = await j.epicProgress(t.boardId, key, signal);
+        epicProgress[key] = { done: p.done, total: p.total, forecast: L.epicForecast(p, closedSprints, sprint, L.dateStr(new Date())) };
+      } catch (e) { console.error(`avancement de l'epic ${key} indisponible :`, e.message); }
     }
     const t2 = team(this.st.client(cid), tid);
     if (!t2) throw bad('Équipe supprimée pendant la synchronisation.');

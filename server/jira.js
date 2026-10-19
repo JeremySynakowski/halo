@@ -142,20 +142,25 @@ class JiraClient {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         let done = 0, total = 0;
+        const doneDates = []; // dates de clôture, pour estimer le rythme de l'epic
         for (let start = 0; start < 1000;) {
-          const q = new URLSearchParams({ jql, fields: 'status,issuetype', maxResults: '100', startAt: String(start) });
+          const q = new URLSearchParams({ jql, fields: 'status,issuetype,resolutiondate,statuscategorychangedate', maxResults: '100', startAt: String(start) });
           const page = await this.get(`/rest/agile/1.0/board/${board}/issue?${q}`, signal);
           const issues = page.issues || [];
           for (const is of issues) {
             const f = is.fields || {};
             if (!f.issuetype || f.issuetype.subtask || !PROGRESS_TYPES.test(f.issuetype.name || '')) continue;
             total++;
-            if (f.status && f.status.statusCategory && f.status.statusCategory.key === 'done') done++;
+            if (f.status && f.status.statusCategory && f.status.statusCategory.key === 'done') {
+              done++;
+              const d = dateOnly(f.resolutiondate || f.statuscategorychangedate || '');
+              if (d) doneDates.push(d);
+            }
           }
           start += issues.length;
           if (issues.length === 0 || start >= (page.total || 0)) break;
         }
-        return { done, total };
+        return { done, total, doneDates };
       } catch (e) {
         if (attempt || !(e instanceof JiraError) || e.status < 400 || e.status >= 500 || e.status === 401 || e.status === 403) throw e;
         jql = `"Epic Link" = ${epicKey}`;

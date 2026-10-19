@@ -181,6 +181,34 @@ function previousWorkday(now) {
   return d.toISOString();
 }
 
+// Prévision de fin d'une epic à partir de son rythme réel, en jours ouvrés. La période observée commence au début du
+// plus ancien sprint (parmi les 3 derniers terminés et le sprint en cours) où l'epic a clos un ticket, et va jusqu'à
+// aujourd'hui. Rythme = tickets clos sur la période / jours ouvrés écoulés (au moins 1) ; fin estimée = aujourd'hui +
+// reste à faire / rythme. Ex. : 1 US close au bout d'un jour, 4 restantes → fin dans 4 jours ouvrés.
+// Renvoie { rate (tickets par jour ouvré), remaining, daysLeft, endDate, since } ; daysLeft vaut null sans rythme mesurable.
+function epicForecast(progress, closedSprints, sprint, today) {
+  if (!progress || !progress.total) return null;
+  const remaining = progress.total - progress.done;
+  if (remaining <= 0) return { rate: 0, remaining: 0, daysLeft: 0, endDate: '', since: '' };
+  const periods = (closedSprints || []).filter(s => s.start && s.end).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 3);
+  if (sprint && sprint.start) periods.unshift({ start: sprint.start, end: today });
+  const dates = (progress.doneDates || []).filter(d => d <= today);
+  const active = periods.filter(p => dates.some(d => d >= p.start && d <= p.end));
+  if (!active.length) return { rate: 0, remaining, daysLeft: null, endDate: '', since: '' };
+  const since = active.reduce((m, p) => (p.start < m ? p.start : m), active[0].start);
+  const closed = dates.filter(d => d >= since).length;
+  const rate = closed / Math.max(1, workdaysSince(since, today));
+  const daysLeft = Math.ceil(remaining / rate);
+  return { rate: Math.round(rate * 10) / 10, remaining, daysLeft, endDate: addWorkdays(today, daysLeft), since };
+}
+
+// Date (AAAA-MM-JJ) située n jours ouvrés après une date.
+function addWorkdays(date, n) {
+  const d = new Date(date + 'T12:00:00Z');
+  for (let k = 0; k < n;) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() % 6 !== 0) k++; }
+  return d.toISOString().slice(0, 10);
+}
+
 // Jours ouvrés écoulés depuis une date (AAAA-MM-JJ) jusqu'à aujourd'hui inclus, la date elle-même exclue.
 function workdaysSince(since, today) {
   if (!since || !today || since >= today) return 0;
@@ -316,6 +344,12 @@ function buildPhoto(c, t, now, syncWarning) {
     if (!ph.replaced && ph.date < today && (!prev || ph.date > prev.date)) prev = ph;
   }
   p.objectives = objectivesSnapshot(t, prev);
+  // Avancement des epics présentes dans la photo, figé à cet instant (barre de la synthèse, progression dans la rétro).
+  p.epicProgress = {};
+  for (const s of p.subjects) {
+    const e = s.epic && (t.epicProgress || {})[s.epic.key];
+    if (e && e.total) p.epicProgress[s.epic.key] = { done: e.done, total: e.total };
+  }
   if (!prev) { p.changes.first = true; return p; }
   p.changes.prevDate = prev.date;
   p.changes.teamAvgPrev = prev.team ? prev.team.avg ?? null : null;
@@ -352,5 +386,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
-  applySync, importSprintGoal, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, epicForecast, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };
