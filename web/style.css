@@ -215,6 +215,10 @@ textarea { min-height: 70px; resize: vertical; }
 .timeline th, .timeline td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: center; white-space: nowrap; }
 .timeline td:first-child, .timeline th:first-child { text-align: left; white-space: normal; min-width: 220px; }
 .timeline .empty { color: var(--border); }
+.timeline tr.epic td { text-align: left; background: #f3eefa; border-top: 2px solid #6b3fa0; padding: 6px 8px; cursor: pointer; color: #1c2433; }
+.timeline tr.epic.none td { background: #eef1f6; border-top-color: #d9dee8; }
+.timeline tr.in-epic td:first-child { box-shadow: inset 3px 0 0 #6b3fa0; }
+.timeline .fold-icon { display: inline-block; width: 1em; color: #6b7385; }
 .photos-list { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* Mode présentation */

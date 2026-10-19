@@ -616,11 +616,12 @@ function rowsHTML(list, a, today) {
 }
 
 // Tickets dont les sous-tâches sont repliées, mémorisés dans le navigateur.
-function collapsedKeys() { try { return new Set(JSON.parse(pref('replies', '[]'))); } catch (e) { return new Set(); } }
-function toggleCollapsed(key) {
-  const c = collapsedKeys();
+// `store` : 'replies' pour le tableau, 'repliesHist' pour l'historique.
+function collapsedKeys(store = 'replies') { try { return new Set(JSON.parse(pref(store, '[]'))); } catch (e) { return new Set(); } }
+function toggleCollapsed(key, store = 'replies') {
+  const c = collapsedKeys(store);
   c.has(key) ? c.delete(key) : c.add(key);
-  savePref('replies', JSON.stringify([...c]));
+  savePref(store, JSON.stringify([...c]));
 }
 
 function sprintRowsHTML(list, a, today) {
@@ -1430,6 +1431,29 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
   </div>`;
 }
 
+// Lignes de la vue d'ensemble rangées par epic, comme au tableau : un en-tête repliable par epic (au rang de son
+// premier ticket), puis « Sans epic ». `row(s, inEpic)` rend la ligne d'un sujet, `span` le nombre de colonnes.
+function historyRowsHTML(rows, span, row) {
+  if (!S.byEpic || !rows.some(s => s.epic?.key)) return rows.map(s => row(s, false)).join('');
+  const collapsed = collapsedKeys('repliesHist');
+  const blocks = new Map();
+  for (const s of rows) {
+    const k = s.epic?.key || NO_EPIC;
+    if (!blocks.has(k)) blocks.set(k, { epic: s.epic, items: [] });
+    blocks.get(k).items.push(s);
+  }
+  const loose = blocks.get(NO_EPIC);
+  blocks.delete(NO_EPIC);
+  const block = (k, label, items) => {
+    const folded = collapsed.has(k);
+    return `<tr class="epic${k === NO_EPIC ? ' none' : ''}" data-epic="${esc(k)}" title="Cliquez pour ${folded ? 'déplier' : 'replier'} ces tickets">
+      <td colspan="${span}"><span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${label} <span class="muted small">· ${items.length} ticket(s)${folded ? ' masqué(s)' : ''}</span></td></tr>`
+      + (folded ? '' : items.map(s => row(s, k !== NO_EPIC)).join(''));
+  };
+  return [...blocks].map(([k, b]) => block(k, `${keyBadge(k, 'Epic')} <b>${esc(b.epic.summary)}</b>`, b.items)).join('')
+    + (loose ? block(NO_EPIC, '<b>Sans epic</b>', loose.items) : '');
+}
+
 async function renderHistory() {
   const a = active();
   $('#main').innerHTML = '<p class="muted">⏳ Chargement de l\'historique…</p>';
@@ -1468,7 +1492,9 @@ async function renderHistory() {
     const now = current.get(s.id);
     const done = !!s.done || (!!now && isDone(now));
     const out = !done && (isCurrentSprint ? now?.status === 'hors_sprint' : !inLastPhoto.has(s.id));
-    return { ...s, jiraType: s.jiraType || now?.jiraType, jiraStatus: now?.jiraStatus || s.jiraStatus, rank: s.rank ?? currentRank[s.id], done, out };
+    // Epic : celle de la photo la plus récente, sinon l'epic actuelle du ticket (photos prises avant l'enregistrement de l'epic).
+    const epic = s.epic || (now?.jiraEpic ? { key: now.jiraEpic.key, summary: now.jiraEpic.summary } : null);
+    return { ...s, jiraType: s.jiraType || now?.jiraType, jiraStatus: now?.jiraStatus || s.jiraStatus, rank: s.rank ?? currentRank[s.id], done, out, epic };
   }).sort(byJiraRank);
   // Objectifs de l'équipe présents dans les photos du sprint (et objectifs actuels pour le sprint en cours).
   const objMap = new Map();
@@ -1482,6 +1508,7 @@ async function renderHistory() {
     <div class="card">
       <div class="row" style="margin-bottom:12px"><h2>Historique</h2>
         <select id="hs" style="width:auto">${sprints.map(s => `<option value="${esc(s.k)}" ${s.k === cur.k ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
+        <label class="row small" style="gap:4px" title="Ranger les tickets sous leur epic"><input type="checkbox" id="hEpicChk" ${S.byEpic ? 'checked' : ''}> Par epic</label>
         <span class="spacer"></span>
         <button class="btn" id="ovPdf">⬇ Vue d'ensemble PDF</button><button class="btn" id="ovPng">⬇ PNG</button>
         <a class="btn" href="/api/export.csv">⬇ CSV</a><a class="btn" href="/api/export.json">⬇ JSON</a>
@@ -1495,14 +1522,14 @@ async function renderHistory() {
             ${objRows.length ? `<tr class="sep"><td colspan="${dates.length + 1}">🎯 Objectifs</td></tr>
               ${objRows.map(o => `<tr><td>${esc(o.title)} ${achievedChip(o)}${o.dueDate ? `<div class="muted small">échéance ${fmtDate(o.dueDate)}</div>` : ''}</td>${objectiveCells(o, dates, byDate).join('')}</tr>`).join('')}
               <tr class="sep"><td colspan="${dates.length + 1}">Sujets</td></tr>` : ''}
-            ${rows.map(s => `<tr${s.done ? ' class="done"' : ''}><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.out ? ' ' + OUT_TAG : ''}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
+            ${historyRowsHTML(rows, dates.length + 1, (s, inEpic) => `<tr class="${s.done ? 'done' : ''}${inEpic ? ' in-epic' : ''}"><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.out ? ' ' + OUT_TAG : ''}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
               const x = (p.subjects || []).find(y => y.id === s.id);
               if (!x) return '<span class="empty">·</span>';
               if (x.done) return isIgnored(x.jiraStatus || (current.get(s.id) || {}).jiraStatus) ? '<span title="Ignoré">⊘</span>' : '<span title="Terminé">✅</span>';
               const prevP = dates.slice(0, i).reverse().map(dd => byDate[dd]).find(Boolean);
               const px = prevP && (prevP.subjects || []).find(y => y.id === s.id);
               return `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${px && px.targetDate !== x.targetDate ? '<span title="Date révisée">📅</span>' : ''}${x.openAlerts?.length ? '<span title="Alerte ouverte">⚠️</span>' : ''}`;
-            })}</td>`).join('')}</tr>`).join('')}
+            })}</td>`).join('')}</tr>`)}
           </tbody></table></div>
         <div class="foot"><span>▲▼= évolution d'un objectif · 🏆 objectif atteint · 📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · ↪ sorti du sprint · – pas de photo ce jour</span><span>Météo équipe</span></div>
       </div></div>
@@ -1533,6 +1560,8 @@ async function renderHistory() {
     </div>` : ''}`;
 
   $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory(); });
+  $('#hEpicChk').addEventListener('change', e => { S.byEpic = e.target.checked; savePref('parEpic', S.byEpic ? '1' : ''); renderHistory(); });
+  $$('#overview tr[data-epic]').forEach(tr => tr.addEventListener('click', () => { toggleCollapsed(tr.dataset.epic, 'repliesHist'); renderHistory(); }));
   const ov = $('#overview');
   $('#ovPdf').addEventListener('click', () => run(() => exportPDF(ov, `meteo-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
   $('#ovPng').addEventListener('click', () => run(() => exportPNG(ov, `meteo-${slug(a.client.name)}-${slug(cur.name)}.png`)));
