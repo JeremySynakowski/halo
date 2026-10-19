@@ -458,7 +458,10 @@ class App {
       this.save();
       throw bad(err.message);
     }
+    const before = new Set((t2.subjects || []).filter(s => s.status === 'hors_sprint').map(s => s.jiraKey));
     const missing = L.applySync(t2, this.st.client(cid).jiraUrl, sprint, issues);
+    const left = (t2.subjects || []).filter(s => s.status === 'hors_sprint' && !before.has(s.jiraKey)).map(s => s.jiraKey);
+    if (left.length) console.info(`Synchronisation (${issues.length} tickets reçus) : sortis du sprint ${left.join(', ')}`);
     this.save();
     return missing;
   }
@@ -766,7 +769,10 @@ class App {
     const t = c && team(c, c.activeTeam);
     if (!t) return [];
     const id = query.get('id');
-    return (t.photos || []).filter(p => !p.replaced && (!id || p.id === id)).sort((a, b) => (a.date < b.date ? -1 : 1));
+    // Les photos prises avant l'exclusion des sous-tâches peuvent en contenir : elles sont retirées à l'affichage
+    // (l'export de sauvegarde garde les données brutes).
+    return (t.photos || []).filter(p => !p.replaced && (!id || p.id === id)).sort((a, b) => (a.date < b.date ? -1 : 1))
+      .map(p => ({ ...p, subjects: (p.subjects || []).filter(s => !L.isSubtaskType(s.jiraType)) }));
   }
 
   // ---------- export (sauvegarde du Scrum Master) ----------

@@ -19,7 +19,16 @@ function statusSince(changelog, categoryChange) {
 }
 
 // changelog (demandé à part) : date du dernier changement de statut ; flagged : drapeau « signalé » du board.
-const ISSUE_FIELDS = 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,parent,flagged';
+// epic : lien d'epic des projets classiques (API Agile) ; ailleurs, l'epic est le parent de niveau 1.
+const ISSUE_FIELDS = 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,parent,flagged,epic';
+
+// Le parent est-il une epic ? Niveau 1 de la hiérarchie Jira, ou à défaut nom du type (epic renommée comprise si le niveau est fourni).
+function parentEpic(p) {
+  if (!p || !p.key) return null;
+  const t = (p.fields && p.fields.issuetype) || {};
+  const isEpic = t.hierarchyLevel !== undefined ? t.hierarchyLevel === 1 : /epic|épopée|epopee/i.test(t.name || '');
+  return isEpic ? { key: p.key, summary: (p.fields && p.fields.summary) || '' } : null;
+}
 
 function toIssue(is) {
   const f = is.fields || {};
@@ -32,6 +41,7 @@ function toIssue(is) {
     statusCategory: (f.status && f.status.statusCategory && f.status.statusCategory.key) || '',
     parent: (f.parent && f.parent.key) || '',
     flagged: !!f.flagged,
+    epic: parentEpic(f.parent) || (f.epic && f.epic.key ? { key: f.epic.key, summary: f.epic.summary || f.epic.name || '' } : null),
     statusSince: statusSince(is.changelog, f.statuscategorychangedate),
     done: !!(f.status && f.status.statusCategory && f.status.statusCategory.key === 'done'),
     assignee: (f.assignee && f.assignee.displayName) || '',

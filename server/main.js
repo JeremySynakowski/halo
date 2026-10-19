@@ -21,6 +21,7 @@ function log(...args) {
   logFile.write(line + '\n');
   process.stdout.write(line + '\n');
 }
+console.info = (...args) => log(...args.map(String));
 console.error = (...args) => log('ERREUR', ...args.map(a => (a instanceof Error ? a.stack : String(a))));
 
 function openBrowser(url) {

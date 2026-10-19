@@ -98,6 +98,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     s.jiraStatusCategory = is.statusCategory || '';
     s.jiraParent = is.parent || ''; // ticket parent (sous-tâche, ou story rattachée à une epic)
     s.jiraFlagged = !!is.flagged;
+    s.jiraEpic = is.epic ? { key: is.epic.key, summary: is.epic.summary || '', url: `${base}/browse/${is.epic.key}` } : null;
     s.jiraStatusSince = is.statusSince || '';
     s.jiraType = is.type;
     s.jiraDone = !!is.done; // statut de la catégorie « Terminé » dans Jira
@@ -111,7 +112,10 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     if (s.status === 'hors_sprint') s.status = 'actif';
   });
   for (const s of t.subjects) {
-    if (s.jiraKey && !seen.has(s.jiraKey) && s.status === 'actif' && inSprint(s, t)) s.status = 'hors_sprint';
+    if (s.jiraKey && !seen.has(s.jiraKey) && s.status === 'actif' && inSprint(s, t)) {
+      s.status = 'hors_sprint';
+      record(s, 'statut', 'actif', 'hors_sprint', now);
+    }
   }
   const known = new Set((t.members || []).map(m => m.name.toLowerCase()));
   const missing = [];
@@ -213,6 +217,9 @@ function objectiveComment(o, date) {
   return c ? c.text : '';
 }
 
+// Les sous-tâches s'affichent au tableau mais pas dans la photo du jour ni dans l'historique.
+const isSubtaskType = type => /sous[- ]?t[âa]che|sub[- ]?task/i.test(type || '');
+
 const subjectLabel = s => (s.jiraKey ? `${s.jiraKey} ${s.title}` : s.title);
 
 function buildPhoto(c, t, now, syncWarning) {
@@ -235,10 +242,11 @@ function buildPhoto(c, t, now, syncWarning) {
     if (per && m.active && !(d.absent || {})[m.id]) p.personal[m.name] = per.weather;
   }
   for (const s of t.subjects || []) {
-    if ((s.status !== 'actif' && s.status !== 'termine') || !visible(s, t)) continue;
+    if ((s.status !== 'actif' && s.status !== 'termine') || !visible(s, t) || isSubtaskType(s.jiraType)) continue;
     const done = isDone(s);
     p.subjects.push({
-      id: s.id, jiraKey: s.jiraKey || '', jiraType: s.jiraType || '', jiraStatus: s.jiraStatus || '', title: s.title, owner: s.owner || '', weather: s.weather,
+      id: s.id, jiraKey: s.jiraKey || '', jiraType: s.jiraType || '', jiraStatus: s.jiraStatus || '', title: s.title,
+      epic: s.jiraEpic ? { key: s.jiraEpic.key, summary: s.jiraEpic.summary || '' } : null, owner: s.owner || '', weather: s.weather,
       weatherComment: s.weatherComment || '', objective: s.objective || '', dailyObjective: s.dailyObjective || '',
       targetDate: s.targetDate || '', initialTargetDate: s.initialTargetDate || '', revisionCount: (s.revisions || []).length,
       overdue: !done && !!s.targetDate && s.targetDate < today, openAlerts: openAlerts(s).map(a => a.reason), rank: s.rank ?? null, done,
@@ -279,5 +287,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, workdaysSince, stalledDays,
-  applySync, daysLeft, teamStats, buildPhoto, evolution, objectiveComment, objectiveEvolution,
+  applySync, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };

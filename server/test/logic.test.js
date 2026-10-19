@@ -43,14 +43,17 @@ test('synchronisation : création, passage hors sprint et assignés inconnus', (
     { key: 'A-1', type: 'Story', summary: 'Un', status: 'En cours', assignee: 'Alice', dueDate: '' },
     { key: 'A-2', type: 'Bug', summary: 'Deux', status: 'À faire', assignee: 'Bruno', dueDate: '2030-01-05' },
     { key: 'A-3', type: 'Sous-tâche', summary: 'Trois', status: 'Test', statusCategory: 'indeterminate', parent: 'A-1', assignee: 'Alice' },
+    { key: 'A-4', type: 'Story', summary: 'Quatre', status: 'À faire', parent: 'E-1', epic: { key: 'E-1', summary: 'Paiement' } },
   ]);
+  assert.deepEqual(t.subjects[3].jiraEpic, { key: 'E-1', summary: 'Paiement', url: 'https://x.atlassian.net/browse/E-1' });
+  assert.equal(t.subjects[0].jiraEpic, null);
   assert.deepEqual(missing, ['Bruno']);
   assert.equal(t.subjects[2].jiraParent, 'A-1');
   assert.equal(t.subjects[2].jiraStatusCategory, 'indeterminate');
-  assert.equal(t.subjects.length, 3);
+  assert.equal(t.subjects.length, 4);
   assert.equal(t.subjects[0].targetDate, '2030-01-10');
   assert.equal(t.subjects[0].jiraUrl, 'https://x.atlassian.net/browse/A-1');
-  assert.deepEqual(t.subjects.map(s => s.rank), [0, 1, 2]); // ordre de priorité Jira
+  assert.deepEqual(t.subjects.map(s => s.rank), [0, 1, 2, 3]); // ordre de priorité Jira
   L.applySync(t, 'https://x.atlassian.net', sprint, [{ key: 'A-1', type: 'Story', summary: 'Un', status: 'Fini', assignee: 'Alice' }]);
   assert.equal(t.subjects[1].status, 'hors_sprint');
 });
@@ -156,4 +159,12 @@ test('stagnation : jours ouvrés dans un statut « en cours », hors terminés e
   assert.equal(L.stalledDays(s, '2026-10-19', 0), 0); // détection désactivée
   assert.equal(L.stalledDays({ ...s, jiraStatusCategory: 'new' }, '2026-10-19', 3), 0);
   assert.equal(L.stalledDays({ ...s, jiraDone: true }, '2026-10-19', 3), 0);
+});
+
+test('photo du jour : les sous-tâches sont exclues, même affichées au tableau', () => {
+  const sub = (id, type) => ({ id, jiraKey: id, jiraType: type, title: id, status: 'actif', weather: 'soleil', sprintIds: [1], alerts: [], revisions: [] });
+  const t = { sprint: { id: 1, name: 'S1', end: '2030-01-10' }, members: [], daily: {}, photos: [],
+    subjects: [sub('A-1', 'Story'), sub('A-2', 'Subtask'), sub('A-3', 'Sous-tâche')], issueTypes: ['Story', 'Subtask', 'Sous-tâche'] };
+  const p = L.buildPhoto({ name: 'C' }, t, new Date('2030-01-07T10:00:00'), '');
+  assert.deepEqual(p.subjects.map(s => s.jiraKey), ['A-1']);
 });

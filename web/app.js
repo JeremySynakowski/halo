@@ -14,7 +14,7 @@ const GRAV = { orage: 0, brouillard: 1, nuage: 2, soleil: 3 };
 function pref(key, def) { try { return localStorage.getItem('meteo.' + key) ?? def; } catch (e) { return def; } }
 function savePref(key, v) { try { localStorage.setItem('meteo.' + key, v); } catch (e) { /* stockage indisponible */ } }
 
-const S = { state: null, view: 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
+const S = { state: null, view: 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -41,6 +41,7 @@ function ticketKind(type) {
   const t = String(type || '').toLowerCase();
   // L'ordre compte : « Enabler Story » est un enabler, « Sous-tâche » n'est pas une tâche.
   if (/sous[- ]?t[âa]che|sub[- ]?task/.test(t)) return 'subtask';
+  if (/epic|[ée]pop[ée]e/.test(t)) return 'epic';
   if (/enabler|habilitant|facilitateur/.test(t)) return 'enabler';
   if (/bug|bogue|anomalie/.test(t)) return 'bug';
   if (/story|r[ée]cit|histoire/.test(t)) return 'us';
@@ -403,9 +404,20 @@ function visibleSubjects(a) {
   return nestChildren(sortSubjects(filterSubjects(a)));
 }
 
+// Statut qui place un sujet : celui de son ancêtre le plus haut présent dans la liste, pour qu'une sous-tâche
+// suive son ticket parent dans le filtre et le regroupement par statut, quel que soit son propre statut.
+function placingStatus(s, byKey) {
+  let x = s;
+  for (let i = 0; i < 5 && x.jiraParent && byKey.has(x.jiraParent); i++) x = byKey.get(x.jiraParent);
+  return x.jiraStatus;
+}
+
 function filterSubjects(a) {
   let list = boardSubjects(a);
-  if (S.statusFilter) list = list.filter(s => s.jiraStatus === S.statusFilter);
+  if (S.statusFilter) {
+    const byKey = new Map(list.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
+    list = list.filter(s => placingStatus(s, byKey) === S.statusFilter);
+  }
   if (S.filter === 'alerte') list = list.filter(s => (s.alerts || []).some(x => !x.resolvedAt));
   else if (S.filter) list = list.filter(s => s.weather === S.filter);
   if (S.typeFilter) list = list.filter(s => kind(s) === S.typeFilter);
@@ -459,7 +471,9 @@ function renderBoard() {
   const a = active();
   const today = S.state.today;
   const list = visibleSubjects(a);
-  const statuses = statusList(boardSubjects(a));
+  const base = boardSubjects(a);
+  const baseByKey = new Map(base.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
+  const statuses = statusList(base.map(s => ({ ...s, jiraStatus: placingStatus(s, baseByKey) })));
   const hiddenTypes = a.issueTypes.filter(t => !t.shown);
   const hidden = hiddenTypes.reduce((n, t) => n + t.count, 0);
   // Le résumé par météo ne compte que les sujets en cours.
@@ -507,6 +521,7 @@ function renderBoard() {
           <option value="bug" ${S.sort === 'bug' ? 'selected' : ''}>Tri : bugs puis US ↓</option>
         </select>
         <label class="row small" style="gap:4px" title="Regrouper les sujets par statut Jira, dans l'ordre du flux"><input type="checkbox" id="groupChk" ${S.group ? 'checked' : ''}> Par statut</label>
+        <label class="row small" style="gap:4px" title="Ranger les tickets sous leur epic"><input type="checkbox" id="epicChk" ${S.byEpic ? 'checked' : ''}> Par epic</label>
         <button class="btn cfg" id="typesBtn" title="Types de tickets Jira affichés">🏷️ ${typesLabel(a)}</button>
         <button class="btn" id="addSubject">＋ Sujet</button>
       </div>
@@ -525,6 +540,11 @@ function renderBoard() {
 
   $('#filter').addEventListener('change', e => { S.filter = e.target.value; renderBoard(); });
   $('#statusFilter').addEventListener('change', e => { S.statusFilter = e.target.value; renderBoard(); });
+  $('#epicChk').addEventListener('change', e => { S.byEpic = e.target.checked; savePref('parEpic', S.byEpic ? '1' : ''); renderBoard(); });
+  $$('tr[data-epic]').forEach(tr => tr.addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    toggleCollapsed(tr.dataset.epic); renderBoard();
+  }));
   $('#groupChk').addEventListener('change', e => { S.group = e.target.checked; savePref('groupe', S.group ? '1' : ''); renderBoard(); });
   $('#typeFilter').addEventListener('change', e => { S.typeFilter = e.target.value; savePref('typeFilter', S.typeFilter); renderBoard(); });
   $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; savePref('tri', S.sort); renderBoard(); });
@@ -610,27 +630,69 @@ function sprintRowsHTML(list, a, today) {
     for (let p = group.find(x => x.jiraKey === s.jiraParent); p; p = group.find(x => x.jiraKey === p.jiraParent)) if (collapsed.has(p.jiraKey)) return true;
     return false;
   };
-  const row = (s, group) => {
+  const row = (s, group, inEpic = false) => {
     if (s.jiraParent && hiddenUnder(s, group)) return '';
     const kids = s.jiraKey ? group.filter(x => x.jiraParent === s.jiraKey).length : 0;
-    return subjectRow(s, a, today, !!s.jiraParent && group.some(p => p.jiraKey === s.jiraParent), kids, collapsed.has(s.jiraKey));
+    return subjectRow(s, a, today, !!s.jiraParent && group.some(p => p.jiraKey === s.jiraParent), kids, collapsed.has(s.jiraKey), inEpic);
   };
-  if (!S.group) return list.map(s => row(s, list)).join('');
-  const groups = statusList(list).map(st => ({ name: st.name, items: list.filter(s => s.jiraStatus === st.name) }));
+  const byKey = new Map(a.subjects.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
+  const rows = group => epicRowsHTML(nestChildren(group), group, byKey, collapsed, row);
+  if (!S.group) return rows(list);
+  const inList = new Map(list.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
+  const placed = list.map(s => ({ ...s, jiraStatus: placingStatus(s, inList) }));
+  const groups = statusList(placed).map(st => ({ name: st.name, items: list.filter((s, i) => placed[i].jiraStatus === st.name) }));
   const none = list.filter(s => !s.jiraStatus);
   if (none.length) groups.push({ name: 'Sans statut Jira (sujets manuels)', items: none });
-  return groups.map(g => `<tr class="group"><td colspan="6">${esc(g.name)} <span class="muted small">(${g.items.length})</span></td></tr>`
-    + nestChildren(g.items).map(s => row(s, g.items)).join('')).join('');
+  return groups.map(g => `<tr class="group"><td colspan="6">${esc(g.name)} <span class="muted small">(${g.items.length})</span></td></tr>` + rows(g.items)).join('');
 }
 
-function subjectRow(s, a, today, child = false, kids = 0, folded = false) {
+// Epic d'un sujet : la sienne, sinon celle de son parent (une sous-tâche hérite de l'epic de sa story).
+function epicOf(s, byKey) {
+  for (let x = s, i = 0; x && i < 5; x = byKey.get(x.jiraParent), i++) if (x.jiraEpic?.key) return x.jiraEpic;
+  return null;
+}
+
+// Range les tickets sous un en-tête par epic, dans l'ordre de leur premier ticket ; les tickets sans epic suivent,
+// sous « Sans epic ». Un ticket et ses sous-tâches forment un bloc indivisible. Une epic présente elle-même dans la
+// liste n'a pas d'en-tête : ses tickets sont ses enfants.
+const NO_EPIC = '__sans_epic__';
+function epicRowsHTML(nested, group, byKey, collapsed, row) {
+  if (!S.byEpic) return nested.map(s => row(s, group)).join('');
+  const keys = new Set(group.map(s => s.jiraKey).filter(Boolean));
+  const units = [];
+  for (const s of nested) {
+    if (s.jiraParent && keys.has(s.jiraParent) && units.length) units[units.length - 1].push(s);
+    else units.push([s]);
+  }
+  const blocks = new Map();
+  for (const u of units) {
+    const e = epicOf(u[0], byKey);
+    const k = e && !keys.has(e.key) ? e.key : NO_EPIC;
+    if (!blocks.has(k)) blocks.set(k, { epic: k === NO_EPIC ? null : e, items: [] });
+    blocks.get(k).items.push(...u);
+  }
+  const loose = blocks.get(NO_EPIC);
+  blocks.delete(NO_EPIC);
+  if (!blocks.size) return nested.map(s => row(s, group)).join(''); // aucune epic : pas d'en-tête
+  const header = (key, label, n, folded) => `<tr class="epic${key === NO_EPIC ? ' none' : ''}" data-epic="${esc(key)}" title="Cliquez pour ${folded ? 'déplier' : 'replier'} ces tickets"><td colspan="6">
+      <span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${label}
+      <span class="muted small">· ${n} ticket(s)${folded ? ' masqué(s)' : ''}</span></td></tr>`;
+  const block = (key, label, items) => {
+    const folded = collapsed.has(key);
+    return header(key, label, items.length, folded) + (folded ? '' : items.map(s => row(s, group, key !== NO_EPIC)).join(''));
+  };
+  return [...blocks].map(([k, b]) => block(k, `${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b>`, b.items)).join('')
+    + (loose ? block(NO_EPIC, '<b>Sans epic</b>', loose.items) : '');
+}
+
+function subjectRow(s, a, today, child = false, kids = 0, folded = false, inEpic = false) {
   const prev = a.prevWeather[s.id];
   const worse = prev && GRAV[s.weather] < GRAV[prev];
   const open = (s.alerts || []).filter(x => !x.resolvedAt);
   const done = isDone(s);
   const late = !done && s.targetDate && s.targetDate < today;
   const shift = s.initialTargetDate && s.targetDate !== s.initialTargetDate ? daysBetween(s.initialTargetDate, s.targetDate) : 0;
-  return `<tr data-id="${s.id}" class="${worse && !done ? 'worse' : ''}${done ? ' done' : ''}${child ? ' child' : ''}${s.status === 'hors_sprint' ? ' out' : ''}${kids ? ' parent' : ''}"${kids ? ` data-key="${esc(s.jiraKey)}" title="Cliquez sur la ligne pour ${folded ? 'déplier' : 'replier'} les sous-tâches"` : ''}>
+  return `<tr data-id="${s.id}" class="${worse && !done ? 'worse' : ''}${done ? ' done' : ''}${child ? ' child' : ''}${s.status === 'hors_sprint' ? ' out' : ''}${kids ? ' parent' : ''}${inEpic ? ' in-epic' : ''}"${kids ? ` data-key="${esc(s.jiraKey)}" title="Cliquez sur la ligne pour ${folded ? 'déplier' : 'replier'} les sous-tâches"` : ''}>
     <td><div class="wpicker" role="group" aria-label="Météo du sujet">${ORDER.map(w =>
       `<button data-w="${w}" class="${s.weather === w ? 'on' : ''}" title="${W[w].l} : ${W[w].sujet}" aria-label="${W[w].l}" aria-pressed="${s.weather === w}">${W[w].i}</button>`).join('')}</div>
       <div class="wlabel">${W[s.weather].l}${s.weatherComment ? ' · ' + esc(s.weatherComment) : ''}</div>
@@ -643,6 +705,7 @@ function subjectRow(s, a, today, child = false, kids = 0, folded = false) {
         ${typeChip(s.jiraType)}
         ${s.jiraStatus ? `<span class="chip">${esc(s.jiraStatus)}</span>` : ''}
         ${s.status === 'hors_sprint' ? '<span class="chip out">↪ Sorti du sprint</span>' : ''}
+        ${s.jiraEpic && !inEpic ? `<span class="chip epic" title="Epic ${esc(s.jiraEpic.key)}">⚡ ${esc(s.jiraEpic.key)} · ${esc(s.jiraEpic.summary)}</span>` : ''}
         ${s.jiraFlagged && !done ? '<span class="chip alert" title="Ticket signalé (drapeau) dans Jira">🚩 Signalé</span>' : ''}
         ${s.stalledDays ? `<span class="chip worse" title="Statut inchangé depuis le ${fmtDate(s.jiraStatusSince)}">⏳ ${esc(s.jiraStatus)} depuis ${s.stalledDays} j</span>` : ''}
         ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
@@ -1160,15 +1223,15 @@ function syntheseHTML(p) {
         <td>${fmtDate(o.dueDate)}${!o.achieved && o.dueDate && o.dueDate < p.date ? ' <span class="late">Échéance dépassée</span>' : ''}</td>
         <td class="evo-col">${evoCell(o)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     ${p.keyPoints?.trim() ? `<h3 style="font-size:13px;text-transform:uppercase;color:#4a5568;margin-bottom:6px">Points clés du daily</h3><div class="kp">${esc(p.keyPoints.trim())}</div>` : ''}
-    <table><thead><tr><th>Météo</th><th>Sujet</th><th>Responsable</th><th class="obj">Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
-    <tbody>${(p.subjects || []).map(s => `<tr${s.done ? ' class="done"' : ''}>
+    <table class="s-subjects"><thead><tr><th class="brace-col"></th><th>Météo</th><th>Sujet</th><th>Responsable</th><th class="obj">Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
+    <tbody>${synthRowsHTML(p.subjects || [], s => `
       <td class="w">${s.done ? '<span class="muted-cell">—</span>' : `${W[s.weather].i} ${W[s.weather].l}${s.weatherComment ? `<div style="font-weight:400;color:#4a5568;font-size:12px;white-space:normal">${esc(s.weatherComment)}</div>` : ''}`}</td>
       <td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.jiraType ? `<div class="type${isBug(s.jiraType) ? ' bug' : ''}">${isBug(s.jiraType) ? '🐞 ' : ''}${esc(s.jiraType)}</div>` : ''}</td>
       <td>${esc(s.owner)}</td>
       <td>${esc(s.dailyObjective) || '—'}</td>
       <td>${s.done ? `<span class="closed-at${isIgnored(s.jiraStatus) ? ' ignored' : ''}">${isIgnored(s.jiraStatus) ? 'Ignoré' : 'Clôturé'}${s.closedAt ? ' le ' + fmtDate(s.closedAt) : ''}</span>`
         : `${fmtDate(s.targetDate)}${s.overdue ? '<div class="late">Date dépassée</div>' : ''}${s.revisionCount ? `<div style="font-size:12px;color:#4a5568">révisée ${s.revisionCount}× (initiale ${fmtDate(s.initialTargetDate)})</div>` : ''}`}</td>
-      <td class="alert">${(s.openAlerts || []).map(x => '⚠️ ' + esc(x)).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="6">Aucun sujet actif.</td></tr>'}</tbody></table>
+      <td class="alert">${(s.openAlerts || []).map(x => '⚠️ ' + esc(x)).join('<br>')}</td>`) || '<tr><td colspan="7">Aucun sujet actif.</td></tr>'}</tbody></table>
     <div class="foot"><span>Photo prise le ${fmtTime(p.takenAt)}</span><span>Météo équipe</span></div>
   </div>`;
 }
@@ -1189,6 +1252,23 @@ async function photoThumb(id) {
   inner.style.transform = `scale(${k})`;
   btn.style.height = Math.min(inner.offsetHeight * k, 200) + 'px';
   btn.onclick = () => showSynthese(p, { full: true });
+}
+
+// Lignes des sujets de la synthèse : les tickets d'une même epic sont regroupés, au rang de leur ticket le plus
+// prioritaire, sous une accolade violette portant la clé et le titre de l'epic. `cells` rend les cellules d'un sujet.
+function synthRowsHTML(subjects, cells) {
+  const blocks = [], byEpic = new Map();
+  for (const s of subjects) {
+    if (!s.epic?.key) { blocks.push({ items: [s] }); continue; }
+    if (!byEpic.has(s.epic.key)) { const b = { epic: s.epic, items: [] }; byEpic.set(s.epic.key, b); blocks.push(b); }
+    byEpic.get(s.epic.key).items.push(s);
+  }
+  const tr = s => `<tr${s.done ? ' class="done"' : ''}>`;
+  return blocks.map(b => b.epic
+    ? `<tr class="epic-label"><td class="brace" rowspan="${b.items.length + 1}"><div class="brace-line"></div></td>
+        <td colspan="6"><span class="epic-key">${esc(b.epic.key)}</span> ${esc(b.epic.summary)}</td></tr>`
+      + b.items.map(s => tr(s) + cells(s) + '</tr>').join('')
+    : b.items.map(s => tr(s) + '<td></td>' + cells(s) + '</tr>').join('')).join('');
 }
 
 function showSynthese(p, { full = false } = {}) {
@@ -1376,7 +1456,7 @@ async function renderHistory() {
   const current = new Map(isCurrentSprint ? (a.subjects || []).filter(s => s.status !== 'archive').map(s => [s.id, s]) : []);
   if (isCurrentSprint) {
     for (const s of current.values()) {
-      if (!subj.has(s.id)) subj.set(s.id, { id: s.id, jiraKey: s.jiraKey, jiraType: s.jiraType, title: s.title, rank: s.rank });
+      if (!subj.has(s.id) && ticketKind(s.jiraType) !== 'subtask') subj.set(s.id, { id: s.id, jiraKey: s.jiraKey, jiraType: s.jiraType, title: s.title, rank: s.rank });
     }
   }
   // Lignes dans l'ordre de priorité Jira : rang de la photo la plus récente, sinon rang actuel du sujet.
