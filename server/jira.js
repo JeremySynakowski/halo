@@ -8,6 +8,15 @@ class JiraError extends Error {
 const dateOnly = s => (s && s.length >= 10 ? s.slice(0, 10) : s || '');
 const toSprint = v => ({ id: v.id, name: v.name, state: v.state || '', start: dateOnly(v.startDate), end: dateOnly(v.endDate), goal: v.goal || '' });
 
+// Changements de statut du changelog, du plus ancien au plus récent (les 20 derniers suffisent pour le daily).
+function statusTransitions(changelog) {
+  const out = [];
+  for (const h of (changelog && changelog.histories) || []) {
+    for (const i of h.items || []) if (i.field === 'status' && h.created) out.push({ at: h.created, from: i.fromString || '', to: i.toString || '' });
+  }
+  return out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-20);
+}
+
 // Date d'entrée dans le statut actuel : dernier changement de statut du changelog. Le changelog renvoyé
 // peut être tronqué ; la date de changement de catégorie de statut, toujours exacte, sert de minimum.
 function statusSince(changelog, categoryChange) {
@@ -43,6 +52,7 @@ function toIssue(is) {
     flagged: !!f.flagged,
     epic: parentEpic(f.parent) || (f.epic && f.epic.key ? { key: f.epic.key, summary: f.epic.summary || f.epic.name || '' } : null),
     statusSince: statusSince(is.changelog, f.statuscategorychangedate),
+    transitions: statusTransitions(is.changelog),
     done: !!(f.status && f.status.statusCategory && f.status.statusCategory.key === 'done'),
     assignee: (f.assignee && f.assignee.displayName) || '',
     dueDate: f.duedate || '',

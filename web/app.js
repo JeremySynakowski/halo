@@ -727,6 +727,7 @@ function subjectRow(s, a, today, child = false, kids = 0, folded = false, inEpic
         ${s.status === 'hors_sprint' ? '<span class="chip out">↪ Sorti du sprint</span>' : ''}
         ${s.jiraEpic && !inEpic ? `<span class="chip epic" title="Epic ${esc(s.jiraEpic.key)}">⚡ ${esc(s.jiraEpic.key)} · ${esc(s.jiraEpic.summary)}</span>` : ''}
         ${s.jiraFlagged && !done ? '<span class="chip alert" title="Ticket signalé (drapeau) dans Jira">🚩 Signalé</span>' : ''}
+        ${s.move ? `<span class="chip move" title="${s.move.count > 1 ? s.move.count + ' changements de statut, dernier' : 'Changement de statut'} le ${fmtTime(s.move.at)} — depuis ${a.moveRef ? 'le ' + fmtTime(a.moveRef) : 'le dernier daily'}">🔀 ${esc(s.move.from)} → ${esc(s.move.to)}</span>` : ''}
         ${s.stalledDays ? `<span class="chip worse" title="Statut inchangé depuis le ${fmtDate(s.jiraStatusSince)}">⏳ ${esc(s.jiraStatus)} depuis ${s.stalledDays} j</span>` : ''}
         ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
       </div></td>
@@ -1219,6 +1220,9 @@ function syntheseHTML(p) {
     (ch.degraded || []).forEach(x => items.push(`↘ ${prettyChange(x)}`));
     (ch.improved || []).forEach(x => items.push(`↗ ${prettyChange(x)}`));
     (ch.revised || []).forEach(x => items.push(`📅 ${esc(x).replace(/(\d{4})-(\d{2})-(\d{2})/g, '$3/$2/$1')}`));
+    (ch.closed || []).forEach(x => items.push(`✅ Terminé — ${esc(x)}`));
+    (ch.moved || []).forEach(x => items.push(`🔀 ${esc(x)}`));
+    (ch.added || []).forEach(x => items.push(`🆕 Arrivé dans le sprint — ${esc(x)}`));
     (ch.alertsOpened || []).forEach(x => items.push(`⚠️ Nouvelle alerte — ${esc(x)}`));
     (ch.alertsResolved || []).forEach(x => items.push(`✅ Alerte résolue — ${esc(x)}`));
   }

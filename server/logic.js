@@ -101,6 +101,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     s.jiraFlagged = !!is.flagged;
     s.jiraEpic = is.epic ? { key: is.epic.key, summary: is.epic.summary || '', url: `${base}/browse/${is.epic.key}` } : null;
     s.jiraStatusSince = is.statusSince || '';
+    s.jiraTransitions = is.transitions || [];
     s.jiraType = is.type;
     s.jiraDone = !!is.done; // statut de la catégorie « Terminé » dans Jira
     s.jiraClosedAt = is.done ? is.closedAt || '' : '';
@@ -153,6 +154,22 @@ function importSprintGoal(t, sprint, now = nowISO()) {
     t.objectives.push({ id: newID(), title: line, weather: 'soleil', initialWeather: 'soleil', dueDate: sprint.end || '', dueAuto: true,
       createdAt: now, history: [], comments: [], jiraSprintId: sprint.id, jiraGoal: line });
   }
+}
+
+// Mouvement de statut Jira d'un sujet depuis un instant (ISO) : premier statut quitté → statut actuel, avec le
+// nombre de changements et la date du dernier ; null s'il n'a pas changé de statut depuis.
+function moveSince(s, since) {
+  const ts = (s.jiraTransitions || []).filter(x => Date.parse(x.at) > Date.parse(since));
+  if (!ts.length || ts[0].from === ts[ts.length - 1].to) return null;
+  return { from: ts[0].from, to: ts[ts.length - 1].to, count: ts.length, at: ts[ts.length - 1].at };
+}
+
+// Début du jour ouvré précédent (ISO) : point de comparaison des mouvements Jira tant qu'aucune photo n'existe.
+function previousWorkday(now) {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  do d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6);
+  return d.toISOString();
 }
 
 // Jours ouvrés écoulés depuis une date (AAAA-MM-JJ) jusqu'à aujourd'hui inclus, la date elle-même exclue.
@@ -258,7 +275,7 @@ function buildPhoto(c, t, now, syncWarning) {
     id: newID(), date: today, takenAt: now.toISOString(), sprintId: 0, sprintName: '', sprintEnd: '', daysLeft: 0,
     clientName: c.name, teamName: t.boardName, replaced: false, lastSync: t.lastSync || null, syncWarning: syncWarning || '',
     subjects: [], team: teamStats(t), personal: {}, keyPoints: d.keyPoints || '',
-    changes: { first: false, prevDate: '', degraded: [], improved: [], revised: [], alertsOpened: [], alertsResolved: [], teamAvgPrev: null },
+    changes: { first: false, prevDate: '', degraded: [], improved: [], revised: [], alertsOpened: [], alertsResolved: [], moved: [], added: [], closed: [], teamAvgPrev: null },
   };
   if (t.sprint) {
     p.sprintId = t.sprint.id; p.sprintName = t.sprint.name; p.sprintEnd = t.sprint.end;
@@ -303,6 +320,16 @@ function buildPhoto(c, t, now, syncWarning) {
     if (old.targetDate !== s.targetDate) p.changes.revised.push(`${label} : ${old.targetDate} → ${s.targetDate}`);
   }
   const prevTaken = new Date(prev.takenAt);
+  // Mouvements Jira depuis la photo précédente : tickets arrivés dans le sprint, terminés, changés de statut.
+  const byID = new Map((t.subjects || []).map(s => [s.id, s]));
+  for (const s of p.subjects) {
+    const old = prevByID.get(s.id), cur = byID.get(s.id) || {};
+    const label = subjectLabel(s);
+    if (!old) { if (s.jiraKey && new Date(cur.createdAt) > prevTaken) p.changes.added.push(label); continue; }
+    if (s.done && !old.done) { p.changes.closed.push(label); continue; }
+    const m = !s.done && moveSince(cur, prev.takenAt);
+    if (m) p.changes.moved.push(`${label} : ${m.from} → ${m.to}`);
+  }
   for (const s of t.subjects || []) {
     if (!visible(s, t)) continue;
     for (const a of s.alerts || []) {
@@ -316,5 +343,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, workdaysSince, stalledDays,
-  applySync, importSprintGoal, goalLines, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };

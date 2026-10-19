@@ -263,19 +263,21 @@ class App {
     let prev = null;
     for (const p of t.photos || []) if (!p.replaced && p.date < today && (!prev || p.date > prev.date)) prev = p;
     if (prev) for (const s of prev.subjects || []) prevWeather[s.id] = s.weather;
+    // Mouvements Jira affichés au tableau : depuis la dernière photo d'un jour précédent, sinon depuis la veille ouvrée.
+    const moveRef = prev ? prev.takenAt : L.previousWorkday(now);
 
     const subjects = [];
     const typeCount = {};
     for (const s of t.subjects || []) {
       if (!L.inSprint(s, t)) continue;
       if (s.jiraType) typeCount[s.jiraType] = (typeCount[s.jiraType] || 0) + 1;
-      if (L.shownType(s, t)) subjects.push({ ...s, stalledDays: L.stalledDays(s, today, this.st.d.stallDays) });
+      if (L.shownType(s, t)) subjects.push({ ...s, stalledDays: L.stalledDays(s, today, this.st.d.stallDays), move: L.moveSince(s, moveRef) });
     }
     const issueTypes = Object.keys(typeCount).sort()
       .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
 
     out.active = {
-      prevWeather, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
+      prevWeather, moveRef, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
       members: t.members || [], objectives: this.objectivesView(t, prev), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };

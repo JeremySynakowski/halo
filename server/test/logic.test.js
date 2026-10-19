@@ -185,3 +185,18 @@ test("objectif de sprint Jira : une ligne par objectif, suivi des modifications 
   L.applySync(t, 'https://x', { ...sprint, id: 8, state: 'closed', goal: 'D' }, []); // sprint consulté non actif : rien d'importé
   assert.deepEqual(t.objectives.map(o => o.title), ['Objectif manuel']);
 });
+
+test('mouvements Jira : statut quitté → statut actuel depuis le dernier daily, et rubrique « Ce qui a changé »', () => {
+  const tr = [{ at: '2030-01-03T10:00:00Z', from: 'À faire', to: 'En cours' }, { at: '2030-01-07T09:00:00Z', from: 'En cours', to: 'Test' }, { at: '2030-01-07T11:00:00Z', from: 'Test', to: 'En revue' }];
+  assert.deepEqual(L.moveSince({ jiraTransitions: tr }, '2030-01-06T08:00:00Z'), { from: 'En cours', to: 'En revue', count: 2, at: '2030-01-07T11:00:00Z' });
+  assert.equal(L.moveSince({ jiraTransitions: tr }, '2030-01-08T00:00:00Z'), null);
+  assert.equal(L.moveSince({ jiraTransitions: [tr[1], { at: '2030-01-07T10:00:00Z', from: 'Test', to: 'En cours' }] }, '2030-01-06T00:00:00Z'), null); // aller-retour
+  const sub = (id, extra = {}) => ({ id, jiraKey: id, jiraType: 'Story', title: id, status: 'actif', weather: 'soleil', sprintIds: [1], alerts: [], revisions: [], createdAt: '2030-01-01T00:00:00Z', ...extra });
+  const t = { sprint: { id: 1, name: 'S1', end: '2030-01-10' }, members: [], daily: {}, issueTypes: [],
+    photos: [{ id: 'p0', date: '2030-01-04', takenAt: '2030-01-04T10:00:00Z', subjects: [{ id: 'A-1', weather: 'soleil', done: false }, { id: 'A-2', weather: 'soleil', done: false }] }],
+    subjects: [sub('A-1', { jiraTransitions: tr }), sub('A-2', { jiraDone: true }), sub('A-3', { createdAt: '2030-01-06T09:00:00Z' })] };
+  const p = L.buildPhoto({ name: 'C' }, t, new Date('2030-01-07T12:00:00Z'), '');
+  assert.deepEqual(p.changes.moved, ['A-1 A-1 : En cours → En revue']);
+  assert.deepEqual(p.changes.closed, ['A-2 A-2']);
+  assert.deepEqual(p.changes.added, ['A-3 A-3']);
+});
