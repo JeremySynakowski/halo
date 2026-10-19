@@ -73,7 +73,9 @@ main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 .card .big { font-size: 1.6rem; font-weight: 700; margin: 6px 0 2px; }
 .trend { width: 100%; max-width: 760px; height: auto; display: block; margin-top: 6px; }
 .trend .pt:hover circle:last-of-type { r: 6; }
-.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.retro-sections > div { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.retro-sections h3 { margin-bottom: 8px; }
+.retro-sections .timeline table.compare { min-width: min(640px, 100%); }
 .retro-list { margin: 8px 0 0; padding-left: 18px; }
 .retro-list li { margin-bottom: 8px; }
 .timeline tr.cur td { font-weight: 700; }

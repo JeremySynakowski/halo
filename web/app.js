@@ -1450,7 +1450,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
     </div>
     <h3>Météo moyenne de l'équipe, jour après jour</h3>
     ${teamTrendSVG(st.avgs)}
-    <div class="grid2" style="margin-top:12px">
+    <div class="retro-sections">
       <div><h3>Sujets passés par le brouillard ou l'orage</h3>
         ${journeys.length ? `<ul class="retro-list">${journeys.map(j => `<li>${j.s.jiraKey ? keyBadge(j.s.jiraKey, j.s.jiraType) + ' ' : ''}${esc(j.s.title)}
           <div class="small">${j.path.map(w => `<span title="${W[w].l}">${W[w].i}</span>`).join(' → ')}${j.done ? ' → ✅' : ''}
@@ -1459,7 +1459,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
       ${epicRetroHTML(rows, ps)}
       <div><h3>${isCurrentSprint ? 'Comparaison avec les sprints précédents' : 'Sujets non terminés à la fin du sprint'}</h3>
         ${isCurrentSprint ? '' : open.length ? `<ul class="retro-list">${open.map(s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${s.out ? ' ' + OUT_TAG : ''}</li>`).join('')}</ul>` : '<p class="muted small">Tous les sujets suivis ont été terminés. 🎉</p>'}
-        ${!isCurrentSprint ? '<h3 style="margin-top:12px">Comparaison avec les autres sprints</h3>' : ''}
+        ${!isCurrentSprint ? '<h3 style="margin-top:20px">Comparaison avec les autres sprints</h3>' : ''}
         <div class="timeline"><table class="compare"><thead><tr><th>Sprint</th><th>Météo équipe</th><th>Terminés</th><th>Dates révisées</th><th>Alertes</th></tr></thead>
         <tbody>${history.map(({ sp, st: x }) => `<tr${sp.k === cur.k ? ' class="cur"' : ''}><td>${esc(sp.name)}</td>
           <td>${x.mean == null ? '—' : `${W[avgWeather(x.mean)].i} ${fmtAvg(x.mean)}`}</td>
