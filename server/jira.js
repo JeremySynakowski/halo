@@ -8,6 +8,16 @@ class JiraError extends Error {
 const dateOnly = s => (s && s.length >= 10 ? s.slice(0, 10) : s || '');
 const toSprint = v => ({ id: v.id, name: v.name, state: v.state || '', start: dateOnly(v.startDate), end: dateOnly(v.endDate) });
 
+// Date d'entrée dans le statut actuel : dernier changement de statut du changelog. Le changelog renvoyé
+// peut être tronqué ; la date de changement de catégorie de statut, toujours exacte, sert de minimum.
+function statusSince(changelog, categoryChange) {
+  let since = categoryChange || '';
+  for (const h of (changelog && changelog.histories) || []) {
+    if ((h.items || []).some(i => i.field === 'status') && h.created && Date.parse(h.created) > Date.parse(since || 0)) since = h.created;
+  }
+  return dateOnly(since);
+}
+
 class JiraClient {
   constructor(base, email, token) {
     this.base = String(base).trim().replace(/\/+$/, '');
@@ -108,7 +118,8 @@ class JiraClient {
     const out = [];
     for (let start = 0; start < 2000;) {
       // Ordre du board (Rank) : c'est l'ordre de priorité des sujets dans Jira.
-      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,parent', maxResults: '100', startAt: String(start) });
+      // changelog : date du dernier changement de statut ; flagged : drapeau « signalé » du board.
+      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,parent,flagged', expand: 'changelog', maxResults: '100', startAt: String(start) });
       const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
       const issues = page.issues || [];
       for (const is of issues) {
@@ -121,6 +132,8 @@ class JiraClient {
           // Catégorie du statut : 'new' (à faire), 'indeterminate' (en cours) ou 'done' (terminé).
           statusCategory: (f.status && f.status.statusCategory && f.status.statusCategory.key) || '',
           parent: (f.parent && f.parent.key) || '',
+          flagged: !!f.flagged,
+          statusSince: statusSince(is.changelog, f.statuscategorychangedate),
           done: !!(f.status && f.status.statusCategory && f.status.statusCategory.key === 'done'),
           assignee: (f.assignee && f.assignee.displayName) || '',
           dueDate: f.duedate || '',

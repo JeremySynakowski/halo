@@ -97,6 +97,8 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     s.jiraStatus = is.status;
     s.jiraStatusCategory = is.statusCategory || '';
     s.jiraParent = is.parent || ''; // ticket parent (sous-tâche, ou story rattachée à une epic)
+    s.jiraFlagged = !!is.flagged;
+    s.jiraStatusSince = is.statusSince || '';
     s.jiraType = is.type;
     s.jiraDone = !!is.done; // statut de la catégorie « Terminé » dans Jira
     s.jiraClosedAt = is.done ? is.closedAt || '' : '';
@@ -118,6 +120,23 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     if (n && !known.has(n.toLowerCase())) { known.add(n.toLowerCase()); missing.push(n); }
   }
   return missing;
+}
+
+// Jours ouvrés écoulés depuis une date (AAAA-MM-JJ) jusqu'à aujourd'hui inclus, la date elle-même exclue.
+function workdaysSince(since, today) {
+  if (!since || !today || since >= today) return 0;
+  let n = 0;
+  const d = new Date(since + 'T12:00:00Z'), end = new Date(today + 'T12:00:00Z');
+  for (d.setUTCDate(d.getUTCDate() + 1); d <= end; d.setUTCDate(d.getUTCDate() + 1)) if (d.getUTCDay() % 6 !== 0) n++;
+  return n;
+}
+
+// Ticket qui stagne : statut « en cours » (catégorie Jira) inchangé depuis au moins `days` jours ouvrés.
+// Renvoie le nombre de jours, ou 0. Les sujets terminés, manuels ou à faire ne stagnent pas.
+function stalledDays(s, today, days) {
+  if (!days || !s.jiraKey || isDone(s) || s.jiraStatusCategory !== 'indeterminate') return 0;
+  const n = workdaysSince(s.jiraStatusSince, today);
+  return n >= days ? n : 0;
 }
 
 // Jours ouvrés restants après aujourd'hui, jusqu'à la fin du sprint incluse.
@@ -259,6 +278,6 @@ function buildPhoto(c, t, now, syncWarning) {
 
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
-  rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone,
+  rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, workdaysSince, stalledDays,
   applySync, daysLeft, teamStats, buildPhoto, evolution, objectiveComment, objectiveEvolution,
 };

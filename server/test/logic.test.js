@@ -145,3 +145,15 @@ test("import d'objectifs depuis un PDF : création, mise à jour par libellé, c
   assert.equal(t.objectives.find(o => o.title === 'Livrer').id, 'aaaaaaaaaaaaaaa1');
   assert.deepEqual(OBJ.planObjectives(t, incoming).items.map(i => i.action), ['identique', 'identique']);
 });
+
+test('stagnation : jours ouvrés dans un statut « en cours », hors terminés et à faire', () => {
+  assert.equal(L.workdaysSince('2026-10-16', '2026-10-19'), 1); // vendredi → lundi
+  assert.equal(L.workdaysSince('2026-10-12', '2026-10-19'), 5);
+  assert.equal(L.workdaysSince('2026-10-19', '2026-10-19'), 0);
+  const s = { jiraKey: 'A-1', status: 'actif', jiraStatusCategory: 'indeterminate', jiraStatusSince: '2026-10-13' };
+  assert.equal(L.stalledDays(s, '2026-10-19', 3), 4);
+  assert.equal(L.stalledDays(s, '2026-10-19', 5), 0); // sous le seuil
+  assert.equal(L.stalledDays(s, '2026-10-19', 0), 0); // détection désactivée
+  assert.equal(L.stalledDays({ ...s, jiraStatusCategory: 'new' }, '2026-10-19', 3), 0);
+  assert.equal(L.stalledDays({ ...s, jiraDone: true }, '2026-10-19', 3), 0);
+});

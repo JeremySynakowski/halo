@@ -433,6 +433,28 @@ function teamCardHTML(team) {
     <div class="muted small">${W[w].l} · ${team.responses} réponse(s) sur ${team.present} présent(s)</div></div></div>`;
 }
 
+// ---------- Tickets qui n'avancent plus ----------
+// Motif d'alerte suggéré pour un ticket signalé dans Jira ou qui stagne dans un statut « en cours ».
+function stallReason(s) {
+  const r = [];
+  if (s.jiraFlagged) r.push('Signalé (drapeau) dans Jira');
+  if (s.stalledDays) r.push(`En « ${s.jiraStatus} » depuis ${s.stalledDays} jour(s) ouvré(s)`);
+  return r.join(' · ');
+}
+// Suggestions écartées pour la journée, mémorisées dans le navigateur.
+function ignoredToday() { try { return JSON.parse(pref('ignore.' + S.state.today, '[]')); } catch (e) { return []; } }
+function suggestions(a) {
+  const ignored = ignoredToday();
+  return a.subjects.filter(s => s.status === 'actif' && !isDone(s) && !closedInJira(s) && stallReason(s)
+    && !(s.alerts || []).some(x => !x.resolvedAt) && !ignored.includes(s.id));
+}
+function suggestionsHTML(list) {
+  if (!list.length) return '';
+  return `<div class="banner suggest"><b>💡 ${list.length} ticket(s) n'avancent plus</b> <span class="muted small">— à évoquer au daily ; créez une alerte si besoin.</span>
+    <ul>${list.map(s => `<li data-sug="${s.id}">${keyBadge(s.jiraKey, s.jiraType, s.jiraUrl)} ${esc(s.title)} <span class="muted small">· ${esc(stallReason(s))}</span>
+      <button class="btn small" data-sug-alert>⚠️ Créer l'alerte</button><button class="btn link small" data-sug-ignore>Ignorer aujourd'hui</button></li>`).join('')}</ul></div>`;
+}
+
 function renderBoard() {
   const a = active();
   const today = S.state.today;
@@ -488,6 +510,7 @@ function renderBoard() {
         <button class="btn cfg" id="typesBtn" title="Types de tickets Jira affichés">🏷️ ${typesLabel(a)}</button>
         <button class="btn" id="addSubject">＋ Sujet</button>
       </div>
+      ${suggestionsHTML(suggestions(a))}
       ${list.length ? `<table class="subjects"><thead><tr>
         <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th style="width:30%">Objectif du jour</th><th>Date cible</th><th></th>
       </tr></thead><tbody>${rowsHTML(list, a, today)}</tbody></table>`
@@ -506,6 +529,14 @@ function renderBoard() {
   $('#typeFilter').addEventListener('change', e => { S.typeFilter = e.target.value; savePref('typeFilter', S.typeFilter); renderBoard(); });
   $('#sortSel').addEventListener('change', e => { S.sort = e.target.value; savePref('tri', S.sort); renderBoard(); });
   $('#addSubject').addEventListener('click', newSubject);
+  $$('[data-sug]').forEach(li => {
+    const s = a.subjects.find(x => x.id === li.dataset.sug);
+    $('[data-sug-alert]', li).addEventListener('click', () => run(async () => {
+      await api('POST', `/subjects/${s.id}/alerts`, { reason: stallReason(s), raisedBy: 'Météo équipe (suggestion Jira)' });
+      toast('Alerte enregistrée.'); await load();
+    }));
+    $('[data-sug-ignore]', li).addEventListener('click', () => { savePref('ignore.' + S.state.today, JSON.stringify([...ignoredToday(), s.id])); renderBoard(); });
+  });
   if (a.photoTodayId) photoThumb(a.photoTodayId);
   $('#toggleClosed')?.addEventListener('click', () => { S.showClosed = !S.showClosed; renderBoard(); });
   $('#toggleOut')?.addEventListener('click', () => { S.showOut = !S.showOut; renderBoard(); });
@@ -588,6 +619,8 @@ function subjectRow(s, a, today, child = false) {
         ${typeChip(s.jiraType)}
         ${s.jiraStatus ? `<span class="chip">${esc(s.jiraStatus)}</span>` : ''}
         ${s.status === 'hors_sprint' ? '<span class="chip out">↪ Sorti du sprint</span>' : ''}
+        ${s.jiraFlagged && !done ? '<span class="chip alert" title="Ticket signalé (drapeau) dans Jira">🚩 Signalé</span>' : ''}
+        ${s.stalledDays ? `<span class="chip worse" title="Statut inchangé depuis le ${fmtDate(s.jiraStatusSince)}">⏳ ${esc(s.jiraStatus)} depuis ${s.stalledDays} j</span>` : ''}
         ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
       </div></td>
     <td>${esc(s.owner) || '<span class="muted">—</span>'}</td>
@@ -1448,6 +1481,8 @@ function renderSettings() {
       <h2 style="margin-bottom:10px">Synchronisation Jira</h2>
       <label class="field"><span>Synchronisation automatique de l'équipe affichée (tant que l'outil est ouvert)</span>
         <select id="syncMin">${[0, 5, 10, 15, 30, 60].map(n => `<option value="${n}" ${S.state.syncMinutes === n ? 'selected' : ''}>${n ? 'Toutes les ' + n + ' minutes' : 'Désactivée'}</option>`).join('')}</select></label>
+      <label class="field"><span>Signaler un ticket qui n'avance plus : statut « en cours » inchangé depuis</span>
+        <select id="stallDays">${[0, 2, 3, 4, 5, 7, 10].map(n => `<option value="${n}" ${S.state.stallDays === n ? 'selected' : ''}>${n ? n + ' jours ouvrés' : 'Ne pas signaler'}</option>`).join('')}</select></label>
       <p class="muted small">Une synchronisation a aussi lieu à l'ouverture, au changement d'équipe ou de sprint, et avant chaque photo du jour.</p>
     </div>
     <div class="card">
@@ -1468,6 +1503,7 @@ function renderSettings() {
       run(async () => { await api('DELETE', `/teams/${t.id}`); await load(); });
   }));
   $('#syncMin').addEventListener('change', e => run(async () => { await api('PUT', '/settings', { syncMinutes: Number(e.target.value) }); toast('Réglage enregistré.'); await load(); }));
+  $('#stallDays').addEventListener('change', e => run(async () => { await api('PUT', '/settings', { stallDays: Number(e.target.value) }); toast('Réglage enregistré.'); await load(); }));
   $$('[data-archive]').forEach(b => b.addEventListener('click', async () => {
     if (await confirmBox('Archiver le profil', 'Le jeton d\'API sera supprimé définitivement et la synchronisation arrêtée. L\'historique reste consultable.', 'Archiver', true))
       run(async () => { await api('POST', `/clients/${b.dataset.archive}/archive`); await load(); });

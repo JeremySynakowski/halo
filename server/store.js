@@ -7,7 +7,7 @@ const { newID } = require('./logic');
 class Store {
   constructor(path) {
     this.path = path;
-    this.d = { passwordHash: '', passwordSalt: '', activeClient: '', syncMinutes: 15, clients: [] };
+    this.d = { passwordHash: '', passwordSalt: '', activeClient: '', syncMinutes: 15, stallDays: 3, clients: [] };
   }
 
   static load(path) {
@@ -28,6 +28,7 @@ class Store {
   migrate() {
     const d = this.d;
     if (!d.syncMinutes && d.syncMinutes !== 0) d.syncMinutes = 15;
+    if (d.stallDays === undefined) d.stallDays = 3;
     d.clients = d.clients || [];
     for (const c of d.clients) {
       // Version 0.1 : un seul board par client, champs portés directement par le client.

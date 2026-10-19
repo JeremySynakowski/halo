@@ -239,7 +239,7 @@ class App {
   state() {
     const now = new Date();
     const today = L.dateStr(now);
-    const out = { today, weekend: L.isWeekend(now), syncMinutes: this.st.d.syncMinutes, clients: this.st.d.clients.map(c => this.summarize(c)) };
+    const out = { today, weekend: L.isWeekend(now), syncMinutes: this.st.d.syncMinutes, stallDays: this.st.d.stallDays, clients: this.st.d.clients.map(c => this.summarize(c)) };
     const c = this.activeClient();
     if (!c) return out;
     out.client = this.summarize(c);
@@ -269,7 +269,7 @@ class App {
     for (const s of t.subjects || []) {
       if (!L.inSprint(s, t)) continue;
       if (s.jiraType) typeCount[s.jiraType] = (typeCount[s.jiraType] || 0) + 1;
-      if (L.shownType(s, t)) subjects.push(s);
+      if (L.shownType(s, t)) subjects.push({ ...s, stalledDays: L.stalledDays(s, today, this.st.d.stallDays) });
     }
     const issueTypes = Object.keys(typeCount).sort()
       .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
@@ -418,9 +418,16 @@ class App {
   }
 
   setSettings({ body }) {
-    const n = Number(body.syncMinutes);
-    if (!Number.isInteger(n) || n < 0 || n > 240) throw bad('Intervalle de synchronisation invalide.');
-    this.st.d.syncMinutes = n;
+    if (body.syncMinutes !== undefined) {
+      const n = Number(body.syncMinutes);
+      if (!Number.isInteger(n) || n < 0 || n > 240) throw bad('Intervalle de synchronisation invalide.');
+      this.st.d.syncMinutes = n;
+    }
+    if (body.stallDays !== undefined) {
+      const n = Number(body.stallDays);
+      if (!Number.isInteger(n) || n < 0 || n > 20) throw bad('Seuil de stagnation invalide.');
+      this.st.d.stallDays = n;
+    }
     this.save();
     return { ok: true };
   }

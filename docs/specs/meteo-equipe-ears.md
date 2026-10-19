@@ -287,6 +287,8 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | JIR-16 | Permanente | Le système doit indiquer au Scrum Master que les données visibles dans l'outil sont limitées aux tickets que son compte a le droit de voir dans Jira. |
 | JIR-17 | Événementielle | Quand le Scrum Master enregistre un nouveau jeton d'API, le système doit tester la connexion au board configuré et afficher le résultat avant d'activer la synchronisation. |
 | JIR-18 | Événementielle | Quand un jeton d'API Jira arrive à 14 jours de sa date d'expiration, le système doit prévenir le Scrum Master afin qu'il le renouvelle. |
+| JIR-19 | Tant que | Tant qu'un ticket du sprint porte le drapeau « signalé » dans Jira, le système doit l'indiquer sur le sujet dans le tableau. |
+| JIR-20 | Tant que | Tant qu'un ticket dans un statut de la catégorie « En cours » n'a pas changé de statut depuis un nombre de jours ouvrés réglable par le Scrum Master (3 par défaut), le système doit l'indiquer sur le sujet et proposer au Scrum Master de créer une alerte, sans modifier la météo du sujet. Les tickets signalés sans alerte ouverte sont proposés de la même façon ; une suggestion peut être ignorée pour la journée. |
 
 ## 5. Exigences non fonctionnelles (NFR)
 

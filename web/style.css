@@ -130,6 +130,9 @@ table.subjects tr.group.out td { background: var(--warn-bg); color: var(--warn-t
 table.subjects tr.out td { background: color-mix(in srgb, var(--warn-bg) 45%, var(--surface)); }
 table.subjects tr.out td:first-child { box-shadow: inset 4px 0 0 #e0a800; }
 table.subjects tr.out .wpicker, table.subjects tr.out .stitle { opacity: .75; }
+.banner.suggest ul { margin: 6px 0 0; padding-left: 18px; }
+.banner.suggest li { margin: 4px 0; }
+.banner.suggest li .btn { margin-left: 6px; }
 .chip.out { background: var(--warn-bg); color: var(--warn-text); font-weight: 600; }
 .wpicker { display: flex; gap: 2px; }
 .wpicker button {
