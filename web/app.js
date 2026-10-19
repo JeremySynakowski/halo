@@ -647,7 +647,8 @@ function sprintRowsHTML(list, a, today) {
   return groups.map(g => `<tr class="group"><td colspan="6">${esc(g.name)} <span class="muted small">(${g.items.length})</span></td></tr>` + rows(g.items)).join('');
 }
 
-// Météo d'une epic : la plus grave de ses tickets en cours (sous-tâches exclues), suivie de la répartition.
+// Météo d'une epic : la plus grave de ses tickets en cours (sous-tâches exclues), suivie entre parenthèses de la
+// répartition de ses tickets, de la plus grave à la plus clémente pour que la cause se lise en premier.
 // `done(s)` dit si un ticket est clos ; sans ticket en cours, l'epic est marquée terminée.
 function epicWeatherHTML(items, done = isDone) {
   const open = items.filter(s => !done(s) && ticketKind(s.jiraType) !== 'subtask' && W[s.weather]);
@@ -655,7 +656,7 @@ function epicWeatherHTML(items, done = isDone) {
   const worst = open.reduce((w, s) => (GRAV[s.weather] < GRAV[w] ? s.weather : w), 'soleil');
   const counts = {}; open.forEach(s => { counts[s.weather] = (counts[s.weather] || 0) + 1; });
   return `<span class="epic-w" title="Météo de l'epic : la plus grave de ses ${open.length} ticket(s) en cours">${W[worst].i} ${W[worst].l}</span>
-    <span class="epic-dist">${ORDER.filter(w => counts[w]).map(w => `${W[w].i}${counts[w]}`).join(' ')}</span>`;
+    <span class="epic-dist" title="Répartition des tickets en cours">(${[...ORDER].reverse().filter(w => counts[w]).map(w => `${W[w].i} ${counts[w]}`).join(' · ')})</span>`;
 }
 // Version courte (icône seule) pour les cellules jour par jour de l'historique.
 function epicWeatherIcon(items) {
@@ -700,7 +701,7 @@ function epicRowsHTML(nested, group, byKey, collapsed, row) {
     const folded = collapsed.has(key);
     return header(key, label, items.length, folded) + (folded ? '' : items.map(s => row(s, group, key !== NO_EPIC)).join(''));
   };
-  return [...blocks].map(([k, b]) => block(k, `${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b> · ${epicWeatherHTML(b.items, s => isDone(s) || closedInJira(s))}`, b.items)).join('')
+  return [...blocks].map(([k, b]) => block(k, `${epicWeatherHTML(b.items, s => isDone(s) || closedInJira(s))} <span class="epic-sep"></span> ${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b>`, b.items)).join('')
     + (loose ? block(NO_EPIC, '<b>Sans epic</b>', loose.items) : '');
 }
 
@@ -1286,7 +1287,7 @@ function synthRowsHTML(subjects, cells) {
   const tr = s => `<tr${s.done ? ' class="done"' : ''}>`;
   return blocks.map(b => b.epic
     ? `<tr class="epic-label"><td class="brace" rowspan="${b.items.length + 1}"><div class="brace-line"></div></td>
-        <td colspan="6"><span class="epic-key">${esc(b.epic.key)}</span> ${esc(b.epic.summary)} <span class="epic-meteo">· ${epicWeatherHTML(b.items)}</span></td></tr>`
+        <td colspan="6"><span class="epic-meteo">${epicWeatherHTML(b.items)}</span> <span class="epic-sep"></span> <span class="epic-key">${esc(b.epic.key)}</span> ${esc(b.epic.summary)}</td></tr>`
       + b.items.map(s => tr(s) + cells(s) + '</tr>').join('')
     : b.items.map(s => tr(s) + '<td></td>' + cells(s) + '</tr>').join('')).join('');
 }

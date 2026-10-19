@@ -222,6 +222,7 @@ textarea { min-height: 70px; resize: vertical; }
 .timeline tr.in-epic td:first-child { box-shadow: inset 3px 0 0 #6b3fa0; }
 .epic-w { font-weight: 600; white-space: nowrap; }
 .epic-dist { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.epic-sep { display: inline-block; width: 1px; height: 1em; margin: 0 6px; vertical-align: middle; background: currentColor; opacity: .3; }
 .synthese .epic-meteo { font-weight: 600; color: #4a5568; }
 .synthese .epic-meteo .epic-dist { color: #6b7385; }
 .timeline .fold-icon { display: inline-block; width: 1em; color: #6b7385; }
