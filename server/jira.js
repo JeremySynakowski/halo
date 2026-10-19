@@ -6,7 +6,7 @@ class JiraError extends Error {
 }
 
 const dateOnly = s => (s && s.length >= 10 ? s.slice(0, 10) : s || '');
-const toSprint = v => ({ id: v.id, name: v.name, state: v.state || '', start: dateOnly(v.startDate), end: dateOnly(v.endDate) });
+const toSprint = v => ({ id: v.id, name: v.name, state: v.state || '', start: dateOnly(v.startDate), end: dateOnly(v.endDate), goal: v.goal || '' });
 
 // Date d'entrée dans le statut actuel : dernier changement de statut du changelog. Le changelog renvoyé
 // peut être tronqué ; la date de changement de catégorie de statut, toujours exacte, sert de minimum.

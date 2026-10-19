@@ -168,3 +168,20 @@ test('photo du jour : les sous-tâches sont exclues, même affichées au tableau
   const p = L.buildPhoto({ name: 'C' }, t, new Date('2030-01-07T10:00:00'), '');
   assert.deepEqual(p.subjects.map(s => s.jiraKey), ['A-1']);
 });
+
+test("objectif de sprint Jira : une ligne par objectif, suivi des modifications dans Jira", () => {
+  assert.deepEqual(L.goalLines('- Livrer le paiement\n2) Stabiliser le panier\n\n• livrer le paiement'), ['Livrer le paiement', 'Stabiliser le panier']);
+  const t = { subjects: [], members: [], objectives: [{ id: 'm', title: 'Objectif manuel', weather: 'nuage', initialWeather: 'nuage', dueDate: '2030-01-01', history: [], comments: [] }] };
+  const sprint = { id: 7, name: 'S7', state: 'active', end: '2030-01-10', goal: 'A\nB' };
+  L.applySync(t, 'https://x', sprint, []);
+  assert.deepEqual(t.objectives.map(o => o.title), ['Objectif manuel', 'A', 'B']);
+  assert.equal(t.objectives[1].dueDate, '2030-01-10');
+  t.objectives[2].weather = 'orage'; // B modifié dans l'outil
+  L.applySync(t, 'https://x', { ...sprint, goal: 'C', end: '2030-01-14' }, []);
+  assert.deepEqual(t.objectives.map(o => [o.title, !!o.jiraGoalRemoved, o.dueDate]),
+    [['Objectif manuel', false, '2030-01-01'], ['B', true, '2030-01-14'], ['C', false, '2030-01-14']]); // A non touché : supprimé
+  L.applySync(t, 'https://x', { ...sprint, id: 8, goal: '' }, []); // nouveau sprint : objectifs importés du précédent retirés
+  assert.deepEqual(t.objectives.map(o => o.title), ['Objectif manuel']);
+  L.applySync(t, 'https://x', { ...sprint, id: 8, state: 'closed', goal: 'D' }, []); // sprint consulté non actif : rien d'importé
+  assert.deepEqual(t.objectives.map(o => o.title), ['Objectif manuel']);
+});

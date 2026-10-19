@@ -647,6 +647,24 @@ function sprintRowsHTML(list, a, today) {
   return groups.map(g => `<tr class="group"><td colspan="6">${esc(g.name)} <span class="muted small">(${g.items.length})</span></td></tr>` + rows(g.items)).join('');
 }
 
+// Météo d'une epic : la plus grave de ses tickets en cours (sous-tâches exclues), suivie de la répartition.
+// `done(s)` dit si un ticket est clos ; sans ticket en cours, l'epic est marquée terminée.
+function epicWeatherHTML(items, done = isDone) {
+  const open = items.filter(s => !done(s) && ticketKind(s.jiraType) !== 'subtask' && W[s.weather]);
+  if (!open.length) return items.length ? '<span class="epic-w" title="Tous les tickets de l\'epic sont terminés">✅</span>' : '';
+  const worst = open.reduce((w, s) => (GRAV[s.weather] < GRAV[w] ? s.weather : w), 'soleil');
+  const counts = {}; open.forEach(s => { counts[s.weather] = (counts[s.weather] || 0) + 1; });
+  return `<span class="epic-w" title="Météo de l'epic : la plus grave de ses ${open.length} ticket(s) en cours">${W[worst].i} ${W[worst].l}</span>
+    <span class="epic-dist">${ORDER.filter(w => counts[w]).map(w => `${W[w].i}${counts[w]}`).join(' ')}</span>`;
+}
+// Version courte (icône seule) pour les cellules jour par jour de l'historique.
+function epicWeatherIcon(items) {
+  const open = items.filter(s => !s.done && W[s.weather]);
+  if (!open.length) return '<span title="Tous les tickets de l\'epic sont terminés">✅</span>';
+  const worst = open.reduce((w, s) => (GRAV[s.weather] < GRAV[w] ? s.weather : w), 'soleil');
+  return `<span title="Epic : ${W[worst].l} (la plus grave de ${open.length} ticket(s))">${W[worst].i}</span>`;
+}
+
 // Epic d'un sujet : la sienne, sinon celle de son parent (une sous-tâche hérite de l'epic de sa story).
 function epicOf(s, byKey) {
   for (let x = s, i = 0; x && i < 5; x = byKey.get(x.jiraParent), i++) if (x.jiraEpic?.key) return x.jiraEpic;
@@ -682,7 +700,7 @@ function epicRowsHTML(nested, group, byKey, collapsed, row) {
     const folded = collapsed.has(key);
     return header(key, label, items.length, folded) + (folded ? '' : items.map(s => row(s, group, key !== NO_EPIC)).join(''));
   };
-  return [...blocks].map(([k, b]) => block(k, `${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b>`, b.items)).join('')
+  return [...blocks].map(([k, b]) => block(k, `${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b> · ${epicWeatherHTML(b.items, s => isDone(s) || closedInJira(s))}`, b.items)).join('')
     + (loose ? block(NO_EPIC, '<b>Sans epic</b>', loose.items) : '');
 }
 
@@ -967,7 +985,7 @@ function renderObjectives() {
   const objs = a.objectives || [];
   $('#main').innerHTML = `
     <div class="card">
-      <div class="row" style="margin-bottom:6px"><h2>Objectifs</h2><span class="muted small">Ils figurent dans la synthèse du jour, avec leur météo et leur échéance.</span>
+      <div class="row" style="margin-bottom:6px"><h2>Objectifs</h2><span class="muted small">Ils figurent dans la synthèse du jour, avec leur météo et leur échéance. L'objectif du sprint saisi dans Jira est importé ici (une ligne = un objectif).</span>
         <span class="spacer"></span>
         <button class="btn cfg" id="objImportBtn" title="Reprendre les objectifs d'un « PDF des objectifs » généré sur un autre poste">📥 Importer un PDF d'objectifs</button>
         <input type="file" id="objPdfFile" accept=".pdf,application/pdf" hidden>
@@ -982,7 +1000,8 @@ function renderObjectives() {
       ${objs.length ? `<table class="subjects objectives"><thead><tr>
           <th style="width:26%">Objectif</th><th>Commentaire du jour</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:150px"></th>
         </tr></thead><tbody>${objs.map(o => `<tr data-o="${o.id}"${o.achievedAt ? ' class="achieved"' : ''}>
-          <td><textarea class="inline autogrow obj-title" data-title rows="1" aria-label="Libellé de l'objectif">${esc(o.title)}</textarea>${o.achievedAt ? `<div>${achievedChip(o)}</div>` : ''}</td>
+          <td><textarea class="inline autogrow obj-title" data-title rows="1" aria-label="Libellé de l'objectif">${esc(o.title)}</textarea>${o.achievedAt ? `<div>${achievedChip(o)}</div>` : ''}
+            ${o.jiraSprintId ? `<div class="row" style="gap:4px;margin-top:2px"><span class="chip" title="Importé de l'objectif du sprint saisi dans Jira">🔗 Objectif du sprint Jira</span>${o.jiraGoalRemoved ? '<span class="chip worse" title="Cette ligne ne figure plus dans l\'objectif du sprint Jira ; l\'objectif est conservé car vous l\'avez modifié">Retiré dans Jira</span>' : ''}</div>` : ''}</td>
           <td><textarea class="inline autogrow" data-comment rows="2" placeholder="Commentaire du jour…" aria-label="Commentaire du jour">${esc(o.todayComment)}</textarea>
             ${o.prevComment ? `<div class="prev">Précédent (${fmtShort(o.prevComment.date)}) : ${esc(o.prevComment.text)}</div>` : ''}
             ${(o.comments || []).length ? `<details class="small"><summary class="muted">Historique des commentaires (${o.comments.length})</summary>
@@ -1267,7 +1286,7 @@ function synthRowsHTML(subjects, cells) {
   const tr = s => `<tr${s.done ? ' class="done"' : ''}>`;
   return blocks.map(b => b.epic
     ? `<tr class="epic-label"><td class="brace" rowspan="${b.items.length + 1}"><div class="brace-line"></div></td>
-        <td colspan="6"><span class="epic-key">${esc(b.epic.key)}</span> ${esc(b.epic.summary)}</td></tr>`
+        <td colspan="6"><span class="epic-key">${esc(b.epic.key)}</span> ${esc(b.epic.summary)} <span class="epic-meteo">· ${epicWeatherHTML(b.items)}</span></td></tr>`
       + b.items.map(s => tr(s) + cells(s) + '</tr>').join('')
     : b.items.map(s => tr(s) + '<td></td>' + cells(s) + '</tr>').join('')).join('');
 }
@@ -1391,6 +1410,23 @@ function teamTrendSVG(avgs) {
     <path d="${line}" fill="none" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>`;
 }
 
+// Lecture de la rétro par epic : météo à la dernière photo, tickets terminés, jours passés en brouillard ou orage.
+function epicRetroHTML(rows, ps) {
+  const epics = new Map();
+  for (const s of rows) if (s.epic?.key) {
+    if (!epics.has(s.epic.key)) epics.set(s.epic.key, { epic: s.epic, items: [] });
+    epics.get(s.epic.key).items.push(s);
+  }
+  if (!epics.size) return '';
+  const bad = id => ps.filter(p => (p.subjects || []).some(y => y.id === id && !y.done && (y.weather === 'orage' || y.weather === 'brouillard'))).length;
+  const last = new Map(); ps.forEach(p => (p.subjects || []).forEach(y => last.set(y.id, y)));
+  return `<div><h3>Par epic</h3><div class="timeline"><table class="compare"><thead><tr><th>Epic</th><th>Météo</th><th>Terminés</th><th>Jours difficiles</th></tr></thead>
+    <tbody>${[...epics.values()].map(e => `<tr><td>${keyBadge(e.epic.key, 'Epic')} ${esc(e.epic.summary)}</td>
+      <td>${epicWeatherHTML(e.items.map(s => ({ ...(last.get(s.id) || s), done: s.done })))}</td>
+      <td>${e.items.filter(s => s.done).length} / ${e.items.length}</td>
+      <td title="Somme, sur les photos du sprint, des jours où un ticket de l'epic était en brouillard ou en orage">${e.items.reduce((n, s) => n + bad(s.id), 0)}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
 function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
   const st = sprintStats(ps, rows);
   const journeys = subjectJourneys(ps).slice(0, 6);
@@ -1420,6 +1456,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
           <div class="small">${j.path.map(w => `<span title="${W[w].l}">${W[w].i}</span>`).join(' → ')}${j.done ? ' → ✅' : ''}
           <span class="muted">· ${j.bad} jour(s) en brouillard ou orage${j.s.revisionCount ? ` · 📅 révisée ${j.s.revisionCount}×` : ''}</span></div></li>`).join('')}</ul>`
           : '<p class="muted small">Aucun sujet n\'est passé par le brouillard ou l\'orage.</p>'}</div>
+      ${epicRetroHTML(rows, ps)}
       <div><h3>${isCurrentSprint ? 'Comparaison avec les sprints précédents' : 'Sujets non terminés à la fin du sprint'}</h3>
         ${isCurrentSprint ? '' : open.length ? `<ul class="retro-list">${open.map(s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${s.out ? ' ' + OUT_TAG : ''}</li>`).join('')}</ul>` : '<p class="muted small">Tous les sujets suivis ont été terminés. 🎉</p>'}
         ${!isCurrentSprint ? '<h3 style="margin-top:12px">Comparaison avec les autres sprints</h3>' : ''}
@@ -1432,8 +1469,9 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
 }
 
 // Lignes de la vue d'ensemble rangées par epic, comme au tableau : un en-tête repliable par epic (au rang de son
-// premier ticket), puis « Sans epic ». `row(s, inEpic)` rend la ligne d'un sujet, `span` le nombre de colonnes.
-function historyRowsHTML(rows, span, row) {
+// premier ticket), puis « Sans epic ». `row(s, inEpic)` rend la ligne d'un sujet, `span` le nombre de colonnes,
+// `dayCells(items)` les cellules jour par jour de l'en-tête d'une epic (sa météo à chaque photo).
+function historyRowsHTML(rows, span, row, dayCells) {
   if (!S.byEpic || !rows.some(s => s.epic?.key)) return rows.map(s => row(s, false)).join('');
   const collapsed = collapsedKeys('repliesHist');
   const blocks = new Map();
@@ -1446,8 +1484,9 @@ function historyRowsHTML(rows, span, row) {
   blocks.delete(NO_EPIC);
   const block = (k, label, items) => {
     const folded = collapsed.has(k);
+    const head = `<span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${label} <span class="muted small">· ${items.length} ticket(s)${folded ? ' masqué(s)' : ''}</span>`;
     return `<tr class="epic${k === NO_EPIC ? ' none' : ''}" data-epic="${esc(k)}" title="Cliquez pour ${folded ? 'déplier' : 'replier'} ces tickets">
-      <td colspan="${span}"><span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${label} <span class="muted small">· ${items.length} ticket(s)${folded ? ' masqué(s)' : ''}</span></td></tr>`
+      ${k === NO_EPIC || !dayCells ? `<td colspan="${span}">${head}</td>` : `<td>${head}</td>${dayCells(items)}`}</tr>`
       + (folded ? '' : items.map(s => row(s, k !== NO_EPIC)).join(''));
   };
   return [...blocks].map(([k, b]) => block(k, `${keyBadge(k, 'Epic')} <b>${esc(b.epic.summary)}</b>`, b.items)).join('')
@@ -1529,7 +1568,10 @@ async function renderHistory() {
               const prevP = dates.slice(0, i).reverse().map(dd => byDate[dd]).find(Boolean);
               const px = prevP && (prevP.subjects || []).find(y => y.id === s.id);
               return `<span title="${W[x.weather].l}">${W[x.weather].i}</span>${px && px.targetDate !== x.targetDate ? '<span title="Date révisée">📅</span>' : ''}${x.openAlerts?.length ? '<span title="Alerte ouverte">⚠️</span>' : ''}`;
-            })}</td>`).join('')}</tr>`)}
+            })}</td>`).join('')}</tr>`, items => dates.map(d => `<td>${cell(d, p => {
+              const xs = items.map(s => (p.subjects || []).find(y => y.id === s.id)).filter(Boolean);
+              return xs.length ? epicWeatherIcon(xs) : '<span class="empty">·</span>';
+            })}</td>`).join(''))}
           </tbody></table></div>
         <div class="foot"><span>▲▼= évolution d'un objectif · 🏆 objectif atteint · 📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · ↪ sorti du sprint · – pas de photo ce jour</span><span>Météo équipe</span></div>
       </div></div>

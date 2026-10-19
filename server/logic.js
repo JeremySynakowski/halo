@@ -77,6 +77,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
   t.lastSync = now;
   t.lastSyncError = '';
   if (!sprint) return [];
+  if (sprint.state === 'active') importSprintGoal(t, sprint, now);
   t.subjects = t.subjects || [];
   const byKey = new Map(t.subjects.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
   const seen = new Set();
@@ -124,6 +125,34 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     if (n && !known.has(n.toLowerCase())) { known.add(n.toLowerCase()); missing.push(n); }
   }
   return missing;
+}
+
+// Lignes de l'objectif de sprint Jira : une ligne = un objectif, puces et numéros retirés, doublons écartés.
+function goalLines(goal) {
+  const seen = new Set();
+  return String(goal || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•–]|\d+[.)])\s*/, '').trim())
+    .filter(l => l && !seen.has(l.toLowerCase()) && seen.add(l.toLowerCase()));
+}
+
+// importSprintGoal alimente les objectifs de l'équipe avec l'objectif du sprint actif saisi dans Jira.
+// Les objectifs importés d'un sprint précédent sont retirés (ils restent dans les photos et l'historique) ;
+// une ligne retirée dans Jira supprime son objectif s'il n'a pas été touché dans l'outil, sinon elle est signalée.
+// Les objectifs créés à la main ne sont jamais modifiés.
+function importSprintGoal(t, sprint, now = nowISO()) {
+  const lines = goalLines(sprint.goal);
+  t.objectives = (t.objectives || []).filter(o => !o.jiraSprintId || o.jiraSprintId === sprint.id);
+  const touched = o => o.achievedAt || (o.comments || []).length || (o.history || []).length || o.weather !== o.initialWeather || o.title !== o.jiraGoal;
+  t.objectives = t.objectives.filter(o => !o.jiraSprintId || lines.includes(o.jiraGoal) || touched(o));
+  for (const o of t.objectives) {
+    if (!o.jiraSprintId) continue;
+    o.jiraGoalRemoved = !lines.includes(o.jiraGoal);
+    if (o.dueAuto && sprint.end && o.dueDate !== sprint.end) o.dueDate = sprint.end; // fin de sprint déplacée dans Jira
+  }
+  for (const line of lines) {
+    if (t.objectives.some(o => o.jiraSprintId === sprint.id && o.jiraGoal === line)) continue;
+    t.objectives.push({ id: newID(), title: line, weather: 'soleil', initialWeather: 'soleil', dueDate: sprint.end || '', dueAuto: true,
+      createdAt: now, history: [], comments: [], jiraSprintId: sprint.id, jiraGoal: line });
+  }
 }
 
 // Jours ouvrés écoulés depuis une date (AAAA-MM-JJ) jusqu'à aujourd'hui inclus, la date elle-même exclue.
@@ -287,5 +316,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, workdaysSince, stalledDays,
-  applySync, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, goalLines, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };

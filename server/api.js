@@ -714,6 +714,7 @@ class App {
       if (!trim(body.dueDate)) throw bad("La date d'échéance est obligatoire.");
       if (trim(body.dueDate) !== o.dueDate) o.history.push({ at: now, field: 'échéance', from: o.dueDate, to: trim(body.dueDate) });
       o.dueDate = trim(body.dueDate);
+      o.dueAuto = false; // échéance choisie à la main : plus recalée sur la fin du sprint Jira
     }
     this.save();
     return o;

@@ -218,6 +218,10 @@ textarea { min-height: 70px; resize: vertical; }
 .timeline tr.epic td { text-align: left; background: #f3eefa; border-top: 2px solid #6b3fa0; padding: 6px 8px; cursor: pointer; color: #1c2433; }
 .timeline tr.epic.none td { background: #eef1f6; border-top-color: #d9dee8; }
 .timeline tr.in-epic td:first-child { box-shadow: inset 3px 0 0 #6b3fa0; }
+.epic-w { font-weight: 600; white-space: nowrap; }
+.epic-dist { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.synthese .epic-meteo { font-weight: 600; color: #4a5568; }
+.synthese .epic-meteo .epic-dist { color: #6b7385; }
 .timeline .fold-icon { display: inline-block; width: 1em; color: #6b7385; }
 .photos-list { display: flex; gap: 8px; flex-wrap: wrap; }
 
