@@ -68,8 +68,17 @@ function record(s, field, from, to, at = nowISO()) {
 
 const openAlerts = s => (s.alerts || []).filter(a => !a.resolvedAt);
 
-// Un sujet est terminé s'il a été marqué comme tel dans l'outil ou si son ticket est terminé dans Jira.
-const isDone = s => s.status === 'termine' || !!s.jiraDone;
+// Un sujet est terminé s'il a été marqué comme tel dans l'outil, si son ticket est terminé dans Jira, ou
+// (sous-tâche) si son ticket parent est terminé (doneByParent, calculé à l'affichage).
+const isDone = s => s.status === 'termine' || !!s.jiraDone || !!s.doneByParent;
+
+// Une sous-tâche est considérée terminée dès que son ticket parent l'est, même si elle est restée ouverte dans
+// Jira (oubli fréquent). `byKey` : sujets de l'équipe par clé Jira.
+function doneByParent(s, byKey) {
+  if (!isSubtaskType(s.jiraType) || isDone(s)) return false;
+  const p = byKey.get(s.jiraParent);
+  return !!p && isDone(p);
+}
 
 // applySync intègre le sprint affiché et ses tickets ; renvoie les assignés absents de la liste des membres (MEP-02).
 function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
@@ -342,6 +351,6 @@ function buildPhoto(c, t, now, syncWarning) {
 
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
-  rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, workdaysSince, stalledDays,
+  rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
   applySync, importSprintGoal, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };

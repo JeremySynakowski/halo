@@ -268,16 +268,19 @@ class App {
 
     const subjects = [];
     const typeCount = {};
+    const byKey = new Map((t.subjects || []).filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
     for (const s of t.subjects || []) {
       if (!L.inSprint(s, t)) continue;
       if (s.jiraType) typeCount[s.jiraType] = (typeCount[s.jiraType] || 0) + 1;
-      if (L.shownType(s, t)) subjects.push({ ...s, stalledDays: L.stalledDays(s, today, this.st.d.stallDays), move: L.moveSince(s, moveRef) });
+      if (!L.shownType(s, t)) continue;
+      const v = { ...s, doneByParent: L.doneByParent(s, byKey) };
+      subjects.push({ ...v, stalledDays: L.stalledDays(v, today, this.st.d.stallDays), move: L.moveSince(s, moveRef) });
     }
     const issueTypes = Object.keys(typeCount).sort()
       .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
 
     out.active = {
-      prevWeather, moveRef, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
+      prevWeather, moveRef, epicProgress: t.epicProgress || {}, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
       members: t.members || [], objectives: this.objectivesView(t, prev), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };
@@ -453,6 +456,13 @@ class App {
       sprint = t.selectedSprintId ? await j.sprint(t.selectedSprintId, signal) : await j.activeSprint(t.boardId, signal);
       if (sprint) issues = await j.sprintIssues(sprint.id, signal);
     } catch (e) { err = e; }
+    // Avancement des epics du sprint : facultatif, un échec ne fait pas échouer la synchronisation.
+    const epicProgress = {};
+    if (!err) {
+      for (const key of new Set(issues.map(i => i.epic && i.epic.key).filter(Boolean))) {
+        try { epicProgress[key] = await j.epicProgress(t.boardId, key, signal); } catch (e) { console.error(`avancement de l'epic ${key} indisponible :`, e.message); }
+      }
+    }
     const t2 = team(this.st.client(cid), tid);
     if (!t2) throw bad('Équipe supprimée pendant la synchronisation.');
     if (err) {
@@ -462,6 +472,7 @@ class App {
     }
     const before = new Set((t2.subjects || []).filter(s => s.status === 'hors_sprint').map(s => s.jiraKey));
     const missing = L.applySync(t2, this.st.client(cid).jiraUrl, sprint, issues);
+    t2.epicProgress = { ...(t2.epicProgress || {}), ...epicProgress };
     const left = (t2.subjects || []).filter(s => s.status === 'hors_sprint' && !before.has(s.jiraKey)).map(s => s.jiraKey);
     if (left.length) console.info(`Synchronisation (${issues.length} tickets reçus) : sortis du sprint ${left.join(', ')}`);
     this.save();

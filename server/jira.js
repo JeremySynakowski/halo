@@ -27,6 +27,9 @@ function statusSince(changelog, categoryChange) {
   return dateOnly(since);
 }
 
+// Types pris en compte dans l'avancement d'une epic : user stories, bugs et enablers, quelle que soit la langue.
+const PROGRESS_TYPES = /story|r[ée]cit|histoire|bug|bogue|anomalie|enabler|habilitant|facilitateur/i;
+
 // changelog (demandé à part) : date du dernier changement de statut ; flagged : drapeau « signalé » du board.
 // epic : lien d'epic des projets classiques (API Agile) ; ailleurs, l'epic est le parent de niveau 1.
 const ISSUE_FIELDS = 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,parent,flagged,epic';
@@ -130,6 +133,34 @@ class JiraClient {
       start += values.length;
     }
     return all;
+  }
+
+  // Avancement d'une epic : ses US, bugs et enablers terminés sur l'ensemble de ses US, bugs et enablers (tous sprints
+  // et backlog confondus ; tâches et sous-tâches exclues). JQL « parent » (Jira Cloud) ; à défaut « Epic Link » (Data Center).
+  async epicProgress(board, epicKey, signal) {
+    let jql = `parent = ${epicKey}`;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        let done = 0, total = 0;
+        for (let start = 0; start < 1000;) {
+          const q = new URLSearchParams({ jql, fields: 'status,issuetype', maxResults: '100', startAt: String(start) });
+          const page = await this.get(`/rest/agile/1.0/board/${board}/issue?${q}`, signal);
+          const issues = page.issues || [];
+          for (const is of issues) {
+            const f = is.fields || {};
+            if (!f.issuetype || f.issuetype.subtask || !PROGRESS_TYPES.test(f.issuetype.name || '')) continue;
+            total++;
+            if (f.status && f.status.statusCategory && f.status.statusCategory.key === 'done') done++;
+          }
+          start += issues.length;
+          if (issues.length === 0 || start >= (page.total || 0)) break;
+        }
+        return { done, total };
+      } catch (e) {
+        if (attempt || !(e instanceof JiraError) || e.status < 400 || e.status >= 500 || e.status === 401 || e.status === 403) throw e;
+        jql = `"Epic Link" = ${epicKey}`;
+      }
+    }
   }
 
   async activeSprint(board, signal) {

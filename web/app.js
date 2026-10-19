@@ -354,7 +354,7 @@ function byJiraRank(x, y) {
 }
 
 // Terminé dans l'outil ou dans Jira (statut de la catégorie « Terminé »).
-function isDone(s) { return s.status === 'termine' || !!s.jiraDone || !!s.done; }
+function isDone(s) { return s.status === 'termine' || !!s.jiraDone || !!s.done || !!s.doneByParent; }
 // Un ticket clos au statut Jira « Ignoré » s'affiche « Ignoré » ; sinon « Terminé ».
 function isIgnored(status) { return /ignor/i.test(status || ''); }
 function doneChip(status) { return isIgnored(status) ? '<span class="chip ignored">⊘ Ignoré</span>' : '<span class="chip done">✓ Terminé</span>'; }
@@ -363,7 +363,8 @@ function doneTag(status) { return isIgnored(status) ? '<span class="done-tag ign
 
 // Ticket clos dans Jira : statut « Terminé(e) » ou « Ignoré », ou tout statut de la catégorie « Terminé ».
 // Ces sujets sont masqués du tableau (ils restent dans l'historique).
-function closedInJira(s) { return !!s.jiraDone || /termin|ignor/i.test(s.jiraStatus || ''); }
+// Une sous-tâche dont le ticket parent est terminé l'est aussi (doneByParent), même restée ouverte dans Jira.
+function closedInJira(s) { return !!s.jiraDone || !!s.doneByParent || /termin|ignor/i.test(s.jiraStatus || ''); }
 
 // Sujets du tableau avant les filtres de météo, de statut et de type.
 // Les tickets clos dans Jira et ceux sortis du sprint sont masqués tant qu'on ne demande pas à les voir.
@@ -637,7 +638,7 @@ function sprintRowsHTML(list, a, today) {
     return subjectRow(s, a, today, !!s.jiraParent && group.some(p => p.jiraKey === s.jiraParent), kids, collapsed.has(s.jiraKey), inEpic);
   };
   const byKey = new Map(a.subjects.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
-  const rows = group => epicRowsHTML(nestChildren(group), group, byKey, collapsed, row);
+  const rows = group => epicRowsHTML(nestChildren(group), group, byKey, collapsed, row, a);
   if (!S.group) return rows(list);
   const inList = new Map(list.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
   const placed = list.map(s => ({ ...s, jiraStatus: placingStatus(s, inList) }));
@@ -666,6 +667,20 @@ function epicWeatherIcon(items) {
   return `<span title="Epic : ${W[worst].l} (la plus grave de ${open.length} ticket(s))">${W[worst].i}</span>`;
 }
 
+// Barre d'avancement d'une epic : US, bugs et enablers terminés / US, bugs et enablers de l'epic dans Jira (tous sprints
+// confondus ; tâches et sous-tâches exclues) ; à défaut, parmi ceux du sprint. Le pourcentage s'affiche au survol.
+function epicProgressHTML(key, a) {
+  const jira = (a.epicProgress || {})[key];
+  // Repli : tous les tickets du sprint rattachés à l'epic, y compris les terminés masqués du tableau.
+  const byKey = new Map(a.subjects.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
+  const open = a.subjects.filter(s => s.status !== 'archive' && ['us', 'bug', 'enabler'].includes(ticketKind(s.jiraType)) && epicOf(s, byKey)?.key === key);
+  const p = jira && jira.total ? jira : { done: open.filter(s => isDone(s) || closedInJira(s)).length, total: open.length };
+  if (!p.total) return '';
+  const pct = Math.round((100 * p.done) / p.total);
+  const tip = `Avancement de l'epic : ${pct} % (${p.done} US, bug(s) ou enabler(s) terminé(s) sur ${p.total}${jira && jira.total ? ', tous sprints confondus' : ' dans ce sprint'})`;
+  return `<span class="epic-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(tip)}" title="${esc(tip)}"><span style="width:${pct}%"></span></span>`;
+}
+
 // Epic d'un sujet : la sienne, sinon celle de son parent (une sous-tâche hérite de l'epic de sa story).
 function epicOf(s, byKey) {
   for (let x = s, i = 0; x && i < 5; x = byKey.get(x.jiraParent), i++) if (x.jiraEpic?.key) return x.jiraEpic;
@@ -676,7 +691,7 @@ function epicOf(s, byKey) {
 // sous « Sans epic ». Un ticket et ses sous-tâches forment un bloc indivisible. Une epic présente elle-même dans la
 // liste n'a pas d'en-tête : ses tickets sont ses enfants.
 const NO_EPIC = '__sans_epic__';
-function epicRowsHTML(nested, group, byKey, collapsed, row) {
+function epicRowsHTML(nested, group, byKey, collapsed, row, a) {
   if (!S.byEpic) return nested.map(s => row(s, group)).join('');
   const keys = new Set(group.map(s => s.jiraKey).filter(Boolean));
   const units = [];
@@ -701,7 +716,7 @@ function epicRowsHTML(nested, group, byKey, collapsed, row) {
     const folded = collapsed.has(key);
     return header(key, label, items.length, folded) + (folded ? '' : items.map(s => row(s, group, key !== NO_EPIC)).join(''));
   };
-  return [...blocks].map(([k, b]) => block(k, `${epicWeatherHTML(b.items, s => isDone(s) || closedInJira(s))} <span class="epic-sep"></span> ${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b>`, b.items)).join('')
+  return [...blocks].map(([k, b]) => block(k, `${epicWeatherHTML(b.items, s => isDone(s) || closedInJira(s))} <span class="epic-sep"></span> ${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b> ${epicProgressHTML(k, a)}`, b.items)).join('')
     + (loose ? block(NO_EPIC, '<b>Sans epic</b>', loose.items) : '');
 }
 
@@ -721,7 +736,7 @@ function subjectRow(s, a, today, child = false, kids = 0, folded = false, inEpic
       <div class="stitle">${esc(s.title)}</div>
       ${kids ? `<button class="btn link small fold" aria-expanded="${!folded}">${folded ? '▸' : '▾'} ${kids} sous-tâche(s)${folded ? ' masquée(s)' : ''}</button>` : ''}
       <div class="row" style="margin-top:4px;gap:4px">
-        ${done ? doneChip(s.jiraStatus) : ''}
+        ${done ? (s.doneByParent ? '<span class="chip done" title="Considérée terminée car son ticket parent est terminé, même si elle est restée ouverte dans Jira">✓ Terminé (parent terminé)</span>' : doneChip(s.jiraStatus)) : ''}
         ${typeChip(s.jiraType)}
         ${s.jiraStatus ? `<span class="chip">${esc(s.jiraStatus)}</span>` : ''}
         ${s.status === 'hors_sprint' ? '<span class="chip out">↪ Sorti du sprint</span>' : ''}

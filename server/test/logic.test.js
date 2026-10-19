@@ -200,3 +200,15 @@ test('mouvements Jira : statut quitté → statut actuel depuis le dernier daily
   assert.deepEqual(p.changes.closed, ['A-2 A-2']);
   assert.deepEqual(p.changes.added, ['A-3 A-3']);
 });
+
+test("sous-tâches : terminées dès que leur ticket parent l'est, même ouvertes dans Jira", () => {
+  const parent = { jiraKey: 'A-1', jiraType: 'Story', status: 'actif', jiraDone: true };
+  const sub = { jiraKey: 'A-2', jiraType: 'Sous-tâche', jiraParent: 'A-1', status: 'actif', jiraDone: false, jiraStatusCategory: 'indeterminate', jiraStatusSince: '2030-01-01' };
+  const byKey = new Map([['A-1', parent], ['A-2', sub]]);
+  assert.equal(L.doneByParent(sub, byKey), true);
+  assert.equal(L.stalledDays({ ...sub, doneByParent: true }, '2030-01-10', 3), 0); // plus signalée comme stagnante
+  assert.equal(L.doneByParent(sub, new Map([['A-1', { ...parent, jiraDone: false }]])), false);
+  assert.equal(L.doneByParent(sub, new Map([['A-1', { ...parent, jiraDone: false, status: 'termine' }]])), true); // terminé dans l'outil
+  assert.equal(L.doneByParent({ ...sub, jiraType: 'Story' }, byKey), false); // seulement les sous-tâches
+  assert.equal(L.doneByParent(sub, new Map()), false); // parent inconnu
+});
