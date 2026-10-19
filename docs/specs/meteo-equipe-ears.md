@@ -291,6 +291,8 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | JIR-19 | Tant que | Tant qu'un ticket du sprint porte le drapeau « signalé » dans Jira, le système doit l'indiquer sur le sujet dans le tableau. |
 | JIR-20 | Tant que | Tant qu'un ticket dans un statut de la catégorie « En cours » n'a pas changé de statut depuis un nombre de jours ouvrés réglable par le Scrum Master (3 par défaut), le système doit l'indiquer sur le sujet et proposer au Scrum Master de créer une alerte, sans modifier la météo du sujet. Les tickets signalés sans alerte ouverte sont proposés de la même façon ; une suggestion peut être ignorée pour la journée. |
 | JIR-21 | Permanente | Le système doit indiquer sur chaque sujet du tableau son changement de statut Jira depuis la dernière photo d'un jour précédent (à défaut, depuis le début du jour ouvré précédent) sous la forme « statut quitté → statut actuel », et faire figurer dans la rubrique « Ce qui a changé » de la synthèse les tickets terminés, ceux qui ont changé de statut et ceux arrivés dans le sprint depuis la photo précédente. |
+| JIR-22 | Si / alors | Si la fin estimée d'une epic du sprint dépasse sa date d'échéance Jira, ou si cette échéance est passée alors que l'epic n'est pas terminée, alors le système doit le signaler sur la ligne de l'epic au tableau, dans le bandeau « À évoquer au daily » (signalement qui peut être ignoré pour la journée), dans la synthèse du jour et dans la rétrospective. |
+| JIR-23 | Permanente | Le système doit afficher l'évolution du périmètre de chaque epic (nombre d'US, bugs et enablers) depuis la première photo du sprint : au survol de sa barre d'avancement et dans la rétrospective. |
 
 ## 5. Exigences non fonctionnelles (NFR)
 

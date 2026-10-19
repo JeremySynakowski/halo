@@ -225,3 +225,12 @@ test("prévision de fin d'epic : rythme réel en jours ouvrés, sprint en cours 
   assert.equal(L.epicForecast({ done: 2, total: 6, doneDates: [] }, closed, sprint, '2030-02-15').daysLeft, null); // aucun ticket clos récemment
   assert.equal(L.epicForecast({ done: 5, total: 5, doneDates: [] }, [], sprint, '2030-02-15').daysLeft, 0); // terminée
 });
+
+test("retard d'epic : échéance passée, ou fin estimée après l'échéance", () => {
+  const p = { done: 2, total: 6 };
+  assert.deepEqual(L.epicDelay(p, { endDate: '2030-02-22' }, '2030-02-15', '2030-02-11'), { days: 5, dueDate: '2030-02-15' });
+  assert.equal(L.epicDelay(p, { endDate: '2030-02-14' }, '2030-02-15', '2030-02-11'), null); // dans les temps
+  assert.deepEqual(L.epicDelay(p, null, '2030-02-08', '2030-02-11'), { overdue: true, dueDate: '2030-02-08' });
+  assert.equal(L.epicDelay({ done: 6, total: 6 }, null, '2030-02-08', '2030-02-11'), null); // terminée
+  assert.equal(L.epicDelay(p, { endDate: '2030-02-22' }, '', '2030-02-11'), null); // pas d'échéance
+});

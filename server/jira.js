@@ -168,6 +168,12 @@ class JiraClient {
     }
   }
 
+  // Date d'échéance d'un ticket (celle d'une epic, pour la comparer à sa fin estimée).
+  async dueDate(key, signal) {
+    const is = await this.get(`/rest/agile/1.0/issue/${encodeURIComponent(key)}?fields=duedate`, signal);
+    return (is.fields && is.fields.duedate) || '';
+  }
+
   async activeSprint(board, signal) {
     const page = await this.get(`/rest/agile/1.0/board/${board}/sprint?state=active`, signal);
     const v = (page.values || [])[0];

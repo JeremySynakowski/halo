@@ -280,7 +280,7 @@ class App {
       .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
 
     out.active = {
-      prevWeather, moveRef, epicProgress: t.epicProgress || {}, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
+      prevWeather, moveRef, epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
       members: t.members || [], objectives: this.objectivesView(t, prev), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };
@@ -466,7 +466,11 @@ class App {
     for (const key of epicKeys) {
       try {
         const p = await j.epicProgress(t.boardId, key, signal);
-        epicProgress[key] = { done: p.done, total: p.total, forecast: L.epicForecast(p, closedSprints, sprint, L.dateStr(new Date())) };
+        let dueDate = '';
+        try { dueDate = await j.dueDate(key, signal); } catch (e) { console.error(`échéance de l'epic ${key} indisponible :`, e.message); }
+        const today = L.dateStr(new Date());
+        const forecast = L.epicForecast(p, closedSprints, sprint, today);
+        epicProgress[key] = { done: p.done, total: p.total, dueDate, forecast, delay: L.epicDelay(p, forecast, dueDate, today) };
       } catch (e) { console.error(`avancement de l'epic ${key} indisponible :`, e.message); }
     }
     const t2 = team(this.st.client(cid), tid);
@@ -819,6 +823,15 @@ class App {
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="meteo-equipe-historique.csv"' });
     res.end('﻿' + rows.map(r => r.map(esc).join(';')).join('\r\n') + '\r\n');
   }
+}
+
+// Nombre de tickets (US, bugs, enablers) de chaque epic à la première photo du sprint affiché qui le mentionne :
+// sert à montrer l'évolution du périmètre depuis le début du sprint.
+function epicScopeStart(t) {
+  const out = {};
+  const ps = (t.photos || []).filter(p => !p.replaced && t.sprint && p.sprintId === t.sprint.id).sort((a, b) => (a.date < b.date ? -1 : 1));
+  for (const p of ps) for (const [k, e] of Object.entries(p.epicProgress || {})) if (!(k in out) && e.total) out[k] = e.total;
+  return out;
 }
 
 function photoOn(t, date) { return (t.photos || []).findIndex(p => p.date === date && !p.replaced); }

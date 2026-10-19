@@ -276,6 +276,8 @@ main { padding-bottom: 36px; }
 .synthese .s-progress { margin-left: 8px; color: #4a5568; font-weight: 600; white-space: nowrap; }
 .synthese .s-progress .bar { display: inline-block; width: 70px; height: 7px; vertical-align: middle; border: 1px solid #b9c0cc; border-radius: 4px; overflow: hidden; background: #fff; }
 .synthese .s-progress .bar > span { display: block; height: 100%; background: #2e9e4f; }
+.synthese .s-delay { margin-left: 6px; color: #b03a26; font-weight: 700; white-space: nowrap; }
+.timeline .late { color: #c0392b; font-weight: 600; }
 .synthese .s-progress .detail { font-weight: 400; color: #6b7385; }
 .timeline td.forecast { white-space: normal; text-align: left; max-width: 340px; font-size: .85rem; }
 .synthese .s-subjects .epic-key { font-weight: 700; letter-spacing: .02em; }

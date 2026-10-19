@@ -461,11 +461,26 @@ function suggestions(a) {
   return a.subjects.filter(s => s.status === 'actif' && !isDone(s) && !closedInJira(s) && stallReason(s)
     && !(s.alerts || []).some(x => !x.resolvedAt) && !ignored.includes(s.id));
 }
-function suggestionsHTML(list) {
-  if (!list.length) return '';
-  return `<div class="banner suggest"><b>💡 ${list.length} ticket(s) n'avancent plus</b> <span class="muted small">— à évoquer au daily ; créez une alerte si besoin.</span>
+// Epics du tableau en retard prévisible sur leur échéance, non écartées aujourd'hui.
+function lateEpics(a) {
+  const ignored = ignoredToday();
+  const byKey = new Map(a.subjects.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
+  const epics = new Map();
+  for (const s of a.subjects) {
+    const e = s.status === 'actif' && epicOf(s, byKey);
+    if (e && (a.epicProgress || {})[e.key]?.delay && !ignored.includes('epic:' + e.key)) epics.set(e.key, e);
+  }
+  return [...epics.values()].map(e => ({ ...e, delay: a.epicProgress[e.key].delay }));
+}
+function suggestionsHTML(list, epics = []) {
+  if (!list.length && !epics.length) return '';
+  return `<div class="banner suggest"><b>💡 À évoquer au daily</b>
+    ${list.length ? `<div class="small" style="margin-top:4px">${list.length} ticket(s) n'avancent plus — créez une alerte si besoin :</div>
     <ul>${list.map(s => `<li data-sug="${s.id}">${keyBadge(s.jiraKey, s.jiraType, s.jiraUrl)} ${esc(s.title)} <span class="muted small">· ${esc(stallReason(s))}</span>
-      <button class="btn small" data-sug-alert>⚠️ Créer l'alerte</button><button class="btn link small" data-sug-ignore>Ignorer aujourd'hui</button></li>`).join('')}</ul></div>`;
+      <button class="btn small" data-sug-alert>⚠️ Créer l'alerte</button><button class="btn link small" data-sug-ignore>Ignorer aujourd'hui</button></li>`).join('')}</ul>` : ''}
+    ${epics.length ? `<div class="small" style="margin-top:6px">${epics.length} epic(s) en retard prévisible sur leur échéance :</div>
+    <ul>${epics.map(e => `<li data-sug-epic="${esc(e.key)}">${keyBadge(e.key, 'Epic', e.url)} ${esc(e.summary)} <span class="muted small">· ${esc(delayText(e.delay, true))}</span>
+      <button class="btn link small" data-sug-ignore>Ignorer aujourd'hui</button></li>`).join('')}</ul>` : ''}</div>`;
 }
 
 function renderBoard() {
@@ -526,7 +541,7 @@ function renderBoard() {
         <button class="btn cfg" id="typesBtn" title="Types de tickets Jira affichés">🏷️ ${typesLabel(a)}</button>
         <button class="btn" id="addSubject">＋ Sujet</button>
       </div>
-      ${suggestionsHTML(suggestions(a))}
+      ${suggestionsHTML(suggestions(a), lateEpics(a))}
       ${list.length ? `<table class="subjects"><thead><tr>
         <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th style="width:30%">Objectif du jour</th><th>Date cible</th><th></th>
       </tr></thead><tbody>${rowsHTML(list, a, today)}</tbody></table>`
@@ -558,6 +573,9 @@ function renderBoard() {
     }));
     $('[data-sug-ignore]', li).addEventListener('click', () => { savePref('ignore.' + S.state.today, JSON.stringify([...ignoredToday(), s.id])); renderBoard(); });
   });
+  $$('[data-sug-epic]').forEach(li => $('[data-sug-ignore]', li).addEventListener('click', () => {
+    savePref('ignore.' + S.state.today, JSON.stringify([...ignoredToday(), 'epic:' + li.dataset.sugEpic])); renderBoard();
+  }));
   if (a.photoTodayId) photoThumb(a.photoTodayId);
   $('#toggleClosed')?.addEventListener('click', () => { S.showClosed = !S.showClosed; renderBoard(); });
   $('#toggleOut')?.addEventListener('click', () => { S.showOut = !S.showOut; renderBoard(); });
@@ -677,7 +695,10 @@ function epicProgressHTML(key, a) {
   const p = jira && jira.total ? jira : { done: open.filter(s => isDone(s) || closedInJira(s)).length, total: open.length };
   if (!p.total) return '';
   const pct = Math.round((100 * p.done) / p.total);
-  const tip = `Avancement de l'epic : ${pct} % (${p.done} US, bug(s) ou enabler(s) terminé(s) sur ${p.total}${jira && jira.total ? ', tous sprints confondus' : ' dans ce sprint'})${jira?.forecast ? '\n' + forecastText(jira.forecast) : ''}`;
+  const tip = `Avancement de l'epic : ${pct} % (${p.done} US, bug(s) ou enabler(s) terminé(s) sur ${p.total}${jira && jira.total ? ', tous sprints confondus' : ' dans ce sprint'})`
+    + (jira && jira.total ? `\nPérimètre : ${scopeText(jira.total, (a.epicScopeStart || {})[key])}` : '')
+    + (jira?.forecast ? '\n' + forecastText(jira.forecast) : '')
+    + (jira?.dueDate ? `\nÉchéance de l'epic : ${fmtDate(jira.dueDate)}` : '');
   return `<span class="epic-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(tip)}" title="${esc(tip)}"><span style="width:${pct}%"></span></span>`;
 }
 
@@ -688,6 +709,20 @@ function forecastText(f) {
   if (f.daysLeft == null) return 'Pas de fin estimée : aucun ticket de l\'epic clos récemment pour mesurer le rythme';
   const rate = String(f.rate || '< 0,1').replace('.', ',');
   return `Fin estimée : vers le ${fmtDate(f.endDate)} (≈ ${f.daysLeft} jour(s) ouvré(s)) · rythme ${rate} ticket(s) clos par jour ouvré depuis le ${fmtDate(f.since)}`;
+}
+
+// Retard d'une epic sur son échéance Jira, en clair (court pour les pastilles, long pour les infobulles).
+function delayText(d, long = false) {
+  if (!d) return '';
+  if (d.overdue) return long ? `Échéance de l'epic dépassée (${fmtDate(d.dueDate)}) et epic non terminée` : `Échéance dépassée (${fmtDate(d.dueDate)})`;
+  return long ? `Fin estimée ${d.days} jour(s) ouvré(s) après l'échéance de l'epic (${fmtDate(d.dueDate)})` : `+${d.days} j après l'échéance (${fmtDate(d.dueDate)})`;
+}
+function delayChip(d) { return d ? ` <span class="chip late" title="${esc(delayText(d, true))}">⚠️ ${esc(delayText(d))}</span>` : ''; }
+
+// Évolution du périmètre d'une epic depuis la première photo du sprint : « 11 tickets (+3 depuis le début du sprint) ».
+function scopeText(total, start) {
+  if (start == null || start === total) return `${total} ticket(s)`;
+  return `${total} ticket(s) (${total > start ? '+' : ''}${total - start} depuis le début du sprint)`;
 }
 
 // Epic d'un sujet : la sienne, sinon celle de son parent (une sous-tâche hérite de l'epic de sa story).
@@ -725,7 +760,7 @@ function epicRowsHTML(nested, group, byKey, collapsed, row, a) {
     const folded = collapsed.has(key);
     return header(key, label, items.length, folded) + (folded ? '' : items.map(s => row(s, group, key !== NO_EPIC)).join(''));
   };
-  return [...blocks].map(([k, b]) => block(k, `${epicWeatherHTML(b.items, s => isDone(s) || closedInJira(s))} <span class="epic-sep"></span> ${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b> ${epicProgressHTML(k, a)}`, b.items)).join('')
+  return [...blocks].map(([k, b]) => block(k, `${epicWeatherHTML(b.items, s => isDone(s) || closedInJira(s))} <span class="epic-sep"></span> ${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b> ${epicProgressHTML(k, a)}${delayChip((a.epicProgress || {})[k]?.delay)}`, b.items)).join('')
     + (loose ? block(NO_EPIC, '<b>Sans epic</b>', loose.items) : '');
 }
 
@@ -1324,7 +1359,8 @@ function synthRowsHTML(subjects, progress, cells) {
 function synthProgressHTML(e) {
   if (!e || !e.total) return '';
   const pct = Math.round((100 * e.done) / e.total);
-  return ` <span class="s-progress"><span class="bar"><span style="width:${pct}%"></span></span> ${pct} % <span class="detail">(${e.done}/${e.total})</span></span>`;
+  return ` <span class="s-progress"><span class="bar"><span style="width:${pct}%"></span></span> ${pct} % <span class="detail">(${e.done}/${e.total})</span></span>`
+    + (e.delay ? ` <span class="s-delay">⚠️ ${esc(delayText(e.delay))}</span>` : '');
 }
 
 function showSynthese(p, { full = false } = {}) {
@@ -1470,11 +1506,23 @@ function epicRetroHTML(rows, ps, isCurrentSprint) {
     if (a == null) return '<span class="muted">—</span>';
     return a === b ? `${b} %` : `${a} % → <b>${b} %</b> <span class="muted small">(${b - a > 0 ? '+' : ''}${b - a} pts)</span>`;
   };
-  const forecast = key => { const f = isCurrentSprint && (active().epicProgress || {})[key]?.forecast; return f ? esc(forecastText(f).replace(/^Fin estimée : /, '')) : '<span class="muted">—</span>'; };
-  return `<div><h3>Par epic</h3><div class="timeline"><table class="compare"><thead><tr><th>Epic</th><th>Météo</th><th title="Avancement de l'epic (US, bugs et enablers terminés, tous sprints confondus) à la première et à la dernière photo du sprint">Avancement</th><th>Terminés</th><th title="Nombre de jours (photos) où l'epic était en brouillard ou en orage, sur le nombre de photos où elle figure">Jours en difficulté</th>${isCurrentSprint ? '<th>Fin estimée</th>' : ''}</tr></thead>
+  const forecast = key => {
+    const e = isCurrentSprint && (active().epicProgress || {})[key];
+    if (!e?.forecast) return '<span class="muted">—</span>';
+    return esc(forecastText(e.forecast).replace(/^Fin estimée : /, '')) + (e.delay ? `<div class="late">⚠️ ${esc(delayText(e.delay))}</div>` : e.dueDate ? `<div class="muted small">dans les temps (échéance ${fmtDate(e.dueDate)})</div>` : '');
+  };
+  // Périmètre : nombre de tickets de l'epic à la première et à la dernière photo du sprint.
+  const totalAt = (key, list) => { for (const p of list) { const e = (p.epicProgress || {})[key]; if (e && e.total) return e.total; } return null; };
+  const scopeCell = key => {
+    const a = totalAt(key, ps), b = totalAt(key, [...ps].reverse());
+    if (a == null) return '<span class="muted">—</span>';
+    return a === b ? `${b}` : `${a} → <b>${b}</b> <span class="${b > a ? 'late' : 'muted'} small">(${b > a ? '+' : ''}${b - a})</span>`;
+  };
+  return `<div><h3>Par epic</h3><div class="timeline"><table class="compare"><thead><tr><th>Epic</th><th>Météo</th><th title="Avancement de l'epic (US, bugs et enablers terminés, tous sprints confondus) à la première et à la dernière photo du sprint">Avancement</th><th title="Nombre d'US, bugs et enablers de l'epic à la première et à la dernière photo du sprint : une hausse signale des tickets ajoutés en cours de route">Périmètre</th><th>Terminés</th><th title="Nombre de jours (photos) où l'epic était en brouillard ou en orage, sur le nombre de photos où elle figure">Jours en difficulté</th>${isCurrentSprint ? '<th>Fin estimée</th>' : ''}</tr></thead>
     <tbody>${[...epics.values()].map(e => `<tr><td>${keyBadge(e.epic.key, 'Epic')} ${esc(e.epic.summary)}</td>
       <td>${epicWeatherHTML(e.items.map(s => ({ ...(last.get(s.id) || s), done: s.done })))}</td>
       <td>${progressCell(e.epic.key)}</td>
+      <td>${scopeCell(e.epic.key)}</td>
       <td>${e.items.filter(s => s.done).length} / ${e.items.length}</td>
       <td title="Jours où au moins un ticket en cours de l'epic était en brouillard ou en orage, sur les jours où l'epic figure dans la photo">${hardDays(e.items)}</td>
       ${isCurrentSprint ? `<td class="forecast">${forecast(e.epic.key)}</td>` : ''}</tr>`).join('')}</tbody></table></div></div>`;

@@ -202,6 +202,15 @@ function epicForecast(progress, closedSprints, sprint, today) {
   return { rate: Math.round(rate * 10) / 10, remaining, daysLeft, endDate: addWorkdays(today, daysLeft), since };
 }
 
+// Retard d'une epic sur son échéance Jira : { overdue: true } si l'échéance est passée et l'epic pas terminée ;
+// { days } (jours ouvrés) si la fin estimée dépasse l'échéance ; null sinon (pas d'échéance, terminée, dans les temps).
+function epicDelay(progress, forecast, dueDate, today) {
+  if (!dueDate || !progress || progress.done >= progress.total) return null;
+  if (dueDate < today) return { overdue: true, dueDate };
+  if (forecast && forecast.endDate && forecast.endDate > dueDate) return { days: workdaysSince(dueDate, forecast.endDate), dueDate };
+  return null;
+}
+
 // Date (AAAA-MM-JJ) située n jours ouvrés après une date.
 function addWorkdays(date, n) {
   const d = new Date(date + 'T12:00:00Z');
@@ -348,7 +357,7 @@ function buildPhoto(c, t, now, syncWarning) {
   p.epicProgress = {};
   for (const s of p.subjects) {
     const e = s.epic && (t.epicProgress || {})[s.epic.key];
-    if (e && e.total) p.epicProgress[s.epic.key] = { done: e.done, total: e.total };
+    if (e && e.total) p.epicProgress[s.epic.key] = { done: e.done, total: e.total, delay: e.delay || null };
   }
   if (!prev) { p.changes.first = true; return p; }
   p.changes.prevDate = prev.date;
@@ -386,5 +395,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
-  applySync, importSprintGoal, epicForecast, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, epicForecast, epicDelay, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };
