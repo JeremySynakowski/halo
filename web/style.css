@@ -64,6 +64,10 @@ header.top .client { font-weight: 600; padding: 4px 10px; background: var(--pane
 nav.tabs { display: flex; gap: 4px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
 nav.tabs button { border: none; background: none; padding: 10px 14px; cursor: pointer; border-bottom: 3px solid transparent; color: var(--muted); }
 nav.tabs button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+nav.subtabs { display: flex; gap: 6px; padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+nav.subtabs button { border: 1px solid var(--line); background: none; padding: 4px 14px; border-radius: 999px; cursor: pointer; color: var(--muted); font: inherit; }
+nav.subtabs button:hover { color: var(--text); }
+nav.subtabs button.active { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
 main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); padding: 16px; }

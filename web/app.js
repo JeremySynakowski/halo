@@ -46,7 +46,9 @@ const ICONS = {
 };
 const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'} focusable="false">${ICONS[n] || ''}</svg>`;
 
-const S = { state: null, view: 'home', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
+// Sous-onglets de l'onglet « Daily » : ce qui sert pendant le daily (et seul visible en mode présentation).
+const DAILY_VIEWS = [{ k: 'board', label: 'Tableau' }, { k: 'objectives', label: 'Objectifs' }, { k: 'team', label: 'Météo équipe' }];
+const S = { state: null, view: 'home', lastDaily: ['board', 'objectives', 'team'].includes(pref('dailyView', 'board')) ? pref('dailyView', 'board') : 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -211,7 +213,7 @@ setInterval(() => {
   if (document.querySelector('.overlay, .personal-overlay')) return;
   const el = document.activeElement;
   if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
-  if (S.view === 'history') return;
+  if (S.view === 'history' || S.view === 'retro') return;
   api('GET', '/state').then(st => { S.state = st; render(); }).catch(() => {});
 }, 60000);
 async function refresh() { await run(load); }
@@ -256,18 +258,23 @@ function render() {
   </header>
   <nav class="tabs">
     <button data-v="home" class="cfg">Accueil</button>
-    <button data-v="board">Tableau</button>
-    <button data-v="team">Tour de table</button>
-    <button data-v="objectives">Objectifs</button>
+    <button data-v="daily">Daily</button>
+    <button data-v="retro" class="cfg">Rétrospective</button>
     <button data-v="history" class="cfg">Historique</button>
     <button data-v="settings" class="cfg">Paramètres</button>
   </nav>
+  ${DAILY_VIEWS.some(v => v.k === S.view) ? `<nav class="subtabs" aria-label="Daily">${DAILY_VIEWS.map(v => `<button data-sv="${v.k}">${v.label}</button>`).join('')}</nav>` : ''}
   <main id="main"></main>`;
   const topEl = $('header.top'); if (topEl) document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px'); // en-tête des colonnes collé sous l'en-tête
-  if (S.presenting && (S.view === 'home' || S.view === 'history' || S.view === 'settings')) S.view = 'board';
+  if (S.presenting && !DAILY_VIEWS.some(v => v.k === S.view)) S.view = S.lastDaily;
+  if (DAILY_VIEWS.some(v => v.k === S.view)) { S.lastDaily = S.view; savePref('dailyView', S.view); }
   $$('nav.tabs button').forEach(b => {
-    b.classList.toggle('active', b.dataset.v === S.view);
-    b.addEventListener('click', () => { S.view = b.dataset.v; render(); });
+    b.classList.toggle('active', b.dataset.v === S.view || (b.dataset.v === 'daily' && DAILY_VIEWS.some(v => v.k === S.view)));
+    b.addEventListener('click', () => { S.view = b.dataset.v === 'daily' ? S.lastDaily : b.dataset.v; render(); });
+  });
+  $$('nav.subtabs button').forEach(b => {
+    b.classList.toggle('active', b.dataset.sv === S.view);
+    b.addEventListener('click', () => { S.view = b.dataset.sv; render(); });
   });
   $('#clientSel')?.addEventListener('change', e => run(async () => { await api('POST', `/clients/${e.target.value}/activate`); S.view = 'board'; S.historySprint = null; await load(); doSync(true); }));
   $('#teamSel').addEventListener('change', e => {
@@ -285,7 +292,7 @@ function render() {
   $('#photoBtn').addEventListener('click', takePhoto);
   $('#themeBtn').addEventListener('click', () => { savePref('theme', THEMES[theme()].next); applyTheme(); render(); }); // redessine : les graphiques lisent les couleurs à l'affichage
   $('#quitBtn').addEventListener('click', quitApp);
-  ({ home: renderHome, board: renderBoard, team: renderTeam, objectives: renderObjectives, history: renderHistory, settings: renderSettings })[S.view]();
+  ({ home: renderHome, board: renderBoard, team: renderTeam, objectives: renderObjectives, history: renderHistory, retro: () => renderHistory('retro'), settings: renderSettings })[S.view]();
 }
 
 window.addEventListener('resize', () => { const t = $('header.top'); if (t) document.documentElement.style.setProperty('--top-h', t.offsetHeight + 'px'); });
@@ -1726,12 +1733,13 @@ function historyRowsHTML(rows, span, row, dayCells) {
     + (loose ? block(NO_EPIC, '<b>Sans epic</b>', loose.items) : '');
 }
 
-async function renderHistory() {
+async function renderHistory(mode = 'history') {
+  const isRetro = mode === 'retro';
   const a = active();
-  $('#main').innerHTML = '<p class="muted">⏳ Chargement de l\'historique…</p>';
+  $('#main').innerHTML = `<p class="muted">⏳ Chargement ${isRetro ? 'de la rétrospective' : 'de l\'historique'}…</p>`;
   let photos;
   try { photos = await api('GET', '/photos'); } catch (e) { return toast(e.message, true); }
-  if (!photos.length) { $('#main').innerHTML = `<div class="card"><h2>Historique</h2>${emptyHTML('Aucune photo pour l\'instant : prenez la première à la fin du prochain daily.', '<button class="btn" id="emptyBoard">Aller au tableau</button>')}</div>`; $('#emptyBoard').addEventListener('click', () => { S.view = 'board'; render(); }); return; }
+  if (!photos.length) { $('#main').innerHTML = `<div class="card"><h2>${isRetro ? 'Rétrospective' : 'Historique'}</h2>${emptyHTML('Aucune photo pour l\'instant : prenez la première à la fin du prochain daily.', '<button class="btn" id="emptyBoard">Aller au tableau</button>')}</div>`; $('#emptyBoard').addEventListener('click', () => { S.view = S.lastDaily; render(); }); return; }
   const sprints = [];
   photos.forEach(p => { const k = `${p.sprintId}|${p.sprintName}`; if (!sprints.find(s => s.k === k)) sprints.push({ k, id: p.sprintId, name: p.sprintName }); });
   sprints.reverse();
@@ -1774,6 +1782,12 @@ async function renderHistory() {
   if (isCurrentSprint) (a.objectives || []).forEach(o => objMap.set(o.id, { id: o.id, title: o.title, dueDate: o.dueDate, achievedAt: o.achievedAt || '' }));
   const objRows = [...objMap.values()];
   const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
+  if (isRetro) {
+    $('#main').innerHTML = `<div class="row" style="margin-bottom:4px"><select id="hs" style="width:auto" aria-label="Sprint">${sprints.map(s => `<option value="${esc(s.k)}" ${s.k === cur.k ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>${retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint)}`;
+    $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
+    $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
+    return;
+  }
   const cell = (d, f) => { const p = byDate[d]; return p ? f(p) : '<span class="empty" title="Pas de photo ce jour">–</span>'; };
 
   $('#main').innerHTML = `
@@ -1810,8 +1824,6 @@ async function renderHistory() {
       </div></div>
     </div>
 
-    ${retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint)}
-
     <div class="card" style="margin-top:16px">
       <h3>Synthèses du sprint</h3>
       <div class="photos-list" style="margin-top:8px">${ps.slice().reverse().map(p => `<button class="btn" data-ph="${p.id}">${ico('camera')}${fmtLong(p.date)}</button>`).join('')}</div>
@@ -1840,7 +1852,6 @@ async function renderHistory() {
   const ov = $('#overview');
   $('#ovPdf').addEventListener('click', () => run(() => exportPDF(ov, `meteo-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
   $('#ovPng').addEventListener('click', () => run(() => exportPNG(ov, `meteo-${slug(a.client.name)}-${slug(cur.name)}.png`)));
-  $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
   $$('[data-ph]').forEach(b => b.addEventListener('click', () => showSynthese(photos.find(p => p.id === b.dataset.ph))));
   $('#cmp').addEventListener('click', () => {
     const p1 = photos.find(p => p.id === $('#c1').value), p2 = photos.find(p => p.id === $('#c2').value);
