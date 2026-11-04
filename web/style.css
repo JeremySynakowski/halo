@@ -74,6 +74,9 @@ main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 .count .n { font-weight: 700; }
 .card .big { font-size: 1.6rem; font-weight: 700; margin: 6px 0 2px; }
 .trend { width: 100%; max-width: 760px; height: auto; display: block; margin-top: 6px; }
+.burndown { margin-bottom: 4px; }
+.bd-key { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; margin: 0 2px 0 6px; }
+.bd-key.ideal { border-top: 2px dashed var(--muted); }
 .trend .pt:hover circle:last-of-type { r: 6; }
 .retro-sections > div { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 .retro-sections h3 { margin-bottom: 8px; }
@@ -326,3 +329,4 @@ main { padding-bottom: 36px; }
 }
 .pts { text-align: center; font-weight: 600; }
 .synthese .s-ok { margin-left: 6px; color: #1e6b33; font-weight: 700; white-space: nowrap; }
+.burndown .late { color: #c0392b; font-weight: 600; }

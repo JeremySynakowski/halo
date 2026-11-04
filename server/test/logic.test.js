@@ -257,3 +257,22 @@ test("prévision de fin d'epic à la vélocité : points restants / points par j
   // Sans vélocité ou sans points restants : repli sur le rythme en tickets.
   assert.equal(L.epicForecast({ done: 1, total: 4, pointsLeft: 0, doneDates: ['2030-02-12'] }, [], { start: '2030-02-11', end: '2030-02-22' }, '2030-02-12', v).mode, undefined);
 });
+
+test('burndown : points restants par jour ouvré face à la droite idéale, sous-tâches et tickets sortis écartés', () => {
+  const sprint = { start: '2026-11-02', end: '2026-11-06' }; // lundi → vendredi
+  const subs = [
+    { jiraKey: 'A-1', jiraType: 'Story', jiraPoints: 5, jiraDone: true, jiraClosedAt: '2026-11-03', status: 'actif' },
+    { jiraKey: 'A-2', jiraType: 'Story', jiraPoints: 3, jiraDone: false, status: 'actif' },
+    { jiraKey: 'A-3', jiraType: 'Sous-tâche', jiraPoints: 8, status: 'actif' },
+    { jiraKey: 'A-4', jiraType: 'Bug', jiraPoints: 2, status: 'hors_sprint' },
+    { jiraKey: 'A-5', jiraType: 'Bug', jiraPoints: null, status: 'actif' },
+  ];
+  const b = L.burndown(subs, sprint, '2026-11-04');
+  assert.equal(b.total, 8);
+  assert.equal(b.remaining, 3);
+  assert.equal(b.unestimated, 1);
+  assert.deepEqual(b.days.map(d => d.remaining), [8, 3, 3, null, null]);
+  assert.deepEqual(b.days.map(d => d.ideal), [8, 6, 4, 2, 0]);
+  assert.equal(L.burndown([], sprint, '2026-11-04'), null);
+  assert.equal(L.burndown(subs, { start: '', end: '' }, '2026-11-04'), null);
+});

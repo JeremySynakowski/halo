@@ -512,6 +512,7 @@ function renderBoard() {
           <p class="muted small" style="margin:6px 0 0">✓ Prise aujourd'hui · cliquez pour l'agrandir. Vous pouvez la reprendre si besoin.</p>`
         : `<p class="muted" style="margin:8px 0 0">${S.state.weekend ? 'Pas de photo le week-end.' : 'Pas encore prise : cliquez sur « Photo du jour » à la fin du daily.'}</p>`}</div>
     </div>
+    ${a.burndown ? `<div class="card" style="margin-bottom:16px"><h3>Burndown du sprint</h3>${burndownHTML(a.burndown, a.velocity)}</div>` : ''}
     <div class="card">
       <div class="row" style="margin-bottom:10px">
         <h2>Sujets du sprint</h2><span class="muted small">(${list.length})</span>
@@ -1320,6 +1321,7 @@ function syntheseHTML(p) {
       <div class="s-card"><h3>Ce qui a changé${ch.prevDate ? ' depuis le ' + fmtDate(ch.prevDate) : ''}</h3>
         ${ch.first ? '<p>Première photo : pas encore de comparaison.</p>' : items.length ? `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p>Aucun changement.</p>'}</div>
     </div>
+    ${p.burndown ? `<div class="s-card" style="margin-bottom:14px"><h3>Burndown du sprint</h3>${burndownHTML(p.burndown, p.velocity, true)}</div>` : ''}
     ${(p.objectives || []).length ? `<div class="s-card objs"><h3>Objectifs</h3><table>
       <thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th class="evo-col">Évolution</th></tr></thead>
       <tbody>${p.objectives.map(o => `<tr${o.achieved ? ' class="achieved"' : ''}><td>${esc(o.title)} ${achievedChip(o)}${o.comment ? `<div class="obj-comment">${esc(o.comment)}</div>` : ''}</td><td class="w">${W[o.weather].i} ${W[o.weather].l}</td>
@@ -1502,6 +1504,37 @@ function teamTrendSVG(avgs) {
     <path d="${line}" fill="none" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>`;
 }
 
+// Burndown du sprint en cours : points restants jour après jour contre la droite idéale, et vélocité de l'équipe.
+function burndownHTML(b, v, light) {
+  if (!b) return '<p class="muted small">Le burndown apparaîtra dès que les tickets du sprint ont une estimation en story points (synchronisation Jira).</p>';
+  // La photo est toujours claire (aperçu, plein écran, PDF) : palette fixe, sinon couleurs du thème.
+  const css = getComputedStyle(document.documentElement);
+  const [accent, border, muted, surface] = light ? ['#2f5bd8', '#d5dbe6', '#4a5568', '#ffffff'] : ['--accent', '--border', '--muted', '--surface'].map(k => css.getPropertyValue(k).trim());
+  const Wd = 640, H = 190, L = 38, R = 24, T = 12, B = 24, n = b.days.length;
+  const x = i => L + (n < 2 ? 0 : (i * (Wd - L - R)) / (n - 1));
+  const y = v => T + ((b.total - v) * (H - T - B)) / b.total;
+  const ticks = [...new Set([0, Math.round(b.total / 2), b.total])];
+  const grid = ticks.map(v => `<line x1="${L}" x2="${Wd - R}" y1="${y(v)}" y2="${y(v)}" stroke="${border}" stroke-width="1"/>
+    <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="${muted}">${v}</text>`).join('');
+  const every = Math.ceil(n / 10);
+  const labels = b.days.map((d, i) => i % every === 0 || i === n - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="${muted}">${fmtShort(d.date)}</text>` : '').join('');
+  const path = pts => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const ideal = path(b.days.map((d, i) => ({ i, v: d.ideal })));
+  const real = b.days.map((d, i) => ({ i, v: d.remaining, date: d.date })).filter(p => p.v != null);
+  const dots = real.map(p => `<g class="pt"><circle cx="${x(p.i)}" cy="${y(p.v)}" r="12" fill="transparent"/><circle cx="${x(p.i)}" cy="${y(p.v)}" r="4" fill="${accent}" stroke="${surface}" stroke-width="2"/>
+    <title>${fmtDate(p.date)} : ${p.v} point(s) restant(s) · idéal ${b.days[p.i].ideal}</title></g>`).join('');
+  const day = b.days.find(d => d.remaining != null && d.date === S.state.today) || [...b.days].reverse().find(d => d.remaining != null);
+  const gap = day ? b.remaining - day.ideal : 0; // > 0 : plus de points restants que prévu
+  const verdict = !day ? '' : gap > 0.5 ? `<b class="late">${Math.round(gap * 10) / 10} point(s) de retard</b> sur la droite idéale` : gap < -0.5 ? `<b>${Math.round(-gap * 10) / 10} point(s) d'avance</b> sur la droite idéale` : '<b>dans la droite idéale</b>';
+  const vel = v ? `Vélocité de l'équipe : <b>${String(v.perSprint).replace('.', ',')} point(s) par sprint</b> <span class="muted">(moyenne des ${v.sprints} dernier(s) sprint(s) terminé(s))</span>`
+    : '<span class="muted">Vélocité : pas encore de sprint terminé avec des points livrés.</span>';
+  return `<div class="burndown"><svg viewBox="0 0 ${Wd} ${H}" class="trend" role="img" aria-label="Burndown du sprint : points restants par jour ouvré">${grid}${labels}
+      <path d="${ideal}" fill="none" stroke="${muted}" stroke-width="1.5" stroke-dasharray="5 4"/>
+      <path d="${path(real)}" fill="none" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>
+    <p class="small" style="margin:6px 0 0">${b.remaining} point(s) restant(s) sur ${b.total} · ${verdict}${b.unestimated ? ` <span class="muted">· ${b.unestimated} ticket(s) sans estimation, non comptés</span>` : ''}</p>
+    <p class="small" style="margin:2px 0 0">${vel} <span class="muted">· <span class="bd-key ideal"></span> idéal <span class="bd-key real"></span> réel</span></p></div>`;
+}
+
 // Lecture de la rétro par epic : météo à la dernière photo, tickets terminés, jours passés en brouillard ou orage.
 function epicRetroHTML(rows, ps, isCurrentSprint) {
   const epics = new Map();
@@ -1569,6 +1602,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
       ${tile('Dates cibles révisées', st.revised, st.revised ? `décalage cumulé : ${st.shift > 0 ? '+' : ''}${st.shift} jour(s)` : 'aucune révision')}
       ${tile('Alertes levées', st.alerts, `sur ${st.photos} photo(s)`)}
     </div>
+    ${isCurrentSprint ? `<h3>Burndown du sprint</h3>${burndownHTML(active().burndown, active().velocity)}` : ''}
     <h3>Météo moyenne de l'équipe, jour après jour</h3>
     ${teamTrendSVG(st.avgs)}
     <div class="retro-sections">

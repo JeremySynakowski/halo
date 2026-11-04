@@ -280,7 +280,7 @@ class App {
       .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
 
     out.active = {
-      prevWeather, moveRef, epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
+      prevWeather, moveRef, velocity: t.velocity || null, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
       members: t.members || [], objectives: this.objectivesView(t, prev), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };
@@ -460,12 +460,12 @@ class App {
     const epicProgress = {};
     const epicKeys = err ? [] : [...new Set(issues.map(i => i.epic && i.epic.key).filter(Boolean))];
     let closedSprints = [];
-    if (epicKeys.length) {
+    if (!err) {
       try { closedSprints = (await j.sprints(t.boardId, signal)).filter(s => s.state === 'closed'); } catch (e) { console.error('sprints terminés indisponibles :', e.message); }
     }
     // Vélocité : story points terminés par les 3 derniers sprints terminés (facultatif, repli sur le rythme en tickets).
     let velocity = null;
-    if (epicKeys.length) {
+    if (!err) {
       try {
         const samples = [];
         for (const sp of closedSprints.filter(x => x.start && x.end).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 5)) {
@@ -496,6 +496,7 @@ class App {
     const before = new Set((t2.subjects || []).filter(s => s.status === 'hors_sprint').map(s => s.jiraKey));
     const missing = L.applySync(t2, this.st.client(cid).jiraUrl, sprint, issues);
     t2.epicProgress = { ...(t2.epicProgress || {}), ...epicProgress };
+    if (velocity) t2.velocity = velocity; // affichée avec le burndown
     const left = (t2.subjects || []).filter(s => s.status === 'hors_sprint' && !before.has(s.jiraKey)).map(s => s.jiraKey);
     if (left.length) console.info(`Synchronisation (${issues.length} tickets reçus) : sortis du sprint ${left.join(', ')}`);
     this.save();

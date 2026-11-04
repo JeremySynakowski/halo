@@ -219,6 +219,33 @@ function teamVelocity(samples) {
   return { perDay: points / days, perSprint: Math.round((10 * points) / used.length) / 10, sprints: used.length };
 }
 
+// Burndown du sprint en story points : points restants à la fin de chaque jour ouvré du sprint (jusqu'à aujourd'hui),
+// face à la droite idéale (total → 0 entre le début et la fin du sprint). Périmètre : tickets du sprint hors
+// sous-tâches et hors tickets sortis du sprint, avec leur estimation actuelle (le périmètre est donc supposé constant :
+// un ticket ajouté en cours de sprint compte dès le premier jour). Un ticket clos avant le début compte comme terminé
+// dès le premier jour. Renvoie null sans dates de sprint ni point estimé.
+// Renvoie { total, remaining, unestimated, days: [{ date, ideal, remaining (null après aujourd'hui) }] }.
+function burndown(subjects, sprint, today) {
+  if (!sprint || !sprint.start || !sprint.end || sprint.end < sprint.start) return null;
+  const inScope = (subjects || []).filter(s => s.jiraKey && !isSubtaskType(s.jiraType) && s.status !== 'hors_sprint' && s.status !== 'archive');
+  const estimated = inScope.filter(s => typeof s.jiraPoints === 'number');
+  const total = estimated.reduce((n, s) => n + s.jiraPoints, 0);
+  if (total <= 0) return null;
+  const dates = [];
+  for (const d = new Date(sprint.start + 'T12:00:00Z'), e = new Date(sprint.end + 'T12:00:00Z'); d <= e; d.setUTCDate(d.getUTCDate() + 1)) {
+    if (d.getUTCDay() % 6 !== 0) dates.push(d.toISOString().slice(0, 10));
+  }
+  if (!dates.length) return null;
+  const doneAt = date => estimated.reduce((n, s) => n + (s.jiraDone && (s.jiraClosedAt || '') <= date ? s.jiraPoints : 0), 0);
+  const steps = Math.max(1, dates.length - 1);
+  const days = dates.map((date, i) => ({
+    date,
+    ideal: Math.round(10 * total * (1 - i / steps)) / 10,
+    remaining: date <= today ? total - doneAt(date) : null,
+  }));
+  return { total, remaining: total - doneAt(today), unestimated: inScope.length - estimated.length, days };
+}
+
 // Début de la période observée d'une epic : début du plus ancien sprint (3 derniers terminés + sprint en cours) où elle a
 // clos un ticket, à défaut début du sprint en cours.
 function epicStart(progress, closedSprints, sprint, today) {
@@ -404,6 +431,9 @@ function buildPhoto(c, t, now, syncWarning) {
     if (!ph.replaced && ph.date < today && (!prev || ph.date > prev.date)) prev = ph;
   }
   p.objectives = objectivesSnapshot(t, prev);
+  // Burndown et vélocité figés à cet instant (carte de la synthèse).
+  p.burndown = t.sprint ? burndown((t.subjects || []).filter(s => inSprint(s, t)), t.sprint, today) : null;
+  p.velocity = t.velocity || null;
   // Avancement des epics présentes dans la photo, figé à cet instant (barre de la synthèse, progression dans la rétro).
   p.epicProgress = {};
   for (const s of p.subjects) {
@@ -446,5 +476,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
-  applySync, importSprintGoal, epicForecast, teamVelocity, epicStart, epicPace, epicDelay, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, epicForecast, teamVelocity, burndown, epicStart, epicPace, epicDelay, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };
