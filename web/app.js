@@ -1089,7 +1089,7 @@ async function importObjectivesPDF(file) {
     : `<span class="chip worse">Mise à jour : ${esc(it.changes.join(', ').replace(/(soleil|nuage|brouillard|orage)/g, w => W[w].i))}</span>`;
   const todo = plan.items.filter(it => it.action !== 'identique').length;
   const src = data.source || {};
-  const m = modal(`<h2>📥 Import d'objectifs</h2>
+  const m = modal(`<h2>${ico('download')} Import d'objectifs</h2>
     <p class="muted small">PDF exporté le ${fmtTime(data.exportedAt)}${src.team ? ` depuis « ${esc(src.team)} »${src.client ? ' (' + esc(src.client) + ')' : ''}` : ''}. Import dans l'équipe « ${esc(active().teamInfo.boardName)} ».</p>
     <table class="subjects"><thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th>Effet</th></tr></thead>
     <tbody>${plan.items.map(it => `<tr><td>${esc(it.title)}</td><td>${W[it.weather].i} ${W[it.weather].l}</td><td>${fmtDate(it.dueDate)}</td><td>${effect(it)}</td></tr>`).join('')}</tbody></table>
@@ -1251,7 +1251,7 @@ async function importTourDeTable(file) {
     remplace: `<span class="chip worse">Remplace ${it.current === 'absent' ? '🏖️ Absent' : W[it.current] ? W[it.current].i + ' ' + W[it.current].l : ''}</span>` })[it.change] || '';
   const row = (it, eff) => `<tr><td>${esc(it.name)}</td><td>${wlabel(it.weather)}${it.needHelp ? ' 🙋' : ''}</td><td class="small">${esc(it.comment)}</td><td>${eff}</td></tr>`;
   const total = plan.updates.length + plan.unknown.length;
-  const m = modal(`<h2>📥 Import du tour de table</h2>
+  const m = modal(`<h2>${ico('download')} Import du tour de table</h2>
     <p class="muted small">Seules les saisies datées d'aujourd'hui (${fmtDate(plan.today)}) sont reprises.</p>
     ${total ? `<table class="subjects"><thead><tr><th>Membre</th><th>Météo</th><th>Commentaire</th><th>Effet</th></tr></thead>
       <tbody>${plan.updates.map(it => row(it, change(it))).join('')}${plan.unknown.map(it => row(it, '<span class="chip alert">Inconnu dans l\'outil</span>')).join('')}</tbody></table>`
@@ -1641,7 +1641,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
     return { sp, st: sp.k === cur.k ? st : sprintStats(sps) };
   });
   return `<div class="card" style="margin-top:16px" id="retro">
-    <div class="row" style="margin-bottom:12px"><h2>🔁 Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}</span>
+    <div class="row" style="margin-bottom:12px"><h2>${ico('sprint')} Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}</span>
       <span class="spacer"></span><button class="btn" id="retroPdf">${ico('download')}PDF</button></div>
     <div class="summary retro-tiles">
       ${tile('Météo de l\'équipe', st.mean == null ? '—' : `${W[avgWeather(st.mean)].i} ${fmtAvg(st.mean)} <span class="muted small">/ 4</span>`,

@@ -32,7 +32,7 @@ h3 { font-size: 1.05rem; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { filter: brightness(1.08); }
-.btn { display: inline-flex; align-items: center; gap: 6px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .ico { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.125em; }
 .ico .f { fill: currentColor; stroke: none; }
 .btn.ghost { border-color: transparent; background: none; color: var(--muted); padding: 7px 9px; }
@@ -333,3 +333,29 @@ main { padding-bottom: 36px; }
 .empty { text-align: center; padding: 28px 16px; color: var(--muted); }
 .empty p { margin: 0 0 14px; font-size: var(--t-md); }
 .empty .row { justify-content: center; }
+
+/* ---- Harmonisation : titres, contrôles, liens-boutons, espacements ---- */
+h1, h2, h3 { font-weight: 600; }
+h2 { font-size: 1.15rem; }
+.summary .card > h3 { font-size: 1.15rem; }
+h2 .ico { width: .95em; height: .95em; color: var(--accent); margin-right: 4px; }
+/* Titre de section suivi d'une description : la description prend la place, les boutons restent à droite */
+.row > h2 + .muted.small { flex: 1 1 260px; min-width: 0; }
+.row > h2 + .muted.small + .spacer { flex: 0 0 0; }
+/* Contrôles : même hauteur, même rayon, même flèche */
+.btn, input[type=text], input[type=password], input[type=email], input[type=url], input[type=date], select { min-height: 36px; }
+.btn.small { min-height: 30px; padding: 4px 10px; }
+.btn.link { min-height: 0; }
+select { appearance: none; -webkit-appearance: none; padding-right: 30px;
+  background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%237b8494' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 6.5 8 10l3.5-3.5'/%3E%3C/svg%3E") no-repeat right 8px center / 14px; }
+select:hover, input:hover:not(:disabled):not(.inline) { border-color: var(--line-strong); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+input[type=checkbox], input[type=radio] { accent-color: var(--accent); margin: 0; flex: none; }
+label.row { align-items: center; }
+td label.row { min-height: 28px; }
+/* Boutons-liens (exports) : mêmes apparence que les boutons */
+a.btn { color: var(--text); text-decoration: none; }
+a.btn.primary { color: var(--on-accent); }
+/* Respiration entre les blocs d'une même carte */
+.burndown { margin-bottom: 20px; }
+.chip { font-size: var(--t-xs); }
