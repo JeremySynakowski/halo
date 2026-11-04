@@ -32,6 +32,15 @@ h3 { font-size: 1.05rem; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { filter: brightness(1.08); }
+.btn { display: inline-flex; align-items: center; gap: 6px; }
+.ico { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.125em; }
+.ico .f { fill: currentColor; stroke: none; }
+.btn.ghost { border-color: transparent; background: none; color: var(--muted); padding: 7px 9px; }
+.btn.ghost:hover { background: var(--panel2); color: var(--text); }
+@keyframes tourne { to { transform: rotate(360deg); } }
+.btn.busy .ico { animation: tourne 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .btn.busy .ico { animation: none; } }
+.btn.ghost.icon .ico { width: 1.15em; height: 1.15em; }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
 .btn.big { padding: 10px 20px; font-size: 1.05rem; font-weight: 600; }
 .btn.link { border: none; background: none; color: var(--accent); padding: 4px 6px; }
@@ -46,6 +55,11 @@ header.top {
 header.top .brand { font-weight: 700; font-size: 1.1rem; }
 .brandline { display: flex; align-items: center; gap: .4em; }
 .brandline .logo { width: 1.35em; height: 1.35em; flex: none; }
+header.top .ident { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+header.top .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+header.top .actions .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+header.top .sync-at { font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
+.sel-ico { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 header.top .client { font-weight: 600; padding: 4px 10px; background: var(--panel2); border-radius: 999px; }
 nav.tabs { display: flex; gap: 4px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
 nav.tabs button { border: none; background: none; padding: 10px 14px; cursor: pointer; border-bottom: 3px solid transparent; color: var(--muted); }

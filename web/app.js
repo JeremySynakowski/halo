@@ -14,10 +14,35 @@ const GRAV = { orage: 0, brouillard: 1, nuage: 2, soleil: 3 };
 function pref(key, def) { try { return localStorage.getItem('meteo.' + key) ?? def; } catch (e) { return def; } }
 function savePref(key, v) { try { localStorage.setItem('meteo.' + key, v); } catch (e) { /* stockage indisponible */ } }
 // Thème : « auto » suit le système, sinon « light » ou « dark » est forcé (data-theme sur <html>, lu aussi par index.html au chargement).
-const THEMES = { auto: { next: 'light', label: '🌓 Auto' }, light: { next: 'dark', label: '☀️ Clair' }, dark: { next: 'auto', label: '🌙 Sombre' } };
+const THEMES = { auto: { next: 'light', label: 'Auto', icon: 'themeAuto' }, light: { next: 'dark', label: 'Clair', icon: 'sun' }, dark: { next: 'auto', label: 'Sombre', icon: 'moon' } };
 const theme = () => (pref('theme', 'auto') in THEMES ? pref('theme', 'auto') : 'auto');
 function applyTheme() { if (theme() === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme(); }
 applyTheme();
+
+// Icônes SVG au trait (grille 16×16, couleur du texte), comme dans Prism. Les emojis de météo restent des emojis : ils font l'identité de Halo.
+const ICONS = {
+  sync: '<path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2v3.5H10"/>',
+  present: '<rect x="1.8" y="2.5" width="12.4" height="8.2" rx="1.2"/><path d="M5.5 13.5h5M8 10.7v2.8"/>',
+  exitPresent: '<path d="M6 2.5v3.5H2.5M10 2.5v3.5h3.5M6 13.5V10H2.5M10 13.5V10h3.5"/>',
+  camera: '<path d="M1.8 5h2.6l1-1.6h5.2l1 1.6h2.6v8H1.8z"/><circle cx="8" cy="8.8" r="2.4"/>',
+  check: '<path d="M3 8.5l3.2 3.2L13 4.8"/>',
+  sun: '<circle cx="8" cy="8" r="2.7"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
+  moon: '<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/>',
+  themeAuto: '<circle cx="8" cy="8" r="6.2"/><path class="f" d="M8 1.8a6.2 6.2 0 0 0 0 12.4z"/>',
+  power: '<path d="M8 1.8v5.6"/><path d="M4.6 4a5.6 5.6 0 1 0 6.8 0"/>',
+  team: '<circle cx="6" cy="5.5" r="2.2"/><path d="M1.8 13c.3-2.4 2-3.8 4.2-3.8s3.9 1.4 4.2 3.8"/><path d="M10.6 3.6a2.2 2.2 0 0 1 0 3.8M12 9.5c1.3.5 2.1 1.7 2.3 3.5"/>',
+  download: '<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7"/><path d="M2.5 13.5h11"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
+  x: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  tag: '<path d="M2 2h6.2l6 6-6.2 6.2-6-6z"/><path d="M5.2 5.2v.1"/>',
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
+  reset: '<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2v3.5H6"/>',
+  warn: '<path d="M8 2.2 14.6 13.6H1.4z"/><path d="M8 6.4v3.4"/><path d="M8 11.8v.1"/>',
+  idea: '<path d="M6 13.5h4M6.3 11.5h3.4"/><path d="M8 1.8a4 4 0 0 0-2.4 7.2c.5.4.7.8.7 1.4v1.1h3.4v-1.1c0-.6.2-1 .7-1.4A4 4 0 0 0 8 1.8z"/>',
+  trophy: '<path d="M4.5 2.5h7v3.5a3.5 3.5 0 0 1-7 0z"/><path d="M4.5 4H2.5v1a2 2 0 0 0 2 2M11.5 4h2v1a2 2 0 0 1-2 2M8 9.5v2.5M5.5 13.5h5"/>',
+  sprint: '<path d="M2.5 8a5.5 5.5 0 0 1 9.6-3.6M13.5 8a5.5 5.5 0 0 1-9.6 3.6"/><path d="M12.4 1.8v2.8H9.6M3.6 14.2v-2.8h2.8"/>',
+};
+const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'} focusable="false">${ICONS[n] || ''}</svg>`;
 
 const S = { state: null, view: 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
@@ -178,24 +203,28 @@ function render() {
   $('#app').innerHTML = `
   <header class="top">
     <span class="brand brandline"><img class="logo" src="logo.svg" alt=""> Halo</span>
-    <span class="client" title="Client actif">${esc(c.name)}${c.archived ? ' (archivé)' : ''}</span>
-    ${clients.length > 1 ? `<select id="clientSel" class="cfg" aria-label="Changer de client" style="width:auto">
-      ${clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-    <select id="teamSel" aria-label="Équipe" style="width:auto;max-width:220px" title="Équipe (board Jira)">
-      ${c.teams.map(t => `<option value="${t.id}" ${t.id === ti.id ? 'selected' : ''}>👥 ${esc(t.boardName)}</option>`).join('')}
-      <option value="__add" class="cfg">＋ Ajouter une équipe…</option></select>
-    <select id="sprintSel" aria-label="Sprint" style="width:auto;max-width:300px" title="Sprint affiché">
-      <option value="0" ${auto ? 'selected' : ''}>🔁 Sprint actif (auto)${auto && sprint ? ' : ' + esc(sprint.name) : ''}</option>
-      ${!auto && sprint ? `<option value="${sprint.id}" selected>${esc(sprint.name)}</option>` : ''}
-    </select>
-    <span class="muted small">${sprint ? `fin le ${fmtDate(sprint.end)}${sprint.state === 'closed' ? ' (terminé)' : sprint.state === 'future' ? ' (à venir)' : ''}` : 'Aucun sprint actif'}</span>
-    <span class="muted small cfg" title="Synchronisation automatique ${S.state.syncMinutes ? 'toutes les ' + S.state.syncMinutes + ' min' : 'désactivée'}">Jira : ${a.lastSync && !a.lastSync.startsWith('0001') ? 'synchronisé à ' + new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais synchronisé'}${S.state.syncMinutes ? ' · auto ' + S.state.syncMinutes + ' min' : ''}</span>
+    <div class="ident">
+      <span class="client" title="Client actif">${esc(c.name)}${c.archived ? ' (archivé)' : ''}</span>
+      ${clients.length > 1 ? `<select id="clientSel" class="cfg" aria-label="Changer de client" style="width:auto">
+        ${clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
+      <span class="sel-ico" title="Équipe (board Jira)">${ico('team')}<select id="teamSel" aria-label="Équipe" style="width:auto;max-width:220px">
+        ${c.teams.map(t => `<option value="${t.id}" ${t.id === ti.id ? 'selected' : ''}>${esc(t.boardName)}</option>`).join('')}
+        <option value="__add" class="cfg">＋ Ajouter une équipe…</option></select></span>
+      <span class="sel-ico" title="Sprint affiché">${ico('sprint')}<select id="sprintSel" aria-label="Sprint" style="width:auto;max-width:300px">
+        <option value="0" ${auto ? 'selected' : ''}>Sprint actif (auto)${auto && sprint ? ' : ' + esc(sprint.name) : ''}</option>
+        ${!auto && sprint ? `<option value="${sprint.id}" selected>${esc(sprint.name)}</option>` : ''}
+      </select></span>
+      <span class="muted small">${sprint ? `fin le ${fmtDate(sprint.end)}${sprint.state === 'closed' ? ' (terminé)' : sprint.state === 'future' ? ' (à venir)' : ''}` : 'Aucun sprint actif'}</span>
+    </div>
     <span class="spacer"></span>
-    <button class="btn cfg" id="syncBtn">🔄 Synchroniser</button>
-    <button class="btn" id="presentBtn">${S.presenting ? '✖ Quitter la présentation' : '🖥️ Mode présentation'}</button>
-    <button class="btn primary big" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>📸 Photo du jour${a.photoToday ? ' ✓' : ''}</button>
-    <button class="btn cfg" id="themeBtn" title="Thème : cliquez pour changer (Auto suit le système)">${THEMES[theme()].label}</button>
-    <button class="btn cfg" id="quitBtn" title="Arrêter l'outil">⏻ Quitter</button>
+    <div class="actions">
+      <button class="btn" id="presentBtn">${ico(S.presenting ? 'exitPresent' : 'present')}${S.presenting ? 'Quitter la présentation' : 'Présentation'}</button>
+      <button class="btn primary" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>${ico(a.photoToday ? 'check' : 'camera')}Photo du jour</button>
+      <span class="sep cfg" aria-hidden="true"></span>
+      <button class="btn ghost cfg" id="syncBtn" title="Synchroniser avec Jira (${a.lastSync && !a.lastSync.startsWith('0001') ? 'dernière synchro à ' + new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais synchronisé'}${S.state.syncMinutes ? ', automatique toutes les ' + S.state.syncMinutes + ' min' : ', synchro automatique désactivée'})">${ico('sync')}<span class="sync-at">${a.lastSync && !a.lastSync.startsWith('0001') ? new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais'}</span></button>
+      <button class="btn ghost icon cfg" id="themeBtn" title="Thème : ${THEMES[theme()].label} (cliquez pour changer ; Auto suit le système)" aria-label="Thème : ${THEMES[theme()].label}">${ico(THEMES[theme()].icon)}</button>
+      <button class="btn ghost icon cfg" id="quitBtn" title="Arrêter l'outil" aria-label="Quitter">${ico('power')}</button>
+    </div>
   </header>
   <nav class="tabs">
     <button data-v="board">Tableau</button>
@@ -240,7 +269,7 @@ document.addEventListener('fullscreenchange', () => { if (!document.fullscreenEl
 
 async function doSync(quiet) {
   const btn = $('#syncBtn');
-  if (btn) { btn.disabled = true; btn.textContent = '⏳ Synchronisation…'; }
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); btn.innerHTML = `${ico('sync')}<span class="sync-at">Synchro…</span>`; }
   try {
     const r = await api('POST', '/sync');
     S.missingMembers = r.missingMembers || [];
@@ -283,7 +312,7 @@ async function fillSprints(ti, sprint) {
   if (!sel) return;
   const label = { active: 'en cours', future: 'à venir', closed: 'terminé' };
   const opts = list.map(x => `<option value="${x.id}" ${ti.selectedSprintId === x.id ? 'selected' : ''}>${esc(x.name)} — ${label[x.state] || x.state}${x.start ? ' (' + fmtShort(x.start) + ' → ' + fmtShort(x.end) + ')' : ''}</option>`).join('');
-  sel.innerHTML = `<option value="0" ${ti.selectedSprintId === 0 ? 'selected' : ''}>🔁 Sprint actif (auto)${ti.selectedSprintId === 0 && sprint ? ' : ' + esc(sprint.name) : ''}</option>${opts}`;
+  sel.innerHTML = `<option value="0" ${ti.selectedSprintId === 0 ? 'selected' : ''}>Sprint actif (auto)${ti.selectedSprintId === 0 && sprint ? ' : ' + esc(sprint.name) : ''}</option>${opts}`;
 }
 
 function renderNoTeam() {
@@ -485,10 +514,10 @@ function lateEpics(a) {
 }
 function suggestionsHTML(list, epics = []) {
   if (!list.length && !epics.length) return '';
-  return `<div class="banner suggest"><b>💡 À évoquer au daily</b>
+  return `<div class="banner suggest"><b>${ico('idea')} À évoquer au daily</b>
     ${list.length ? `<div class="small" style="margin-top:4px">${list.length} ticket(s) n'avancent plus — créez une alerte si besoin :</div>
     <ul>${list.map(s => `<li data-sug="${s.id}">${keyBadge(s.jiraKey, s.jiraType, s.jiraUrl)} ${esc(s.title)} <span class="muted small">· ${esc(stallReason(s))}</span>
-      <button class="btn small" data-sug-alert>⚠️ Créer l'alerte</button><button class="btn link small" data-sug-ignore>Ignorer aujourd'hui</button></li>`).join('')}</ul>` : ''}
+      <button class="btn small" data-sug-alert>${ico('warn')}Créer l'alerte</button><button class="btn link small" data-sug-ignore>Ignorer aujourd'hui</button></li>`).join('')}</ul>` : ''}
     ${epics.length ? `<div class="small" style="margin-top:6px">${epics.length} epic(s) en retard prévisible sur leur échéance :</div>
     <ul>${epics.map(e => `<li data-sug-epic="${esc(e.key)}">${keyBadge(e.key, 'Epic', e.url)} ${esc(e.summary)} <span class="muted small">· ${esc(delayText(e.delay, true))}</span>
       <button class="btn link small" data-sug-ignore>Ignorer aujourd'hui</button></li>`).join('')}</ul>` : ''}</div>`;
@@ -550,8 +579,8 @@ function renderBoard() {
         </select>
         <label class="row small" style="gap:4px" title="Regrouper les sujets par statut Jira, dans l'ordre du flux"><input type="checkbox" id="groupChk" ${S.group ? 'checked' : ''}> Par statut</label>
         <label class="row small" style="gap:4px" title="Ranger les tickets sous leur epic"><input type="checkbox" id="epicChk" ${S.byEpic ? 'checked' : ''}> Par epic</label>
-        <button class="btn cfg" id="typesBtn" title="Types de tickets Jira affichés">🏷️ ${typesLabel(a)}</button>
-        <button class="btn" id="addSubject">＋ Sujet</button>
+        <button class="btn cfg" id="typesBtn" title="Types de tickets Jira affichés">${ico('tag')}${typesLabel(a)}</button>
+        <button class="btn" id="addSubject">${ico('plus')}Sujet</button>
       </div>
       ${suggestionsHTML(suggestions(a), lateEpics(a))}
       ${list.length ? `<table class="subjects"><thead><tr>
@@ -910,7 +939,7 @@ async function subjectDetail(id) {
 
     ${(s.history || []).length ? `<details><summary class="muted small">Journal des modifications</summary><ul class="small">${s.history.slice(-30).reverse().map(h => `<li>${fmtTime(h.at)} · ${esc(h.field)} : ${esc(h.from) || '∅'} → ${esc(h.to) || '∅'}</li>`).join('')}</ul></details>` : ''}
     <div class="actions">
-      ${s.status === 'termine' ? '<button class="btn" data-status="actif">↺ Réactiver</button>' : '<button class="btn" data-status="termine">✓ Marquer terminé</button>'}
+      ${s.status === 'termine' ? `<button class="btn" data-status="actif">${ico('reset')}Réactiver</button>` : `<button class="btn" data-status="termine">${ico('check')}Marquer terminé</button>`}
       ${s.jiraDone ? (isIgnored(s.jiraStatus) ? '<span class="chip ignored">⊘ Ignoré dans Jira</span>' : '<span class="chip done" title="Statut de la catégorie « Terminé » dans Jira">✓ Terminé dans Jira</span>') : ''}
       ${s.jiraKey ? '' : '<button class="btn danger" data-status="archive">Archiver</button>'}
       <span class="spacer"></span><button class="btn" data-close>Fermer</button>
@@ -1009,7 +1038,7 @@ async function objectivesPDF() {
     <div class="foot"><span>▲ météo en amélioration · ▼ en baisse · = inchangée (par rapport à la photo précédente) · 🏆 objectif atteint</span><span>Halo</span></div>
   </div>`;
   const m = modal(`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">PDF des objectifs</h2><span class="spacer"></span>
-      <button class="btn primary" id="objPdfDl">⬇ Télécharger le PDF</button><button class="btn" data-close>Fermer</button></div>
+      <button class="btn primary" id="objPdfDl">${ico('download')}Télécharger le PDF</button><button class="btn" data-close>Fermer</button></div>
     <div class="synth-wrap">${html}</div>`, { wide: true });
   $('#objPdfDl', m.el).addEventListener('click', () => run(() => exportPDF($('#objPdf', m.el), `objectifs-${slug(a.teamInfo.boardName)}-${today}.pdf`, objectivesExport(a))));
 }
@@ -1075,15 +1104,15 @@ function renderObjectives() {
     <div class="card">
       <div class="row" style="margin-bottom:6px"><h2>Objectifs</h2><span class="muted small">Ils figurent dans la synthèse du jour, avec leur météo et leur échéance. L'objectif du sprint saisi dans Jira est importé ici (une ligne = un objectif).</span>
         <span class="spacer"></span>
-        <button class="btn cfg" id="objImportBtn" title="Reprendre les objectifs d'un « PDF des objectifs » généré sur un autre poste">📥 Importer un PDF d'objectifs</button>
+        <button class="btn cfg" id="objImportBtn" title="Reprendre les objectifs d'un « PDF des objectifs » généré sur un autre poste">${ico('download')}Importer un PDF d'objectifs</button>
         <input type="file" id="objPdfFile" accept=".pdf,application/pdf" hidden>
-        ${objs.length ? '<button class="btn" id="objPdfBtn">⬇ PDF des objectifs</button>' : ''}</div>
+        ${objs.length ? `<button class="btn" id="objPdfBtn">${ico('download')}PDF des objectifs</button>` : ''}</div>
       <form id="newObj" class="row cfg" style="align-items:flex-end;margin:12px 0 16px">
         <label class="field" style="margin:0;flex:3;min-width:240px"><span>Objectif</span><input type="text" name="title" required placeholder="Ex. : Livrer le parcours de paiement en recette"></label>
         <div class="field" style="margin:0"><span>Météo</span><div class="wpicker" id="newObjW" role="group" aria-label="Météo de l'objectif">${ORDER.map(w =>
           `<button type="button" data-w="${w}" class="${w === 'soleil' ? 'on' : ''}" title="${W[w].l}" aria-label="${W[w].l}" aria-pressed="${w === 'soleil'}">${W[w].i}</button>`).join('')}</div></div>
         <label class="field" style="margin:0"><span>Échéance</span><input type="date" name="dueDate" required></label>
-        <button class="btn primary">＋ Ajouter l'objectif</button>
+        <button class="btn primary">${ico('plus')}Ajouter l'objectif</button>
       </form>
       ${objs.length ? `<table class="subjects objectives"><thead><tr>
           <th style="width:26%">Objectif</th><th>Commentaire du jour</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:150px"></th>
@@ -1102,8 +1131,8 @@ function renderObjectives() {
           <td style="text-align:right">${evoCell(o)}${!o.achievedAt && W[o.prevWeather] ? `<div class="muted small" title="${({ change: 'Météo avant le dernier changement', photo: 'Météo à la dernière photo du jour', creation: 'Météo saisie à la création' })[o.refSource] || ''}">depuis ${W[o.prevWeather].i}${o.refSource === 'creation' ? ' (création)' : ''}</div>` : ''}</td>
           <td class="cfg" style="white-space:nowrap">${o.achievedAt
             ? '<button class="btn small" data-ach="0" title="Remettre l\'objectif en cours">↺ Rouvrir</button>'
-            : '<button class="btn small ach-btn" data-ach="1" title="Marquer l\'objectif comme atteint">🏆 Atteint</button>'}
-            <button class="btn link" data-del title="Supprimer l'objectif" aria-label="Supprimer l'objectif">✕</button></td>
+            : `<button class="btn small ach-btn" data-ach="1" title="Marquer l'objectif comme atteint">${ico('trophy')}Atteint</button>`}
+            <button class="btn link" data-del title="Supprimer l'objectif" aria-label="Supprimer l'objectif">${ico('x')}</button></td>
         </tr>`).join('')}</tbody></table>
         <p class="muted small" style="margin-top:8px">L'évolution indique le sens du dernier changement de météo depuis la dernière photo du jour d'un jour précédent (ou depuis la création de l'objectif) ; sans changement, elle compare à cette photo (ou à la météo de création).</p>`
       : '<p class="muted">Aucun objectif pour l\'instant.</p>'}
@@ -1159,7 +1188,7 @@ function renderTeam() {
     <div class="card">
       <div class="row" style="margin-bottom:12px"><h2>Tour de table</h2><span class="muted small">Chacun clique sur son nom pour donner sa météo du jour.</span>
         <span class="spacer"></span>
-        <button class="btn cfg" id="importXlsx" title="Reprendre les météos saisies par l'équipe dans le classeur Excel « Tour de table »">📥 Importer le tour de table Excel</button>
+        <button class="btn cfg" id="importXlsx" title="Reprendre les météos saisies par l'équipe dans le classeur Excel « Tour de table »">${ico('download')}Importer le tour de table Excel</button>
         <input type="file" id="xlsxFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
       ${members.length ? `<div class="members">${members.map(mb => {
         const p = d.personal?.[mb.id]; const abs = d.absent?.[mb.id];
@@ -1283,7 +1312,7 @@ async function takePhoto() {
     S.view = 'team'; return render();
   }
   const btn = $('#photoBtn');
-  btn.disabled = true; btn.textContent = '⏳ Photo en cours…';
+  btn.disabled = true; btn.innerHTML = `${ico('camera')}Photo en cours…`;
   let photo;
   try {
     photo = await api('POST', '/photo', { replace: false });
@@ -1394,7 +1423,7 @@ function synthProgressHTML(e) {
 
 function showSynthese(p, { full = false } = {}) {
   const m = modal(`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">Synthèse du ${fmtDate(p.date)}</h2><span class="spacer"></span>
-      <button class="btn primary" id="dlPdf">⬇ PDF</button><button class="btn" id="dlPng">⬇ PNG</button><button class="btn" id="cpPng">📋 Copier l'image</button><button class="btn" data-close>Fermer</button></div>
+      <button class="btn primary" id="dlPdf">${ico('download')}PDF</button><button class="btn" id="dlPng">${ico('download')}PNG</button><button class="btn" id="cpPng">${ico('copy')}Copier l'image</button><button class="btn" data-close>Fermer</button></div>
     <div class="synth-wrap">${syntheseHTML(p)}</div>`, { wide: true, full });
   const el = $('#synth', m.el);
   const base = `meteo-${slug(p.clientName)}-${p.date}`;
@@ -1600,7 +1629,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint) {
   });
   return `<div class="card" style="margin-top:16px" id="retro">
     <div class="row" style="margin-bottom:12px"><h2>🔁 Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}</span>
-      <span class="spacer"></span><button class="btn" id="retroPdf">⬇ PDF</button></div>
+      <span class="spacer"></span><button class="btn" id="retroPdf">${ico('download')}PDF</button></div>
     <div class="summary retro-tiles">
       ${tile('Météo de l\'équipe', st.mean == null ? '—' : `${W[avgWeather(st.mean)].i} ${fmtAvg(st.mean)} <span class="muted small">/ 4</span>`,
         st.mean == null ? 'Aucune météo personnelle saisie.' : `moyenne du sprint${delta != null ? ` · ${delta > 0 ? '↗ +' : delta < 0 ? '↘ ' : '→ '}${fmtAvg(delta)} du premier au dernier jour` : ''}`)}
@@ -1711,8 +1740,8 @@ async function renderHistory() {
         <select id="hs" style="width:auto">${sprints.map(s => `<option value="${esc(s.k)}" ${s.k === cur.k ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>
         <label class="row small" style="gap:4px" title="Ranger les tickets sous leur epic"><input type="checkbox" id="hEpicChk" ${S.byEpic ? 'checked' : ''}> Par epic</label>
         <span class="spacer"></span>
-        <button class="btn" id="ovPdf">⬇ Vue d'ensemble PDF</button><button class="btn" id="ovPng">⬇ PNG</button>
-        <a class="btn" href="/api/export.csv">⬇ CSV</a><a class="btn" href="/api/export.json">⬇ JSON</a>
+        <button class="btn" id="ovPdf">${ico('download')}Vue d'ensemble PDF</button><button class="btn" id="ovPng">${ico('download')}PNG</button>
+        <a class="btn" href="/api/export.csv">${ico('download')}CSV</a><a class="btn" href="/api/export.json">${ico('download')}JSON</a>
       </div>
       <div class="synth-wrap"><div class="synthese" id="overview" style="width:auto;min-width:900px">
         <div class="s-head"><div><h1>Vue d'ensemble — ${esc(cur.name)}</h1><div>${esc(a.client.name)} · ${esc(a.teamInfo.boardName)}</div></div><div class="meta">${ps.length} photo(s)</div></div>
@@ -1743,7 +1772,7 @@ async function renderHistory() {
 
     <div class="card" style="margin-top:16px">
       <h3>Synthèses du sprint</h3>
-      <div class="photos-list" style="margin-top:8px">${ps.slice().reverse().map(p => `<button class="btn" data-ph="${p.id}">📸 ${fmtLong(p.date)}</button>`).join('')}</div>
+      <div class="photos-list" style="margin-top:8px">${ps.slice().reverse().map(p => `<button class="btn" data-ph="${p.id}">${ico('camera')}${fmtLong(p.date)}</button>`).join('')}</div>
     </div>
 
     <div class="card" style="margin-top:16px">
@@ -1794,15 +1823,15 @@ function renderSettings() {
   $('#main').innerHTML = `
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
     <div class="card">
-      <div class="row" style="margin-bottom:10px"><h2>Profils client</h2><span class="spacer"></span><button class="btn primary" id="newClient">＋ Nouveau client</button></div>
+      <div class="row" style="margin-bottom:10px"><h2>Profils client</h2><span class="spacer"></span><button class="btn primary" id="newClient">${ico('plus')}Nouveau client</button></div>
       ${clients.map(c => `<div class="card" style="margin-bottom:10px;box-shadow:none">
         <div class="row"><b>${esc(c.name)}</b>${c.id === a.client.id ? '<span class="chip">Actif</span>' : ''}${c.archived ? '<span class="chip">Archivé</span>' : ''}</div>
         <div class="small muted">${esc(c.jiraUrl)} · ${esc(c.email)} · jeton ${esc(c.tokenHint || 'aucun')}${c.tokenExpiry ? ` (expire le ${fmtDate(c.tokenExpiry)})` : ''}</div>
-        <div class="small" style="margin-top:6px">Équipes : ${c.teams.length ? c.teams.map(t => `<span class="chip">👥 ${esc(t.boardName)}${c.id === a.client.id ? ` <button class="btn link small" data-delteam="${t.id}" title="Retirer cette équipe" aria-label="Retirer ${esc(t.boardName)}">✕</button>` : ''}</span>`).join(' ') : '<span class="muted">aucune</span>'}</div>
+        <div class="small" style="margin-top:6px">Équipes : ${c.teams.length ? c.teams.map(t => `<span class="chip">👥 ${esc(t.boardName)}${c.id === a.client.id ? ` <button class="btn link small" data-delteam="${t.id}" title="Retirer cette équipe" aria-label="Retirer ${esc(t.boardName)}">${ico('x')}</button>` : ''}</span>`).join(' ') : '<span class="muted">aucune</span>'}</div>
         <div class="row" style="margin-top:8px">
           ${c.id !== a.client.id ? `<button class="btn" data-activate="${c.id}">Activer</button>` : ''}
           <button class="btn" data-edit="${c.id}">Modifier</button>
-          ${c.archived ? '' : `<button class="btn" data-board="${c.id}">＋ Équipe</button><button class="btn" data-archive="${c.id}">Archiver</button>`}
+          ${c.archived ? '' : `<button class="btn" data-board="${c.id}">${ico('plus')}Équipe</button><button class="btn" data-archive="${c.id}">Archiver</button>`}
           <button class="btn danger" data-delete="${c.id}">Supprimer</button>
         </div></div>`).join('')}
     </div>
@@ -1825,7 +1854,7 @@ function renderSettings() {
     <div class="card">
       <h2 style="margin-bottom:10px">Sauvegarde et session</h2>
       <p class="muted small">Toutes les données sont dans le dossier <b>meteo-equipe-donnees</b>, à côté de l'exécutable : copiez-le pour sauvegarder ou changer de poste (le jeton Jira devra être ressaisi sur un autre compte Windows).</p>
-      <div class="row"><a class="btn" href="/api/export.json">⬇ Export JSON</a><a class="btn" href="/api/export.csv">⬇ Export CSV</a>
+      <div class="row"><a class="btn" href="/api/export.json">${ico('download')}Export JSON</a><a class="btn" href="/api/export.csv">${ico('download')}Export CSV</a>
       <span class="spacer"></span><button class="btn" id="logout">Se déconnecter</button></div>
     </div>
     </div>`;
