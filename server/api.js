@@ -463,13 +463,25 @@ class App {
     if (epicKeys.length) {
       try { closedSprints = (await j.sprints(t.boardId, signal)).filter(s => s.state === 'closed'); } catch (e) { console.error('sprints terminés indisponibles :', e.message); }
     }
+    // Vélocité : story points terminés par les 3 derniers sprints terminés (facultatif, repli sur le rythme en tickets).
+    let velocity = null;
+    if (epicKeys.length) {
+      try {
+        const samples = [];
+        for (const sp of closedSprints.filter(x => x.start && x.end).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 5)) {
+          if (samples.filter(x => x.points > 0).length >= 3) break;
+          samples.push({ start: sp.start, end: sp.end, points: await j.sprintDonePoints(sp.id, signal) });
+        }
+        velocity = L.teamVelocity(samples);
+      } catch (e) { console.error('vélocité indisponible :', e.message); }
+    }
     for (const key of epicKeys) {
       try {
         const p = await j.epicProgress(t.boardId, key, signal);
         let dueDate = '';
         try { dueDate = await j.dueDate(key, signal); } catch (e) { console.error(`échéance de l'epic ${key} indisponible :`, e.message); }
         const today = L.dateStr(new Date());
-        const forecast = L.epicForecast(p, closedSprints, sprint, today);
+        const forecast = L.epicForecast(p, closedSprints, sprint, today, velocity);
         epicProgress[key] = { done: p.done, total: p.total, dueDate, forecast, delay: L.epicDelay(p, forecast, dueDate, today) };
       } catch (e) { console.error(`avancement de l'epic ${key} indisponible :`, e.message); }
     }

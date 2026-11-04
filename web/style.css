@@ -324,3 +324,4 @@ main { padding-bottom: 36px; }
   table.subjects tr { display: block; border-bottom: 1px solid var(--border); padding: 8px 0; }
   table.subjects td { display: block; border: none; padding: 4px 0; }
 }
+.pts { text-align: center; font-weight: 600; }

@@ -108,6 +108,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     s.jiraStatusCategory = is.statusCategory || '';
     s.jiraParent = is.parent || ''; // ticket parent (sous-tâche, ou story rattachée à une epic)
     s.jiraFlagged = !!is.flagged;
+    s.jiraPoints = is.points ?? null; // estimation en story points
     s.jiraEpic = is.epic ? { key: is.epic.key, summary: is.epic.summary || '', url: `${base}/browse/${is.epic.key}` } : null;
     s.jiraStatusSince = is.statusSince || '';
     s.jiraTransitions = is.transitions || [];
@@ -186,10 +187,16 @@ function previousWorkday(now) {
 // aujourd'hui. Rythme = tickets clos sur la période / jours ouvrés écoulés (au moins 1) ; fin estimée = aujourd'hui +
 // reste à faire / rythme. Ex. : 1 US close au bout d'un jour, 4 restantes → fin dans 4 jours ouvrés.
 // Renvoie { rate (tickets par jour ouvré), remaining, daysLeft, endDate, since } ; daysLeft vaut null sans rythme mesurable.
-function epicForecast(progress, closedSprints, sprint, today) {
+function epicForecast(progress, closedSprints, sprint, today, velocity) {
   if (!progress || !progress.total) return null;
   const remaining = progress.total - progress.done;
   if (remaining <= 0) return { rate: 0, remaining: 0, daysLeft: 0, endDate: '', since: '' };
+  // Vélocité de l'équipe (story points terminés par jour ouvré) : prioritaire dès que l'epic a des points restants.
+  if (velocity && velocity.perDay > 0 && progress.pointsLeft > 0) {
+    const daysLeft = Math.ceil(progress.pointsLeft / velocity.perDay);
+    return { mode: 'velocity', velocity: velocity.perSprint, sprints: velocity.sprints, pointsLeft: progress.pointsLeft, unestimated: progress.unestimated || 0,
+      remaining, daysLeft, endDate: addWorkdays(today, daysLeft), since: '' };
+  }
   const periods = (closedSprints || []).filter(s => s.start && s.end).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 3);
   if (sprint && sprint.start) periods.unshift({ start: sprint.start, end: today });
   const dates = (progress.doneDates || []).filter(d => d <= today);
@@ -200,6 +207,16 @@ function epicForecast(progress, closedSprints, sprint, today) {
   const rate = closed / Math.max(1, workdaysSince(since, today));
   const daysLeft = Math.ceil(remaining / rate);
   return { rate: Math.round(rate * 10) / 10, remaining, daysLeft, endDate: addWorkdays(today, daysLeft), since };
+}
+
+// Vélocité de l'équipe : points terminés / jours ouvrés, sur les 3 derniers sprints terminés ayant livré des points.
+// samples : [{ start, end, points }]. Renvoie { perDay, perSprint, sprints } ou null.
+function teamVelocity(samples) {
+  const used = (samples || []).filter(x => x.start && x.end && x.points > 0).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 3);
+  if (!used.length) return null;
+  const points = used.reduce((n, x) => n + x.points, 0);
+  const days = used.reduce((n, x) => n + Math.max(1, workdaysSince(x.start, x.end) + 1), 0);
+  return { perDay: points / days, perSprint: Math.round((10 * points) / used.length) / 10, sprints: used.length };
 }
 
 // Retard d'une epic sur son échéance Jira : { overdue: true } si l'échéance est passée et l'epic pas terminée ;
@@ -395,5 +412,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
-  applySync, importSprintGoal, epicForecast, epicDelay, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, epicForecast, teamVelocity, epicDelay, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };

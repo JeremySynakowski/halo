@@ -547,7 +547,7 @@ function renderBoard() {
       </div>
       ${suggestionsHTML(suggestions(a), lateEpics(a))}
       ${list.length ? `<table class="subjects"><thead><tr>
-        <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th style="width:30%">Objectif du jour</th><th>Date cible</th><th></th>
+        <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th style="width:90px">Story points</th><th>Date cible</th><th></th>
       </tr></thead><tbody>${rowsHTML(list, a, today)}</tbody></table>`
       : `<p class="muted">Aucun sujet${S.filter || S.typeFilter || S.statusFilter ? ' pour ce filtre' : ''}.
           ${!S.filter && a.issueTypes.length && !a.issueTypes.some(t => t.shown) ? `Aucun ticket de ce sprint n'est du type affiché. Types présents : ${a.issueTypes.map(t => esc(t.name)).join(', ')} — <button class="btn link" id="typesBtn2">changer les types affichés</button>.` : 'Lancez une synchronisation Jira ou ajoutez un sujet.'}</p>`}
@@ -595,8 +595,6 @@ function renderBoard() {
   $$('tr[data-id]').forEach(tr => {
     const s = a.subjects.find(x => x.id === tr.dataset.id);
     $$('.wpicker button', tr).forEach(b => b.addEventListener('click', () => setWeather(s, b.dataset.w)));
-    const daily = $('textarea[data-daily]', tr);
-    daily.addEventListener('change', () => run(async () => { await api('PUT', `/subjects/${s.id}`, { dailyObjective: daily.value }); s.dailyObjective = daily.value; }));
     $('[data-detail]', tr).addEventListener('click', () => subjectDetail(s.id));
     // Ligne d'un ticket parent : un clic hors des champs et boutons de saisie déplie ou replie ses sous-tâches.
     if (tr.dataset.key) tr.addEventListener('click', e => {
@@ -711,6 +709,11 @@ function forecastText(f) {
   if (!f) return '';
   if (f.daysLeft === 0) return 'Epic terminée';
   if (f.daysLeft == null) return 'Pas de fin estimée : aucun ticket de l\'epic clos récemment pour mesurer le rythme';
+  if (f.mode === 'velocity') {
+    const v = String(f.velocity).replace('.', ',');
+    return `Fin estimée : vers le ${fmtDate(f.endDate)} (≈ ${f.daysLeft} jour(s) ouvré(s)) · ${f.pointsLeft} point(s) restant(s) à la vélocité de ${v} point(s) par sprint (moyenne des ${f.sprints} dernier(s) sprint(s))`
+      + (f.unestimated ? ` · ${f.unestimated} ticket(s) sans estimation non comptés` : '');
+  }
   const rate = String(f.rate || '< 0,1').replace('.', ',');
   return `Fin estimée : vers le ${fmtDate(f.endDate)} (≈ ${f.daysLeft} jour(s) ouvré(s)) · rythme ${rate} ticket(s) clos par jour ouvré depuis le ${fmtDate(f.since)}`;
 }
@@ -795,8 +798,7 @@ function subjectRow(s, a, today, child = false, kids = 0, folded = false, inEpic
         ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
       </div></td>
     <td>${esc(s.owner) || '<span class="muted">—</span>'}</td>
-    <td><textarea class="inline" data-daily rows="2" placeholder="Objectif du jour…" aria-label="Objectif du jour">${esc(s.dailyObjective)}</textarea>
-      ${s.prevDailyObjective ? `<div class="prev">Précédent : ${esc(s.prevDailyObjective)}</div>` : ''}</td>
+    <td class="pts">${s.jiraPoints != null ? esc(String(s.jiraPoints)) : '<span class="muted">—</span>'}</td>
     <td>${fmtDate(s.targetDate)}
       ${late ? '<div><span class="chip late">Date dépassée</span></div>' : ''}
       ${s.revisions?.length ? `<div><span class="chip" title="Date initiale : ${fmtDate(s.initialTargetDate)}">📅 révisée ${s.revisions.length}× (${shift > 0 ? '+' : ''}${shift} j)</span></div>` : ''}</td>

@@ -42,9 +42,16 @@ function parentEpic(p) {
   return isEpic ? { key: p.key, summary: (p.fields && p.fields.summary) || '' } : null;
 }
 
-function toIssue(is) {
+// Estimation en story points : champ personnalisé dont l'identifiant varie d'une instance à l'autre.
+function storyPoints(f, field) {
+  const v = field ? f[field] : null;
+  return typeof v === 'number' && isFinite(v) ? v : null;
+}
+
+function toIssue(is, pointsField) {
   const f = is.fields || {};
   return {
+    points: storyPoints(f, pointsField),
     key: is.key,
     type: (f.issuetype && f.issuetype.name) || '',
     summary: f.summary || '',
@@ -116,6 +123,22 @@ class JiraClient {
     throw new JiraError('Jira limite le nombre de requêtes ; réessayez dans quelques instants.', 429);
   }
 
+  // Identifiant du champ « Story points » (ou « Story point estimate »), mémorisé ; '' s'il n'existe pas ou n'est pas lisible.
+  async pointsField(signal) {
+    if (this._pointsField === undefined) {
+      try {
+        const fields = await this.get('/rest/api/2/field', signal);
+        const named = n => fields.filter(x => x.custom && String(x.name || '').trim().toLowerCase() === n);
+        const f = named('story point estimate')[0] || named('story points')[0] || fields.find(x => x.custom && /^story points?( estimate)?$/i.test(String(x.name || '').trim()));
+        this._pointsField = f ? f.id : '';
+      } catch (e) {
+        if (signal && signal.aborted) throw e;
+        this._pointsField = '';
+      }
+    }
+    return this._pointsField;
+  }
+
   async myself(signal) {
     const me = await this.get('/rest/api/2/myself', signal);
     return me.displayName || me.name || this.email;
@@ -138,13 +161,14 @@ class JiraClient {
   // Avancement d'une epic : ses US, bugs et enablers terminés sur l'ensemble de ses US, bugs et enablers (tous sprints
   // et backlog confondus ; tâches et sous-tâches exclues). JQL « parent » (Jira Cloud) ; à défaut « Epic Link » (Data Center).
   async epicProgress(board, epicKey, signal) {
+    const pf = await this.pointsField(signal);
     let jql = `parent = ${epicKey}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        let done = 0, total = 0;
+        let done = 0, total = 0, pointsLeft = 0, unestimated = 0; // points restants ; tickets restants sans estimation
         const doneDates = []; // dates de clôture, pour estimer le rythme de l'epic
         for (let start = 0; start < 1000;) {
-          const q = new URLSearchParams({ jql, fields: 'status,issuetype,resolutiondate,statuscategorychangedate', maxResults: '100', startAt: String(start) });
+          const q = new URLSearchParams({ jql, fields: 'status,issuetype,resolutiondate,statuscategorychangedate' + (pf ? ',' + pf : ''), maxResults: '100', startAt: String(start) });
           const page = await this.get(`/rest/agile/1.0/board/${board}/issue?${q}`, signal);
           const issues = page.issues || [];
           for (const is of issues) {
@@ -155,17 +179,40 @@ class JiraClient {
               done++;
               const d = dateOnly(f.resolutiondate || f.statuscategorychangedate || '');
               if (d) doneDates.push(d);
+            } else {
+              const pts = storyPoints(f, pf);
+              if (pts == null) unestimated++; else pointsLeft += pts;
             }
           }
           start += issues.length;
           if (issues.length === 0 || start >= (page.total || 0)) break;
         }
-        return { done, total, doneDates };
+        return { done, total, doneDates, pointsLeft, unestimated };
       } catch (e) {
         if (attempt || !(e instanceof JiraError) || e.status < 400 || e.status >= 500 || e.status === 401 || e.status === 403) throw e;
         jql = `"Epic Link" = ${epicKey}`;
       }
     }
+  }
+
+  // Story points terminés dans un sprint (tickets hors sous-tâches, statut « Terminé ») : base de la vélocité.
+  async sprintDonePoints(sprint, signal) {
+    const pf = await this.pointsField(signal);
+    if (!pf) return 0;
+    let sum = 0;
+    for (let start = 0; start < 2000;) {
+      const q = new URLSearchParams({ fields: 'status,issuetype,' + pf, maxResults: '100', startAt: String(start) });
+      const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
+      const issues = page.issues || [];
+      for (const is of issues) {
+        const f = is.fields || {};
+        if (f.issuetype && f.issuetype.subtask) continue;
+        if (f.status && f.status.statusCategory && f.status.statusCategory.key === 'done') sum += storyPoints(f, pf) || 0;
+      }
+      start += issues.length;
+      if (issues.length === 0 || start >= (page.total || 0)) break;
+    }
+    return sum;
   }
 
   // Date d'échéance d'un ticket (celle d'une epic, pour la comparer à sa fin estimée).
@@ -201,14 +248,16 @@ class JiraClient {
 
   async sprintIssues(sprint, signal) {
     const out = [];
+    const pf = await this.pointsField(signal);
+    const fieldList = ISSUE_FIELDS + (pf ? ',' + pf : '');
     const subtaskKeys = new Map(); // clé du parent → clés de ses sous-tâches
     for (let start = 0; start < 2000;) {
       // Ordre du board (Rank) : c'est l'ordre de priorité des sujets dans Jira.
-      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: ISSUE_FIELDS + ',subtasks', expand: 'changelog', maxResults: '100', startAt: String(start) });
+      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: fieldList + ',subtasks', expand: 'changelog', maxResults: '100', startAt: String(start) });
       const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
       const issues = page.issues || [];
       for (const is of issues) {
-        out.push(toIssue(is));
+        out.push(toIssue(is, pf));
         const subs = ((is.fields || {}).subtasks || []).map(x => x.key);
         if (subs.length) subtaskKeys.set(is.key, subs);
       }
@@ -218,13 +267,13 @@ class JiraClient {
     // Les sous-tâches ne sont pas toujours rattachées au sprint de leur parent (projets gérés par l'équipe
     // notamment) : celles que le sprint ne renvoie pas sont lues une à une et placées juste après leur parent.
     const seen = new Set(out.map(i => i.key));
-    const q = new URLSearchParams({ fields: ISSUE_FIELDS, expand: 'changelog' });
+    const q = new URLSearchParams({ fields: fieldList, expand: 'changelog' });
     for (const [parent, keys] of subtaskKeys) {
       const missing = keys.filter(k => !seen.has(k));
       if (!missing.length) continue;
       const subs = [];
       for (const key of missing) {
-        try { subs.push(toIssue(await this.get(`/rest/agile/1.0/issue/${encodeURIComponent(key)}?${q}`, signal))); } catch (e) {
+        try { subs.push(toIssue(await this.get(`/rest/agile/1.0/issue/${encodeURIComponent(key)}?${q}`, signal), pf)); } catch (e) {
           if (!(e instanceof JiraError) || e.status !== 404) throw e; // sous-tâche supprimée ou non visible : ignorée
         }
       }
