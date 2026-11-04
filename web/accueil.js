@@ -45,7 +45,8 @@ function homeDeadlines(a, today) {
   const out = [];
   const sp = a.sprint;
   if (sp && sp.end && sp.state !== 'closed') out.push({ date: sp.end, label: `Fin du ${sp.name}`, tag: 'Sprint', go: '' });
-  for (const o of a.objectives || []) if (!o.achievedAt && o.dueDate) out.push({ date: o.dueDate, label: o.title, tag: 'Objectif', go: 'objectives' });
+  if (sp && sp.end && sp.state !== 'closed') out.push({ date: bdRetroDate(sp.end), label: `Rétrospective du ${sp.name}`, tag: 'Rétro', go: '' });
+  for (const o of a.objectives || []) if (!o.achievedAt && !o.missedAt && o.dueDate) out.push({ date: o.dueDate, label: o.title, tag: 'Objectif', go: 'objectives' });
   // Epics et features seulement (pas les user stories, bugs, tâches) : échéance Jira de l'epic, ou date cible d'un sujet de ce type
   const seen = new Set();
   const isBig = s => ticketKind(s.jiraType) === 'epic' || /feature|fonctionnalit/i.test(s.jiraType || '');
