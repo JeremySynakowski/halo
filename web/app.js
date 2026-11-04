@@ -1670,6 +1670,12 @@ function epicRetroHTML(rows, ps, isCurrentSprint) {
       ${isCurrentSprint ? `<td class="forecast">${forecast(e.epic.key)}</td>` : ''}</tr>`).join('')}</tbody></table></div></div>`;
 }
 
+// Vélocité Jira d'un sprint (story points terminés), mémorisée à la synchronisation.
+function velocityCell(sp) {
+  const v = (active().sprintVelocities || {})[sp.id];
+  return v == null ? '—' : `${String(v).replace('.', ',')} pt${v > 1 ? 's' : ''}`;
+}
+
 function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []) {
   const goal = isCurrentSprint ? (active().sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean);
   const norm = t => String(t || '').trim().toLowerCase();
@@ -1712,10 +1718,10 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
       <div><h3>${isCurrentSprint ? 'Comparaison avec les sprints précédents' : 'Sujets non terminés à la fin du sprint'}</h3>
         ${isCurrentSprint ? '' : open.length ? `<ul class="retro-list">${open.map(s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${s.out ? ' ' + OUT_TAG : ''}</li>`).join('')}</ul>` : '<p class="muted small">Tous les sujets suivis ont été terminés. 🎉</p>'}
         ${!isCurrentSprint ? '<h3 style="margin-top:20px">Comparaison avec les autres sprints</h3>' : ''}
-        <div class="timeline"><table class="compare"><thead><tr><th>Sprint</th><th>Météo équipe</th><th>Terminés</th><th>Dates révisées</th><th>Alertes</th></tr></thead>
+        <div class="timeline"><table class="compare"><thead><tr><th>Sprint</th><th>Météo équipe</th><th>Terminés</th><th title="Story points terminés dans le sprint (Jira)">Vélocité</th><th>Dates révisées</th><th>Alertes</th></tr></thead>
         <tbody>${history.map(({ sp, st: x }) => `<tr${sp.k === cur.k ? ' class="cur"' : ''}><td>${esc(sp.name)}</td>
           <td>${x.mean == null ? '—' : `${W[avgWeather(x.mean)].i} ${fmtAvg(x.mean)}`}</td>
-          <td>${x.done} / ${x.tracked}</td><td>${x.revised}</td><td>${x.alerts}</td></tr>`).join('')}</tbody></table></div></div>
+          <td>${x.done} / ${x.tracked}</td><td>${velocityCell(sp)}</td><td>${x.revised}</td><td>${x.alerts}</td></tr>`).join('')}</tbody></table></div></div>
     </div>
   </div>`;
 }

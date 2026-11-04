@@ -311,7 +311,7 @@ class App {
       .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
 
     out.active = {
-      prevWeather, moveRef, velocity: t.velocity || null, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
+      prevWeather, moveRef, velocity: t.velocity || null, sprintVelocities: t.sprintVelocities || {}, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
       members: t.members || [], objectives: this.objectivesView(t, prev), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };
@@ -554,6 +554,20 @@ class App {
         velocity = L.teamVelocity(samples);
       } catch (e) { console.error('vélocité indisponible :', e.message); }
     }
+    // Vélocité par sprint (comparaison de la rétro) : points terminés des sprints photographiés ; un sprint terminé n'est calculé qu'une fois.
+    const sprintPoints = {};
+    if (!err) {
+      const known = (team(this.st.client(cid), tid) || {}).sprintVelocities || {};
+      const ids = new Set((team(this.st.client(cid), tid) || {}).photos?.map(ph => ph.sprintId).filter(Boolean) || []);
+      if (sprint) ids.add(sprint.id);
+      const closedIds = new Set(closedSprints.map(x => String(x.id)));
+      for (const id of ids) {
+        const cached = known[id];
+        if (cached != null && sprint && String(id) !== String(sprint.id) && closedIds.has(String(id))) { sprintPoints[id] = cached; continue; }
+        if (!(sprint && String(id) === String(sprint.id)) && !closedIds.has(String(id))) continue;
+        try { sprintPoints[id] = await j.sprintDonePoints(id, signal); } catch (e) { console.error(`vélocité du sprint ${id} indisponible :`, e.message); }
+      }
+    }
     for (const key of epicKeys) {
       try {
         const p = await j.epicProgress(t.boardId, key, signal);
@@ -575,6 +589,7 @@ class App {
     const before = new Set((t2.subjects || []).filter(s => s.status === 'hors_sprint').map(s => s.jiraKey));
     const missing = L.applySync(t2, this.st.client(cid).jiraUrl, sprint, issues);
     t2.epicProgress = { ...(t2.epicProgress || {}), ...epicProgress };
+    t2.sprintVelocities = { ...(t2.sprintVelocities || {}), ...sprintPoints };
     if (velocity) t2.velocity = velocity; // affichée avec le burndown
     const left = (t2.subjects || []).filter(s => s.status === 'hors_sprint' && !before.has(s.jiraKey)).map(s => s.jiraKey);
     if (left.length) console.info(`Synchronisation (${issues.length} tickets reçus) : sortis du sprint ${left.join(', ')}`);
