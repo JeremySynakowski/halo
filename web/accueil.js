@@ -40,29 +40,29 @@ function homeTrendCard(a, today) {
 }
 
 /* ----------------------------- Échéances ----------------------------- */
-// { date, label, tag (pastille de type), go: 'obj' | 'settings' | 'subject:id' | '' }
+// { date, label, tag (pastille de type), kind (couleur de la pastille), go: 'obj' | 'settings' | 'subject:id' | '' }
 function homeDeadlines(a, today) {
   const out = [];
   const sp = a.sprint;
-  if (sp && sp.end && sp.state !== 'closed') out.push({ date: sp.end, label: `Fin du ${sp.name}`, tag: 'Sprint', go: '' });
-  if (sp && sp.end && sp.state !== 'closed') out.push({ date: bdRetroDate(sp.end), label: `Rétrospective du ${sp.name}`, tag: 'Rétro', go: '' });
-  for (const o of a.objectives || []) if (!o.achievedAt && !o.missedAt && o.dueDate) out.push({ date: o.dueDate, label: o.title, tag: 'Objectif', go: 'objectives' });
+  if (sp && sp.end && sp.state !== 'closed') out.push({ date: sp.end, label: `Fin du ${sp.name}`, tag: 'Sprint', kind: 'sprint', go: '' });
+  if (sp && sp.end && sp.state !== 'closed') out.push({ date: bdRetroDate(sp.end), label: `Rétrospective du ${sp.name}`, tag: 'Rétro', kind: 'retro', go: '' });
+  for (const o of a.objectives || []) if (!o.achievedAt && !o.missedAt && o.dueDate) out.push({ date: o.dueDate, label: o.title, tag: 'Objectif', kind: 'objectif', go: 'objectives' });
   // Epics et features seulement (pas les user stories, bugs, tâches) : échéance Jira de l'epic, ou date cible d'un sujet de ce type
   const seen = new Set();
   const isBig = s => ticketKind(s.jiraType) === 'epic' || /feature|fonctionnalit/i.test(s.jiraType || '');
   for (const s of a.subjects) {
     if (!isBig(s) || s.status !== 'actif' || isDone(s) || closedInJira(s) || !s.targetDate) continue;
     if (s.jiraKey) seen.add(s.jiraKey);
-    out.push({ date: s.targetDate, label: s.title, tag: s.jiraKey || 'Epic', go: 'subject:' + s.id });
+    out.push({ date: s.targetDate, label: s.title, tag: s.jiraKey || 'Epic', kind: 'epic', go: 'subject:' + s.id });
   }
   for (const [key, e] of Object.entries(a.epicProgress || {})) {
     if (!e.dueDate || seen.has(key) || (e.total && e.done >= e.total)) continue;
     const own = a.subjects.find(s => s.jiraKey === key);
     const name = own?.title || a.subjects.find(s => s.jiraEpic?.key === key)?.jiraEpic.summary || key;
-    out.push({ date: e.dueDate, label: name, tag: key, go: own ? 'subject:' + own.id : '' });
+    out.push({ date: e.dueDate, label: name, tag: key, kind: 'epic', go: own ? 'subject:' + own.id : '' });
   }
   const exp = a.client.tokenExpiry;
-  if (exp) out.push({ date: exp, label: 'Expiration du jeton d’API Jira', tag: 'Jira', go: 'settings' });
+  if (exp) out.push({ date: exp, label: 'Expiration du jeton d’API Jira', tag: 'Jira', kind: 'jira', go: 'settings' });
   // En retard d'abord (le plus ancien en tête), puis à venir ; au plus HOME_LIST lignes
   return out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)).filter(x => x.date >= addDaysStr(today, -30)).slice(0, HOME_LIST);
 }
@@ -75,7 +75,7 @@ function homeWhen(date, today) {
 function homeDeadlinesCard(a, today) {
   const list = homeDeadlines(a, today);
   const body = list.length ? `<ul class="home-list">${list.map(x => `<li><span class="home-when">${homeWhen(x.date, today)}</span>
-      <span class="home-what"><span class="chip">${esc(x.tag)}</span> ${x.go ? `<button class="btn link" data-home="${esc(x.go)}">${esc(x.label)}</button>` : esc(x.label)}</span></li>`).join('')}</ul>`
+      <span class="home-what"><span class="chip dl-${x.kind}">${esc(x.tag)}</span> ${x.go ? `<button class="btn link" data-home="${esc(x.go)}">${esc(x.label)}</button>` : esc(x.label)}</span></li>`).join('')}</ul>`
     : '<p class="muted">Aucune échéance à venir.</p>';
   return homeCard('Prochaines échéances', body, '<button class="btn small" data-home="objectives">Voir les objectifs</button>');
 }
