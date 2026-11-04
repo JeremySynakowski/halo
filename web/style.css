@@ -107,6 +107,9 @@ main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 .evo.same { color: var(--muted); }
 /* Objectif atteint */
 .ach-chip { display: inline-block; font-size: 12px; font-weight: 600; color: var(--ok); background: var(--ok-soft); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.miss-chip { display: inline-block; font-size: 12px; font-weight: 600; color: var(--bad, #b3261e); background: color-mix(in srgb, var(--bad, #b3261e) 14%, var(--panel)); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.miss-btn { border-color: var(--bad, #b3261e); color: var(--bad, #b3261e); }
+table.objectives tr.missed td { background: color-mix(in srgb, var(--bad, #b3261e) 8%, var(--panel)); }
 .ach-btn { border-color: var(--ok); color: var(--ok); }
 table.objectives tr.achieved td { background: color-mix(in srgb, var(--ok-soft) 55%, var(--panel)); }
 .synthese tr.achieved td { background: #f3faf5; }

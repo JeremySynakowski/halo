@@ -17,6 +17,7 @@ function clean(o) {
     title, weather: o.weather, dueDate: o.dueDate,
     initialWeather: L.validWeather(o.initialWeather) ? o.initialWeather : o.weather,
     achievedAt: validDate(o.achievedAt) ? o.achievedAt : '',
+    missedAt: validDate(o.missedAt) && !validDate(o.achievedAt) ? o.missedAt : '',
     comments: (Array.isArray(o.comments) ? o.comments : []).filter(c => validDate(c && c.date) && trim(c.text))
       .map(c => ({ date: c.date, text: trim(c.text) })),
   };
@@ -36,6 +37,7 @@ function planObjectives(t, incoming) {
     if (match.weather !== o.weather) changes.push(`météo ${match.weather} → ${o.weather}`);
     if (match.dueDate !== o.dueDate) changes.push('échéance');
     if ((match.achievedAt || '') !== o.achievedAt) changes.push(o.achievedAt ? 'atteint' : 'rouvert');
+    if ((match.missedAt || '') !== o.missedAt) changes.push(o.missedAt ? 'non atteint' : 'rouvert')
     const known = new Set((match.comments || []).map(c => c.date));
     const newComments = o.comments.filter(c => !known.has(c.date)).length;
     if (newComments) changes.push(`${newComments} commentaire(s)`);
@@ -55,7 +57,7 @@ function applyObjectives(t, plan) {
     if (it.action === 'nouveau') {
       const id = o.id && !t.objectives.some(x => x.id === o.id) ? o.id : L.newID();
       t.objectives.push({ id, title: o.title, weather: o.weather, initialWeather: o.initialWeather, dueDate: o.dueDate,
-        ...(o.achievedAt ? { achievedAt: o.achievedAt } : {}), createdAt: now, history: [], comments: o.comments, importedAt: now });
+        ...(o.achievedAt ? { achievedAt: o.achievedAt } : {}), ...(o.missedAt ? { missedAt: o.missedAt } : {}), createdAt: now, history: [], comments: o.comments, importedAt: now });
       n++;
     } else if (it.action === 'mise à jour') {
       const x = t.objectives.find(y => y.id === it.targetId);
@@ -65,6 +67,7 @@ function applyObjectives(t, plan) {
       if (x.dueDate !== o.dueDate) x.history.push({ at: now, field: 'échéance', from: x.dueDate, to: o.dueDate });
       Object.assign(x, { title: o.title, weather: o.weather, dueDate: o.dueDate });
       if (o.achievedAt) x.achievedAt = x.achievedAt || o.achievedAt; else delete x.achievedAt;
+      if (o.missedAt) x.missedAt = x.missedAt || o.missedAt; else delete x.missedAt;
       const known = new Set((x.comments || []).map(c => c.date));
       x.comments = (x.comments || []).concat(o.comments.filter(c => !known.has(c.date)));
       x.importedAt = now;

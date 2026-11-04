@@ -17,6 +17,10 @@ const bdDraft = () => BD.draft || (BD.draft = { text: '', due: 'today', date: ''
 
 /* ----------------------------- Dates ----------------------------- */
 const bdAdd = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+// Rétrospective : le dernier jour (ouvré) du sprint ; sa préparation commence 3 jours ouvrés avant
+const bdIsOff = d => { const w = new Date(d + 'T12:00:00').getDay(); return w === 0 || w === 6; };
+const bdRetroDate = end => { let d = end; while (bdIsOff(d)) d = bdAdd(d, -1); return d; };
+const bdWorkdaysBefore = (d, n) => { while (n > 0) { d = bdAdd(d, -1); if (!bdIsOff(d)) n--; } return d; };
 const bdUntil = (d, t) => Math.round((new Date(d + 'T12:00:00') - new Date(t + 'T12:00:00')) / 86400000);
 // Dimanche de la semaine (lundi à dimanche) de la date d, k semaines plus tard
 const bdWeekEnd = (d, k = 0) => bdAdd(d, 6 - ((new Date(d + 'T12:00:00').getDay() + 6) % 7) + 7 * k);
@@ -82,6 +86,14 @@ const BD_RULES = [
     const n = c.a.subjects.filter(s => s.status === 'actif' && !isDone(s) && (s.alerts || []).some(x => !x.resolvedAt)).length;
     return n ? bdRem('alerts', c.sprintId, { text: `${plural(n, 'alerte')} ouverte${n > 1 ? 's' : ''} à suivre`, sub: 'Sujets en cours avec une alerte non résolue.', go: bdGo('alerts', 'Voir') }) : null;
   } },
+  // Préparer la rétrospective : de 3 jours ouvrés avant la rétro (dernier jour du sprint) jusqu'à la rétro
+  { id: 'retro', test: c => {
+    const sp = c.a.sprint;
+    if (!sp || !sp.end || sp.state === 'closed') return null;
+    const retro = bdRetroDate(sp.end);
+    if (c.t > retro || c.t < bdWorkdaysBefore(retro, 3)) return null;
+    return bdRem('retro', sp.id, { text: 'Préparer la rétrospective', sub: `Rétrospective le ${bdShort(retro)}, dernier jour du ${esc(sp.name)}.`, due: retro });
+  } },
   // Fin du sprint : le dernier jour ouvré et la veille
   { id: 'end', test: c => {
     const sp = c.a.sprint;
@@ -89,7 +101,7 @@ const BD_RULES = [
     const left = weekdaysBetween(c.t, sp.end).length - (c.weekend ? 0 : 1);   // jours ouvrés restants après aujourd'hui
     if (c.weekend || left > 1) return null;
     const when = c.t === sp.end ? 'aujourd’hui' : bdUntil(sp.end, c.t) === 1 ? 'demain' : `le ${bdShort(sp.end)}`;
-    return bdRem('end', sp.id, { text: `Le ${esc(sp.name)} se termine ${when}`, sub: 'Dernière photo du sprint et préparation de la rétrospective.', due: sp.end });
+    return bdRem('end', sp.id, { text: `Le ${esc(sp.name)} se termine ${when}`, sub: 'Dernière photo du sprint.', due: sp.end });
   } },
 ];
 // Rappels du jour, après les décisions du Scrum Master : { open, done }

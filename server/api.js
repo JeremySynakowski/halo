@@ -816,9 +816,16 @@ class App {
     if (body.achieved !== undefined) {
       // Objectif atteint (date du jour) ou rouvert.
       const was = o.achievedAt || '';
-      if (body.achieved) o.achievedAt = was || L.dateStr(new Date());
+      if (body.achieved) { o.achievedAt = was || L.dateStr(new Date()); delete o.missedAt; }
       else delete o.achievedAt;
       if ((o.achievedAt || '') !== was) o.history.push({ at: now, field: 'atteint', from: was, to: o.achievedAt || '' });
+    }
+    if (body.missed !== undefined) {
+      // Objectif non atteint (date du jour) ou rouvert ; exclusif avec « atteint ».
+      const was = o.missedAt || '';
+      if (body.missed) { o.missedAt = was || L.dateStr(new Date()); if (o.achievedAt) { o.history.push({ at: now, field: 'atteint', from: o.achievedAt, to: '' }); delete o.achievedAt; } }
+      else delete o.missedAt;
+      if ((o.missedAt || '') !== was) o.history.push({ at: now, field: 'non atteint', from: was, to: o.missedAt || '' });
     }
     if (body.comment !== undefined) {
       // Un commentaire par jour : celui du jour est créé, remplacé, ou retiré s'il est vidé.

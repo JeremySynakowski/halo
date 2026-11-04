@@ -152,7 +152,7 @@ function goalLines(goal) {
 function importSprintGoal(t, sprint, now = nowISO()) {
   const lines = goalLines(sprint.goal);
   t.objectives = (t.objectives || []).filter(o => !o.jiraSprintId || o.jiraSprintId === sprint.id);
-  const touched = o => o.achievedAt || (o.comments || []).length || (o.history || []).length || o.weather !== o.initialWeather || o.title !== o.jiraGoal;
+  const touched = o => o.achievedAt || o.missedAt || (o.comments || []).length || (o.history || []).length || o.weather !== o.initialWeather || o.title !== o.jiraGoal;
   t.objectives = t.objectives.filter(o => !o.jiraSprintId || lines.includes(o.jiraGoal) || touched(o));
   for (const o of t.objectives) {
     if (!o.jiraSprintId) continue;
@@ -372,7 +372,7 @@ function objectiveEvolution(o, prev) {
 function objectivesSnapshot(t, prev) {
   const today = t.daily && t.daily.date;
   return (t.objectives || []).map(o => ({ ...objectiveSnap(o, prev), id: o.id, title: o.title, weather: o.weather, dueDate: o.dueDate || '',
-    comment: objectiveComment(o, today), achieved: !!o.achievedAt, achievedAt: o.achievedAt || '',
+    comment: objectiveComment(o, today), achieved: !!o.achievedAt, achievedAt: o.achievedAt || '', missed: !!o.missedAt, missedAt: o.missedAt || '',
   }));
 }
 
@@ -402,7 +402,7 @@ function buildPhoto(c, t, now, syncWarning) {
     changes: { first: false, prevDate: '', degraded: [], improved: [], revised: [], alertsOpened: [], alertsResolved: [], moved: [], added: [], closed: [], teamAvgPrev: null },
   };
   if (t.sprint) {
-    p.sprintId = t.sprint.id; p.sprintName = t.sprint.name; p.sprintEnd = t.sprint.end;
+    p.sprintId = t.sprint.id; p.sprintName = t.sprint.name; p.sprintEnd = t.sprint.end; p.sprintGoal = t.sprint.goal || '';
     p.daysLeft = daysLeft(now, t.sprint.end);
   } else {
     p.sprintName = 'Hors sprint';
