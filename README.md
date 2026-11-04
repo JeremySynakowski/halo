@@ -31,7 +31,7 @@ Le dépôt contient tout, y compris `node\node.exe`, le moteur Node.js officiel 
 
 1. Récupérez le projet (le dépôt est privé : il faut y avoir été invité par son propriétaire) :
    - **sans Git** : sur la page GitHub du projet, bouton vert **Code** → **Download ZIP**, puis débloquez et extrayez le zip comme au cas 1 (étapes 1 et 2) ;
-   - **avec Git** : `git clone https://github.com/JeremySynakowski/meteo-equipe.git`
+   - **avec Git** : `git clone https://github.com/JeremySynakowski/halo.git`
 2. Double-cliquez sur **`Lancer Halo.bat`**.
 
 Le lanceur utilise `node\node.exe` ; à défaut, il utilise le Node.js installé sur le poste (version 22.15 ou plus récente).
