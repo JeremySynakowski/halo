@@ -325,3 +325,4 @@ main { padding-bottom: 36px; }
   table.subjects td { display: block; border: none; padding: 4px 0; }
 }
 .pts { text-align: center; font-weight: 600; }
+.synthese .s-ok { margin-left: 6px; color: #1e6b33; font-weight: 700; white-space: nowrap; }

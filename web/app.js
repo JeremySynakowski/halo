@@ -700,6 +700,7 @@ function epicProgressHTML(key, a) {
   const tip = `Avancement de l'epic : ${pct} % (${p.done} US, bug(s) ou enabler(s) terminé(s) sur ${p.total}${jira && jira.total ? ', tous sprints confondus' : ' dans ce sprint'})`
     + (jira && jira.total ? `\nPérimètre : ${scopeText(jira.total, (a.epicScopeStart || {})[key])}` : '')
     + (jira?.forecast ? '\n' + forecastText(jira.forecast) : '')
+    + (jira?.pace && jira.pace.status !== 'late' ? `\nRythme : ${jira.pace.status === 'ahead' ? 'en avance' : 'dans le rythme'} (${jira.pace.pctDone} % du travail terminé pour ${jira.pace.pctTime} % du temps écoulé)` : '')
     + (jira?.dueDate ? `\nÉchéance de l'epic : ${fmtDate(jira.dueDate)}` : '');
   return `<span class="epic-progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(tip)}" title="${esc(tip)}"><span style="width:${pct}%"></span></span>`;
 }
@@ -722,7 +723,19 @@ function forecastText(f) {
 function delayText(d, long = false) {
   if (!d) return '';
   if (d.overdue) return long ? `Échéance de l'epic dépassée (${fmtDate(d.dueDate)}) et epic non terminée` : `Échéance dépassée (${fmtDate(d.dueDate)})`;
-  return long ? `Fin estimée ${d.days} jour(s) ouvré(s) après l'échéance de l'epic (${fmtDate(d.dueDate)})` : `+${d.days} j après l'échéance (${fmtDate(d.dueDate)})`;
+  // Retard enregistré avant le calcul au rythme (en attendant la prochaine synchronisation Jira).
+  if (d.pctDone == null) return long ? `Fin estimée ${d.days} jour(s) ouvré(s) après l'échéance de l'epic (${fmtDate(d.dueDate)})` : `+${d.days} j après l'échéance (${fmtDate(d.dueDate)})`;
+  const lost = d.lost ? ` ; ≈ ${d.lost} ${d.unit === 'points' ? 'point(s)' : 'ticket(s)'} probablement non terminé(s) à l'échéance` : '';
+  return long ? `En retard sur l'échéance de l'epic (${fmtDate(d.dueDate)}) : ${d.pctDone} % du travail terminé (${d.unit}) pour ${d.pctTime} % du temps écoulé${lost}`
+    : `En retard : ${d.pctDone} % fait pour ${d.pctTime} % du temps`;
+}
+// Verdict de rythme d'une epic quand il n'y a pas de retard : « Dans les temps » ou « En avance » (rien avant 20 % du temps écoulé).
+function paceText(pace) { return pace ? (pace.status === 'ahead' ? 'En avance' : 'Dans les temps') : ''; }
+function paceTip(pace) { return `${paceText(pace)} : ${pace.pctDone} % du travail terminé pour ${pace.pctTime} % du temps écoulé`; }
+function paceChip(e) {
+  if (!e) return '';
+  if (e.delay) return delayChip(e.delay);
+  return e.pace && e.pace.status !== 'late' ? ` <span class="chip done" title="${esc(paceTip(e.pace))}">✓ ${paceText(e.pace)}</span>` : '';
 }
 function delayChip(d) { return d ? ` <span class="chip late" title="${esc(delayText(d, true))}">⚠️ ${esc(delayText(d))}</span>` : ''; }
 
@@ -767,7 +780,7 @@ function epicRowsHTML(nested, group, byKey, collapsed, row, a) {
     const folded = collapsed.has(key);
     return header(key, label, items.length, folded) + (folded ? '' : items.map(s => row(s, group, key !== NO_EPIC)).join(''));
   };
-  return [...blocks].map(([k, b]) => block(k, `${epicWeatherHTML(b.items, s => isDone(s) || closedInJira(s))} <span class="epic-sep"></span> ${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b> ${epicProgressHTML(k, a)}${delayChip((a.epicProgress || {})[k]?.delay)}`, b.items)).join('')
+  return [...blocks].map(([k, b]) => block(k, `${epicWeatherHTML(b.items, s => isDone(s) || closedInJira(s))} <span class="epic-sep"></span> ${keyBadge(k, 'Epic', b.epic.url)} <b>${esc(b.epic.summary)}</b> ${epicProgressHTML(k, a)}${paceChip((a.epicProgress || {})[k])}`, b.items)).join('')
     + (loose ? block(NO_EPIC, '<b>Sans epic</b>', loose.items) : '');
 }
 
@@ -1366,7 +1379,8 @@ function synthProgressHTML(e) {
   if (!e || !e.total) return '';
   const pct = Math.round((100 * e.done) / e.total);
   return ` <span class="s-progress"><span class="bar"><span style="width:${pct}%"></span></span> ${pct} % <span class="detail">(${e.done}/${e.total})</span></span>`
-    + (e.delay ? ` <span class="s-delay">⚠️ ${esc(delayText(e.delay))}</span>` : '');
+    + (e.delay ? ` <span class="s-delay">⚠️ ${esc(delayText(e.delay))}</span>`
+      : e.pace && e.pace.status !== 'late' ? ` <span class="s-ok" title="${esc(paceTip(e.pace))}">✓ ${paceText(e.pace)}</span>` : '');
 }
 
 function showSynthese(p, { full = false } = {}) {
@@ -1515,7 +1529,7 @@ function epicRetroHTML(rows, ps, isCurrentSprint) {
   const forecast = key => {
     const e = isCurrentSprint && (active().epicProgress || {})[key];
     if (!e?.forecast) return '<span class="muted">—</span>';
-    return esc(forecastText(e.forecast).replace(/^Fin estimée : /, '')) + (e.delay ? `<div class="late">⚠️ ${esc(delayText(e.delay))}</div>` : e.dueDate ? `<div class="muted small">dans les temps (échéance ${fmtDate(e.dueDate)})</div>` : '');
+    return esc(forecastText(e.forecast).replace(/^Fin estimée : /, '')) + (e.delay ? `<div class="late">⚠️ ${esc(delayText(e.delay))}</div>` : e.dueDate ? `<div class="muted small">${e.pace && e.pace.status !== 'late' ? paceText(e.pace).toLowerCase() : 'dans les temps'} (échéance ${fmtDate(e.dueDate)})</div>` : '');
   };
   // Périmètre : nombre de tickets de l'epic à la première et à la dernière photo du sprint.
   const totalAt = (key, list) => { for (const p of list) { const e = (p.epicProgress || {})[key]; if (e && e.total) return e.total; } return null; };

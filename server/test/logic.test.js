@@ -226,13 +226,27 @@ test("prévision de fin d'epic : rythme réel en jours ouvrés, sprint en cours 
   assert.equal(L.epicForecast({ done: 5, total: 5, doneDates: [] }, [], sprint, '2030-02-15').daysLeft, 0); // terminée
 });
 
-test("retard d'epic : échéance passée, ou fin estimée après l'échéance", () => {
+test("rythme d'epic à la Prism : temps écoulé contre travail terminé, ±20 points", () => {
+  // 10 jours ouvrés du lundi 11 au vendredi 22 ; le lundi 18/02, 5 journées terminées (celle du jour exclue) = 50 % du temps.
+  const at = (done, today) => L.epicPace({ done: 1, total: 4, pointsDone: done, pointsLeft: 10 - done }, '2030-02-11', '2030-02-22', today);
+  assert.equal(at(2, '2030-02-18').status, 'late'); // 20 % < 30 %
+  assert.deepEqual(at(2, '2030-02-18'), { status: 'late', pctTime: 50, pctDone: 20, unit: 'points', base: 10, done: 2, lost: 6 }); // 10 − 2/0,5
+  assert.equal(at(4, '2030-02-18').status, 'ontrack'); // 40 % pour 50 %
+  assert.equal(at(8, '2030-02-18').status, 'ahead'); // 80 % > 70 %
+  assert.equal(at(0, '2030-02-12'), null); // 1 journée sur 10 : 10 %
+  assert.equal(at(0, '2030-02-11'), null); // moins de 20 % du temps écoulé : pas de verdict
+  assert.equal(L.epicPace({ done: 1, total: 4 }, '2030-02-11', '', '2030-02-15'), null); // pas d'échéance
+  assert.equal(L.epicPace({ done: 1, total: 4 }, '2030-02-11', '2030-02-22', '2030-02-18').unit, 'tickets'); // sans points : tickets
+});
+
+test("retard d'epic : échéance passée, ou rythme en retard", () => {
   const p = { done: 2, total: 6 };
-  assert.deepEqual(L.epicDelay(p, { endDate: '2030-02-22' }, '2030-02-15', '2030-02-11'), { days: 5, dueDate: '2030-02-15' });
-  assert.equal(L.epicDelay(p, { endDate: '2030-02-14' }, '2030-02-15', '2030-02-11'), null); // dans les temps
+  const late = { status: 'late', pctTime: 50, pctDone: 20, unit: 'points', lost: 6 };
+  assert.deepEqual(L.epicDelay(p, late, '2030-02-15', '2030-02-11'), { late: true, dueDate: '2030-02-15', pctTime: 50, pctDone: 20, unit: 'points', lost: 6 });
+  assert.equal(L.epicDelay(p, { status: 'ontrack' }, '2030-02-15', '2030-02-11'), null); // dans le rythme
   assert.deepEqual(L.epicDelay(p, null, '2030-02-08', '2030-02-11'), { overdue: true, dueDate: '2030-02-08' });
-  assert.equal(L.epicDelay({ done: 6, total: 6 }, null, '2030-02-08', '2030-02-11'), null); // terminée
-  assert.equal(L.epicDelay(p, { endDate: '2030-02-22' }, '', '2030-02-11'), null); // pas d'échéance
+  assert.equal(L.epicDelay({ done: 6, total: 6 }, late, '2030-02-08', '2030-02-11'), null); // terminée
+  assert.equal(L.epicDelay(p, late, '', '2030-02-11'), null); // pas d'échéance
 });
 
 test("prévision de fin d'epic à la vélocité : points restants / points par jour ouvré", () => {

@@ -165,7 +165,7 @@ class JiraClient {
     let jql = `parent = ${epicKey}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        let done = 0, total = 0, pointsLeft = 0, unestimated = 0; // points restants ; tickets restants sans estimation
+        let done = 0, total = 0, pointsLeft = 0, pointsDone = 0, unestimated = 0; // points restants ; tickets restants sans estimation
         const doneDates = []; // dates de clôture, pour estimer le rythme de l'epic
         for (let start = 0; start < 1000;) {
           const q = new URLSearchParams({ jql, fields: 'status,issuetype,resolutiondate,statuscategorychangedate' + (pf ? ',' + pf : ''), maxResults: '100', startAt: String(start) });
@@ -179,6 +179,7 @@ class JiraClient {
               done++;
               const d = dateOnly(f.resolutiondate || f.statuscategorychangedate || '');
               if (d) doneDates.push(d);
+              pointsDone += storyPoints(f, pf) || 0;
             } else {
               const pts = storyPoints(f, pf);
               if (pts == null) unestimated++; else pointsLeft += pts;
@@ -187,7 +188,7 @@ class JiraClient {
           start += issues.length;
           if (issues.length === 0 || start >= (page.total || 0)) break;
         }
-        return { done, total, doneDates, pointsLeft, unestimated };
+        return { done, total, doneDates, pointsLeft, pointsDone, unestimated };
       } catch (e) {
         if (attempt || !(e instanceof JiraError) || e.status < 400 || e.status >= 500 || e.status === 401 || e.status === 403) throw e;
         jql = `"Epic Link" = ${epicKey}`;

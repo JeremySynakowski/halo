@@ -219,12 +219,46 @@ function teamVelocity(samples) {
   return { perDay: points / days, perSprint: Math.round((10 * points) / used.length) / 10, sprints: used.length };
 }
 
-// Retard d'une epic sur son échéance Jira : { overdue: true } si l'échéance est passée et l'epic pas terminée ;
-// { days } (jours ouvrés) si la fin estimée dépasse l'échéance ; null sinon (pas d'échéance, terminée, dans les temps).
-function epicDelay(progress, forecast, dueDate, today) {
+// Début de la période observée d'une epic : début du plus ancien sprint (3 derniers terminés + sprint en cours) où elle a
+// clos un ticket, à défaut début du sprint en cours.
+function epicStart(progress, closedSprints, sprint, today) {
+  const periods = (closedSprints || []).filter(s => s.start && s.end).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 3);
+  if (sprint && sprint.start) periods.unshift({ start: sprint.start, end: today });
+  const dates = (progress && progress.doneDates || []).filter(d => d <= today);
+  const active = periods.filter(p => dates.some(d => d >= p.start && d <= p.end));
+  const from = active.length ? active : periods.slice(0, 1);
+  return from.reduce((m, p) => (!m || p.start < m ? p.start : m), '');
+}
+
+// Rythme d'une epic, à la manière de Prism : part du temps écoulé (journées terminées) entre le début de l'epic et son échéance, comparée à
+// la part du travail terminé (story points, à défaut tickets). Verdict seulement une fois 20 % du temps écoulé :
+// « late » si l'avancement a plus de 20 points de retard sur le temps, « ahead » s'il a plus de 20 points d'avance,
+// « ontrack » sinon. `lost` : travail probablement non terminé à l'échéance si le rythme actuel se poursuit (en retard).
+// Renvoie { status, pctTime, pctDone, unit, lost, base, done } ; null sans échéance, sans début ou sans base.
+function epicPace(progress, startDate, dueDate, today) {
+  if (!progress || !progress.total || progress.done >= progress.total || !dueDate || !startDate || dueDate < startDate) return null;
+  const pts = (progress.pointsDone || 0) + (progress.pointsLeft || 0);
+  const unit = pts > 0 ? 'points' : 'tickets';
+  const base = unit === 'points' ? pts : progress.total;
+  const done = unit === 'points' ? progress.pointsDone || 0 : progress.done;
+  const len = workdaysSince(startDate, dueDate) + 1;
+  // Jours écoulés : jours ouvrés terminés, de la date de début (incluse) à aujourd'hui (exclu, sa journée n'est pas finie).
+  const isWork = d => new Date(d + 'T12:00:00Z').getUTCDay() % 6 !== 0;
+  const elapsed = Math.max(0, workdaysSince(startDate, today) + (isWork(startDate) ? 1 : 0) - (today > startDate && isWork(today) ? 1 : 0));
+  const pctTime = Math.min(100, Math.max(0, (100 * elapsed) / len));
+  if (pctTime < 20 || base <= 0) return null;
+  const pctDone = (100 * done) / base;
+  const status = pctDone < pctTime - 20 ? 'late' : pctDone > pctTime + 20 ? 'ahead' : 'ontrack';
+  const lost = status === 'late' ? Math.min(base, Math.max(0, Math.round(base - done / (pctTime / 100)))) : 0;
+  return { status, pctTime: Math.round(pctTime), pctDone: Math.round(pctDone), unit, base, done, lost };
+}
+
+// Retard d'une epic : { overdue: true } si l'échéance est passée et l'epic pas terminée ; { late: true, ...rythme } si son
+// rythme est en retard (voir epicPace) ; null sinon (pas d'échéance, terminée, dans le rythme ou en avance).
+function epicDelay(progress, pace, dueDate, today) {
   if (!dueDate || !progress || progress.done >= progress.total) return null;
   if (dueDate < today) return { overdue: true, dueDate };
-  if (forecast && forecast.endDate && forecast.endDate > dueDate) return { days: workdaysSince(dueDate, forecast.endDate), dueDate };
+  if (pace && pace.status === 'late') return { late: true, dueDate, pctTime: pace.pctTime, pctDone: pace.pctDone, unit: pace.unit, lost: pace.lost };
   return null;
 }
 
@@ -374,7 +408,7 @@ function buildPhoto(c, t, now, syncWarning) {
   p.epicProgress = {};
   for (const s of p.subjects) {
     const e = s.epic && (t.epicProgress || {})[s.epic.key];
-    if (e && e.total) p.epicProgress[s.epic.key] = { done: e.done, total: e.total, delay: e.delay || null };
+    if (e && e.total) p.epicProgress[s.epic.key] = { done: e.done, total: e.total, delay: e.delay || null, pace: e.pace ? { status: e.pace.status, pctTime: e.pace.pctTime, pctDone: e.pace.pctDone } : null };
   }
   if (!prev) { p.changes.first = true; return p; }
   p.changes.prevDate = prev.date;
@@ -412,5 +446,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
-  applySync, importSprintGoal, epicForecast, teamVelocity, epicDelay, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, epicForecast, teamVelocity, epicStart, epicPace, epicDelay, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };
