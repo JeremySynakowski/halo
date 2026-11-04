@@ -1,6 +1,6 @@
 /* Thème sombre forcé (bouton de l'en-tête) : mêmes règles que le thème sombre automatique des deux autres feuilles,
    appliquées quand <html data-theme="dark"> même si le système est en mode clair. Copie générée : à refaire si les
-   règles sombres de suite-tokens.css ou style.css changent. Le thème clair forcé est déjà géré par ces feuilles. */
+   jetons sombres de suite-tokens.css changent. Le thème clair forcé est déjà géré par ces feuilles. */
   :root[data-theme="dark"] {
     --bg: #0f1218; --panel: #161a22; --panel2: #1c212b; --text: #e7eaf0; --muted: #9aa3b2; --line: #262c38; --line-strong: #323a49;
     --accent: #7c93ff; --accent-soft: #1e2647; --on-accent: #0f1218;
@@ -17,12 +17,3 @@
     --backdrop: rgba(0,0,0,.5); --backdrop-modal: rgba(0,0,0,.6);
     color-scheme: dark;
   }
-  :root[data-theme="dark"] .chip.alert, :root[data-theme="dark"] .chip.late { background: #4a1f19; color: #ffb4a8; }
-  :root[data-theme="dark"] .chip.worse { background: #4a3a10; color: #ffe08a; }
-  :root[data-theme="dark"] .chip.bug { background: #4a1f19; color: #ffb4a8; }
-  :root[data-theme="dark"] .chip.done { background: #173d22; color: #9fe0b0; }
-  :root[data-theme="dark"] .chip.ignored { background: #2c3240; color: #c3c9d6; }
-  :root[data-theme="dark"] table.objectives tr.achieved td { background: #16261b; }
-  :root[data-theme="dark"] .ach-btn { color: #9fe0b0; }
-  :root[data-theme="dark"] table.subjects tr.worse td { background: #2a2414; }
-  :root[data-theme="dark"] .bigweather button.on { background: #24305a; }

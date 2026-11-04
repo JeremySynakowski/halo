@@ -1752,7 +1752,7 @@ async function renderHistory() {
             ${objRows.length ? `<tr class="sep"><td colspan="${dates.length + 1}">🎯 Objectifs</td></tr>
               ${objRows.map(o => `<tr><td>${esc(o.title)} ${achievedChip(o)}${o.dueDate ? `<div class="muted small">échéance ${fmtDate(o.dueDate)}</div>` : ''}</td>${objectiveCells(o, dates, byDate).join('')}</tr>`).join('')}
               <tr class="sep"><td colspan="${dates.length + 1}">Sujets</td></tr>` : ''}
-            ${historyRowsHTML(rows, dates.length + 1, (s, inEpic) => `<tr class="${s.done ? 'done' : ''}${inEpic ? ' in-epic' : ''}"><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.out ? ' ' + OUT_TAG : ''}${isBug(s.jiraType) ? ' <span style="color:#c0392b;font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
+            ${historyRowsHTML(rows, dates.length + 1, (s, inEpic) => `<tr class="${s.done ? 'done' : ''}${inEpic ? ' in-epic' : ''}"><td>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}<span class="stitle">${esc(s.title)}</span>${s.done ? ' ' + doneTag(s.jiraStatus) : ''}${s.out ? ' ' + OUT_TAG : ''}${isBug(s.jiraType) ? ' <span style="color:var(--danger);font-size:12px">🐞 ' + esc(s.jiraType) + '</span>' : ''}</td>${dates.map((d, i) => `<td>${cell(d, p => {
               const x = (p.subjects || []).find(y => y.id === s.id);
               if (!x) return '<span class="empty">·</span>';
               if (x.done) return isIgnored(x.jiraStatus || (current.get(s.id) || {}).jiraStatus) ? '<span title="Ignoré">⊘</span>' : '<span title="Terminé">✅</span>';
