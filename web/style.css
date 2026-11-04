@@ -359,3 +359,16 @@ a.btn.primary { color: var(--on-accent); }
 /* Respiration entre les blocs d'une même carte */
 .burndown { margin-bottom: 20px; }
 .chip { font-size: var(--t-xs); }
+
+/* Résumé du sprint : météo regroupée, photo en miniature à côté du texte */
+.summary.sprint-summary { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.wx-body { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; margin-top: 8px; }
+.wx-body .counts { display: grid; grid-template-columns: repeat(2, auto); gap: 6px 22px; margin-top: 0; }
+.wx-team > div { margin: 0; }
+.photo-body { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
+.photo-body .thumb { width: 150px; height: 84px; margin-top: 0; flex: none; }
+.photo-body p { margin: 0; }
+.wx-cap { font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #8b93a7); margin-bottom: 6px; }
+.wx-body { align-items: flex-start; }
+.wx-counts { padding-left: 24px; border-left: 1px solid var(--border, rgba(255,255,255,.12)); }
+.wx-body .counts { margin-top: 0; }

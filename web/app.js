@@ -551,12 +551,12 @@ function renderBoard() {
   $('#main').innerHTML = `
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
 
-    <div class="summary">
-      <div class="card"><h3>Sujets par météo</h3>${countsHTML(counts)}</div>
-      <div class="card"><h3>Météo de l'équipe</h3><div style="margin-top:8px">${teamCardHTML(a.team)}</div></div>
-      <div class="card"><h3>Photo du jour</h3>${a.photoTodayId
-        ? `<button class="thumb" id="photoThumb" title="Afficher la photo du jour en plein écran" aria-label="Afficher la photo du jour en plein écran"><span class="muted small">⏳ Chargement…</span></button>
-          <p class="muted small" style="margin:6px 0 0">✓ Prise aujourd'hui · cliquez pour l'agrandir. Vous pouvez la reprendre si besoin.</p>`
+    <div class="summary sprint-summary">
+      <div class="card wx-card"><h3>Météo</h3>
+        <div class="wx-body"><div class="wx-team"><div class="wx-cap">Moyenne de l'équipe</div>${teamCardHTML(a.team)}</div><div class="wx-counts"><div class="wx-cap">Sujets en cours (${all.length}) par météo</div>${countsHTML(counts)}</div></div></div>
+      <div class="card photo-card"><h3>Photo du jour</h3>${a.photoTodayId
+        ? `<div class="photo-body"><button class="thumb" id="photoThumb" title="Afficher la photo du jour en plein écran" aria-label="Afficher la photo du jour en plein écran"><span class="muted small">⏳ Chargement…</span></button>
+          <p class="muted small">✓ Prise aujourd'hui · cliquez pour l'agrandir. Vous pouvez la reprendre si besoin.</p></div>`
         : `<p class="muted" style="margin:8px 0 0">${S.state.weekend ? 'Pas de photo le week-end.' : 'Pas encore prise : cliquez sur « Photo du jour » à la fin du daily.'}</p>`}</div>
     </div>
     ${a.burndown ? `<div class="card" style="margin-bottom:16px"><h3>Burndown du sprint</h3>${burndownHTML(a.burndown, a.velocity)}</div>` : ''}
@@ -1404,7 +1404,7 @@ async function photoThumb(id) {
   const inner = btn.firstElementChild;
   const k = btn.clientWidth / inner.offsetWidth;
   inner.style.transform = `scale(${k})`;
-  btn.style.height = Math.min(inner.offsetHeight * k, 200) + 'px';
+  btn.style.height = Math.min(inner.offsetHeight * k, 96) + 'px';
   btn.onclick = () => showSynthese(p, { full: true });
 }
 
