@@ -124,7 +124,7 @@ async function boot() {
 function renderAuth(setup) {
   document.body.classList.remove('presenting');
   $('#app').innerHTML = `<div class="center"><form class="card auth" id="authForm">
-    <h1>⛅ Halo</h1>
+    <h1 class="brandline"><img class="logo" src="logo.svg" alt=""> Halo</h1>
     <p class="muted small">L'outil compagnon du Scrum Master</p>
     <p class="muted">${setup ? 'Bienvenue ! Choisissez le mot de passe qui protégera l\'outil. Vous seul pourrez vous connecter.' : 'Connectez-vous pour continuer.'}</p>
     <label class="field"><span>Mot de passe</span><input type="password" name="pw" autocomplete="${setup ? 'new-password' : 'current-password'}" required minlength="${setup ? 8 : 1}"></label>
@@ -172,7 +172,7 @@ function render() {
   const auto = ti.selectedSprintId === 0;
   $('#app').innerHTML = `
   <header class="top">
-    <span class="brand">⛅ Halo</span>
+    <span class="brand brandline"><img class="logo" src="logo.svg" alt=""> Halo</span>
     <span class="client" title="Client actif">${esc(c.name)}${c.archived ? ' (archivé)' : ''}</span>
     ${clients.length > 1 ? `<select id="clientSel" class="cfg" aria-label="Changer de client" style="width:auto">
       ${clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
@@ -245,8 +245,11 @@ async function doSync(quiet) {
 
 async function quitApp() {
   if (!await confirmBox('Quitter Halo', 'L\'outil va s\'arrêter. Relancez l\'exécutable pour le rouvrir.', 'Quitter')) return;
+  // Le serveur s'arrête : on réutilise le logo déjà chargé, il ne pourrait plus être téléchargé.
+  const logo = $('.logo');
   await run(() => api('POST', '/quit'));
-  $('#app').innerHTML = '<div class="center"><div class="card auth"><h1>⛅ À bientôt !</h1><p class="muted">Halo est arrêté. Vous pouvez fermer cet onglet.</p></div></div>';
+  $('#app').innerHTML = '<div class="center"><div class="card auth"><h1 class="brandline"> À bientôt !</h1><p class="muted">Halo est arrêté. Vous pouvez fermer cet onglet.</p></div></div>';
+  if (logo) $('#app h1').prepend(logo);
 }
 
 // ---------- Premier lancement : création d'un profil client ----------
@@ -279,7 +282,7 @@ async function fillSprints(ti, sprint) {
 function renderNoTeam() {
   const c = S.state.client;
   $('#app').innerHTML = `<div class="center"><div class="card" style="width:min(520px,100%)">
-    <h2 style="margin-bottom:6px">⛅ ${esc(c.name)}</h2>
+    <h2 class="brandline" style="margin-bottom:6px"><img class="logo" src="logo.svg" alt=""> ${esc(c.name)}</h2>
     <p class="muted">Connecté au Jira du client. Choisissez maintenant l'équipe (board Scrum) à suivre.</p>
     ${(S.state.warnings || []).map(w => `<div class="banner">⚠️ ${esc(w)}</div>`).join('')}
     <div class="row"><button class="btn primary big" id="pickTeam">Choisir l'équipe</button>
@@ -292,7 +295,7 @@ function renderNoTeam() {
 function renderOnboarding() {
   const has = (S.state.clients || []).length > 0;
   $('#app').innerHTML = `<div class="center"><form class="card" id="cf" style="width:min(560px,100%)">
-    <h2 style="margin-bottom:6px">⛅ ${has ? 'Choisir un client' : 'Premier client'}</h2>
+    <h2 class="brandline" style="margin-bottom:6px"><img class="logo" src="logo.svg" alt=""> ${has ? 'Choisir un client' : 'Premier client'}</h2>
     ${has ? `<div class="row" style="margin-bottom:16px">${S.state.clients.map(c => `<button type="button" class="btn" data-act="${c.id}">${esc(c.name)}</button>`).join('')}</div><h3 style="margin-bottom:10px">ou créer un nouveau client</h3>` :
       '<p class="muted">Renseignez la connexion Jira du client. L\'outil testera la connexion puis vous proposera ses boards Scrum.</p>'}
     ${clientFormFields()}

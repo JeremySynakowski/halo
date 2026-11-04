@@ -55,6 +55,8 @@ header.top {
   display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
 }
 header.top .brand { font-weight: 700; font-size: 1.1rem; }
+.brandline { display: flex; align-items: center; gap: .4em; }
+.brandline .logo { width: 1.35em; height: 1.35em; flex: none; }
 header.top .client { font-weight: 600; padding: 4px 10px; background: var(--surface-2); border-radius: 999px; }
 nav.tabs { display: flex; gap: 4px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
 nav.tabs button { border: none; background: none; padding: 10px 14px; cursor: pointer; border-bottom: 3px solid transparent; color: var(--muted); }

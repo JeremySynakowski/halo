@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Halo">
+  <title>Halo</title>
+  <defs>
+    <radialGradient id="sun" cx="40%" cy="38%" r="65%">
+      <stop offset="0" stop-color="#fff6cf"/>
+      <stop offset="0.5" stop-color="#ffd24d"/>
+      <stop offset="1" stop-color="#ffa62b"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0.35" stop-color="#ffd24d" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffd24d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff5f8a"/>
+      <stop offset="0.35" stop-color="#ffb547"/>
+      <stop offset="0.65" stop-color="#4fd1a5"/>
+      <stop offset="1" stop-color="#5b7cff"/>
+    </linearGradient>
+  </defs>
+  <!-- Halo solaire : un anneau irisé autour du soleil, comme la lumière décomposée par un prisme -->
+  <circle cx="32" cy="32" r="21" fill="url(#glow)"/>
+  <circle cx="32" cy="32" r="23.5" fill="none" stroke="url(#ring)" stroke-width="5"/>
+  <circle cx="32" cy="32" r="12.5" fill="url(#sun)"/>
+  <!-- Parhélies (« faux soleils ») à gauche et à droite de l'anneau -->
+  <g fill="#fff3c4" stroke="#ffb547" stroke-width="0.9" stroke-linejoin="round">
+    <path d="M8.5 25.5 Q8.5 32 2 32 Q8.5 32 8.5 38.5 Q8.5 32 15 32 Q8.5 32 8.5 25.5 Z"/>
+    <path d="M55.5 25.5 Q55.5 32 49 32 Q55.5 32 55.5 38.5 Q55.5 32 62 32 Q55.5 32 55.5 25.5 Z"/>
+  </g>
+</svg>
