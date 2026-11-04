@@ -46,24 +46,26 @@ h3 { font-size: 1.05rem; }
 .btn.link { border: none; background: none; color: var(--accent); padding: 4px 6px; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-/* En-tête */
+/* En-tête sur une seule ligne, comme celui de Prism : marque, menus, sélecteurs, puis actions */
 header.top {
-  position: sticky; top: 0; z-index: 10; background: var(--panel);
-  border-bottom: 1px solid var(--line); padding: 10px 20px;
-  display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+  position: sticky; top: 0; z-index: 20; background: var(--panel);
+  border-bottom: 1px solid var(--line); padding: 8px 20px;
+  display: flex; gap: 10px; align-items: center; flex-wrap: nowrap;
 }
-header.top .brand { font-weight: 600; font-size: 1.1rem; }
+header.top > * { flex-shrink: 0; }
+header.top > .spacer { flex: 1 1 0; flex-shrink: 1; min-width: 0; }
+header.top .brand { font-weight: 600; font-size: 1.1rem; margin-right: 6px; }
 .brandline { display: flex; align-items: center; gap: .4em; }
 .brandline .logo { width: 1.35em; height: 1.35em; flex: none; }
-header.top .ident { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
-header.top .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+header.top .actions { display: flex; align-items: center; gap: 6px; }
 header.top .actions .sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+header.top .btn { padding: 5px 12px; font-size: var(--t-sm); }
+header.top .btn.ghost { padding: 5px 8px; }
 header.top .sync-at { font-size: var(--t-xs); font-variant-numeric: tabular-nums; }
-.sel-ico { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
-header.top .client { font-weight: 600; padding: 4px 10px; background: var(--panel2); border-radius: 999px; }
-nav.tabs { display: flex; gap: 4px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
-nav.tabs button { border: none; background: none; padding: 10px 14px; cursor: pointer; border-bottom: 3px solid transparent; color: var(--muted); }
-nav.tabs button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+nav.tabs { display: flex; gap: 2px; }
+nav.tabs button { border: 0; background: transparent; padding: 6px 10px; border-radius: var(--r-ctl); cursor: pointer; color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+nav.tabs button:hover { background: var(--panel2); color: var(--text); }
+nav.tabs button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 nav.subtabs { display: flex; gap: 6px; padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
 nav.subtabs button { border: 1px solid var(--line); background: none; padding: 4px 14px; border-radius: 999px; cursor: pointer; color: var(--muted); font: inherit; }
 nav.subtabs button:hover { color: var(--text); }
@@ -257,7 +259,7 @@ textarea { min-height: 70px; resize: vertical; }
 .photos-list { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* Mode présentation */
-body.presenting nav.tabs .cfg, body.presenting .cfg { display: none !important; }
+body.presenting .cfg { display: none !important; }
 body.presenting { font-size: 17px; }
 
 /* Toasts */
@@ -325,7 +327,7 @@ main { padding-bottom: 36px; }
 
 @media (max-width: 760px) {
   main { padding: 12px; }
-  header.top { padding: 10px 12px; }
+  header.top { padding: 8px 12px; overflow-x: auto; }
   .bigweather { grid-template-columns: repeat(2, 1fr); }
   table.subjects thead { display: none; }
   table.subjects tr { display: block; border-bottom: 1px solid var(--line); padding: 8px 0; }

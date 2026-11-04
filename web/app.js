@@ -233,19 +233,13 @@ function render() {
   $('#app').innerHTML = `
   <header class="top">
     <span class="brand brandline"><img class="logo" src="logo.svg" alt=""> Halo</span>
-    <div class="ident">
-      <span class="client" title="Client actif">${esc(c.name)}${c.archived ? ' (archivé)' : ''}</span>
-      ${clients.length > 1 ? `<select id="clientSel" class="cfg" aria-label="Changer de client" style="width:auto">
-        ${clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
-      <span class="sel-ico" title="Équipe (board Jira)">${ico('team')}<select id="teamSel" aria-label="Équipe" style="width:auto;max-width:220px">
-        ${c.teams.map(t => `<option value="${t.id}" ${t.id === ti.id ? 'selected' : ''}>${esc(t.boardName)}</option>`).join('')}
-        <option value="__add" class="cfg">＋ Ajouter une équipe…</option></select></span>
-      <span class="sel-ico" title="Sprint affiché">${ico('sprint')}<select id="sprintSel" aria-label="Sprint" style="width:auto;max-width:300px">
-        <option value="0" ${auto ? 'selected' : ''}>Sprint actif (auto)${auto && sprint ? ' : ' + esc(sprint.name) : ''}</option>
-        ${!auto && sprint ? `<option value="${sprint.id}" selected>${esc(sprint.name)}</option>` : ''}
-      </select></span>
-      <span class="muted small">${sprint ? `fin le ${fmtDate(sprint.end)}${sprint.state === 'closed' ? ' (terminé)' : sprint.state === 'future' ? ' (à venir)' : ''}` : 'Aucun sprint actif'}</span>
-    </div>
+    <nav class="tabs" aria-label="Sections">
+      <button data-v="home" class="cfg">Accueil</button>
+      <button data-v="daily">Daily</button>
+      <button data-v="retro" class="cfg">Rétrospective</button>
+      <button data-v="history" class="cfg">Historique</button>
+      <button data-v="settings" class="cfg">Paramètres</button>
+    </nav>
     <span class="spacer"></span>
     <div class="actions">
       <button class="btn" id="presentBtn">${ico(S.presenting ? 'exitPresent' : 'present')}${S.presenting ? 'Quitter la présentation' : 'Présentation'}</button>
@@ -256,37 +250,19 @@ function render() {
       <button class="btn ghost icon cfg" id="quitBtn" title="Arrêter l'outil" aria-label="Quitter">${ico('power')}</button>
     </div>
   </header>
-  <nav class="tabs">
-    <button data-v="home" class="cfg">Accueil</button>
-    <button data-v="daily">Daily</button>
-    <button data-v="retro" class="cfg">Rétrospective</button>
-    <button data-v="history" class="cfg">Historique</button>
-    <button data-v="settings" class="cfg">Paramètres</button>
-  </nav>
   ${DAILY_VIEWS.some(v => v.k === S.view) ? `<nav class="subtabs" aria-label="Daily">${DAILY_VIEWS.map(v => `<button data-sv="${v.k}">${v.label}</button>`).join('')}</nav>` : ''}
   <main id="main"></main>`;
   const topEl = $('header.top'); if (topEl) document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px'); // en-tête des colonnes collé sous l'en-tête
   if (S.presenting && !DAILY_VIEWS.some(v => v.k === S.view)) S.view = S.lastDaily;
   if (DAILY_VIEWS.some(v => v.k === S.view)) { S.lastDaily = S.view; savePref('dailyView', S.view); }
   $$('nav.tabs button').forEach(b => {
-    b.classList.toggle('active', b.dataset.v === S.view || (b.dataset.v === 'daily' && DAILY_VIEWS.some(v => v.k === S.view)));
+    b.classList.toggle('on', b.dataset.v === S.view || (b.dataset.v === 'daily' && DAILY_VIEWS.some(v => v.k === S.view)));
     b.addEventListener('click', () => { S.view = b.dataset.v === 'daily' ? S.lastDaily : b.dataset.v; render(); });
   });
   $$('nav.subtabs button').forEach(b => {
     b.classList.toggle('active', b.dataset.sv === S.view);
     b.addEventListener('click', () => { S.view = b.dataset.sv; render(); });
   });
-  $('#clientSel')?.addEventListener('change', e => run(async () => { await api('POST', `/clients/${e.target.value}/activate`); S.view = 'board'; S.historySprint = null; await load(); doSync(true); }));
-  $('#teamSel').addEventListener('change', e => {
-    if (e.target.value === '__add') { e.target.value = ti.id; return chooseBoard(c.id); }
-    run(async () => { await api('POST', `/teams/${e.target.value}/activate`); S.historySprint = null; await load(); doSync(true); });
-  });
-  $('#sprintSel').addEventListener('change', e => run(async () => {
-    await api('PUT', '/sprint', { sprintId: Number(e.target.value) });
-    S.historySprint = null;
-    await doSync(true);
-  }));
-  fillSprints(ti, sprint);
   $('#syncBtn').addEventListener('click', () => doSync(false));
   $('#presentBtn').addEventListener('click', togglePresent);
   $('#photoBtn').addEventListener('click', takePhoto);
@@ -1894,6 +1870,18 @@ function renderSettings() {
   $('#main').innerHTML = `
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
     <div class="card">
+      <h2 style="margin-bottom:10px">Jira : client, équipe et sprint affichés</h2>
+      <label class="field"><span>Client</span>
+        <select id="clientSel">${clients.filter(x => !x.archived || x.id === a.client.id).map(x => `<option value="${x.id}" ${x.id === a.client.id ? 'selected' : ''}>${esc(x.name)}${x.archived ? ' (archivé)' : ''}</option>`).join('')}</select></label>
+      <label class="field"><span>Équipe (board Jira)</span>
+        <select id="teamSel">${a.client.teams.map(t => `<option value="${t.id}" ${t.id === a.teamInfo.id ? 'selected' : ''}>${esc(t.boardName)}</option>`).join('')}
+        <option value="__add">＋ Ajouter une équipe…</option></select></label>
+      <label class="field"><span>Sprint affiché</span>
+        <select id="sprintSel"><option value="0" ${a.teamInfo.selectedSprintId === 0 ? 'selected' : ''}>Sprint actif (auto)${a.teamInfo.selectedSprintId === 0 && a.sprint ? ' : ' + esc(a.sprint.name) : ''}</option>
+        ${a.teamInfo.selectedSprintId !== 0 && a.sprint ? `<option value="${a.sprint.id}" selected>${esc(a.sprint.name)}</option>` : ''}</select></label>
+      <p class="muted small">${a.sprint ? `${esc(a.sprint.name)} : fin le ${fmtDate(a.sprint.end)}${a.sprint.state === 'closed' ? ' (terminé)' : a.sprint.state === 'future' ? ' (à venir)' : ''}.` : 'Aucun sprint actif.'}</p>
+    </div>
+    <div class="card">
       <div class="row" style="margin-bottom:10px"><h2>Profils client</h2><span class="spacer"></span><button class="btn primary" id="newClient">${ico('plus')}Nouveau client</button></div>
       ${clients.map(c => `<div class="card" style="margin-bottom:10px;box-shadow:none">
         <div class="row"><b>${esc(c.name)}</b>${c.id === a.client.id ? '<span class="chip">Actif</span>' : ''}${c.archived ? '<span class="chip">Archivé</span>' : ''}</div>
@@ -1935,6 +1923,17 @@ function renderSettings() {
     </div>
     </div>`;
 
+  $('#clientSel')?.addEventListener('change', e => run(async () => { await api('POST', `/clients/${e.target.value}/activate`); S.historySprint = null; await load(); doSync(true); }));
+  $('#teamSel').addEventListener('change', e => {
+    if (e.target.value === '__add') { e.target.value = a.teamInfo.id; return chooseBoard(a.client.id); }
+    run(async () => { await api('POST', `/teams/${e.target.value}/activate`); S.historySprint = null; await load(); doSync(true); });
+  });
+  $('#sprintSel').addEventListener('change', e => run(async () => {
+    await api('PUT', '/sprint', { sprintId: Number(e.target.value) });
+    S.historySprint = null;
+    await doSync(true);
+  }));
+  fillSprints(a.teamInfo, a.sprint);
   $('#newClient').addEventListener('click', () => clientModal());
   $$('[data-activate]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', `/clients/${b.dataset.activate}/activate`); await load(); doSync(true); })));
   $$('[data-edit]').forEach(b => b.addEventListener('click', () => clientModal(clients.find(c => c.id === b.dataset.edit))));
