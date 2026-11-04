@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Génère le classeur Excel « Tour de table » : chaque membre de l'équipe y saisit sa météo du jour.
 
-Le classeur reproduit la vue « Tour de table » de Météo équipe pour les personnes qui n'ont pas
+Le classeur reproduit la vue « Tour de table » de Halo pour les personnes qui n'ont pas
 accès à l'outil. Il est prévu pour Excel en ligne (OneDrive / SharePoint) : listes déroulantes,
 formules et mises en forme conditionnelles uniquement, sans macro.
 
@@ -84,7 +84,7 @@ def build(out, team_name, members):
         for c in "ABCD":
             lists[f"{c}{i}"].font = font()
     lists["A8"] = "Oui"
-    lists["A10"] = "Barème de la moyenne : Soleil = 4, Nuage = 3, Brouillard = 2, Orage = 1 (identique à l'outil Météo équipe)."
+    lists["A10"] = "Barème de la moyenne : Soleil = 4, Nuage = 3, Brouillard = 2, Orage = 1 (identique à Halo)."
     lists["A10"].font = font(italic=True, color="5D6779")
     for col, w in zip("ABCD", (14, 8, 9, 60)):
         lists.column_dimensions[col].width = w
@@ -149,9 +149,9 @@ def build(out, team_name, members):
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cell.border = BORDER
     ws.row_dimensions[first - 1].height = 30
-    ws.cell(row=first - 1, column=4).comment = Comment("À remplir uniquement si votre météo est « Orage ».", "Météo équipe")
-    ws.cell(row=first - 1, column=6).comment = Comment("Saisissez la date du jour (raccourci Ctrl + ;). Une saisie d'un autre jour compte comme « Non renseignée ».", "Météo équipe")
-    ws.cell(row=first - 1, column=8).comment = Comment("Calculé : Soleil = 4, Nuage = 3, Brouillard = 2, Orage = 1. Sert à la moyenne de l'équipe.", "Météo équipe")
+    ws.cell(row=first - 1, column=4).comment = Comment("À remplir uniquement si votre météo est « Orage ».", "Halo")
+    ws.cell(row=first - 1, column=6).comment = Comment("Saisissez la date du jour (raccourci Ctrl + ;). Une saisie d'un autre jour compte comme « Non renseignée ».", "Halo")
+    ws.cell(row=first - 1, column=8).comment = Comment("Calculé : Soleil = 4, Nuage = 3, Brouillard = 2, Orage = 1. Sert à la moyenne de l'équipe.", "Halo")
 
     rows = members + [""] * max(EXTRA_ROWS, 0)
     for idx in range(MAX_ROWS):
@@ -265,7 +265,7 @@ def build(out, team_name, members):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("sortie")
-    ap.add_argument("--donnees", help="fichier donnees.json de Météo équipe, pour pré-remplir les membres")
+    ap.add_argument("--donnees", help="fichier donnees.json de Halo, pour pré-remplir les membres")
     ap.add_argument("--equipe", help="nom de l'équipe (board) ; par défaut l'équipe active")
     args = ap.parse_args()
     team, members = ("", [])

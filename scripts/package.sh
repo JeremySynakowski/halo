@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Construit le paquet Windows prêt à l'emploi : dist/MeteoEquipe/ et dist/MeteoEquipe.zip.
+# Construit le paquet Windows prêt à l'emploi : dist/Halo/ et dist/Halo.zip.
 # Il contient node.exe officiel (signé par l'OpenJS Foundation, accepté par Smart App Control),
-# l'application et le lanceur « Lancer Meteo equipe.bat ». Aucune installation ni signature nécessaire.
+# l'application et le lanceur « Lancer Halo.bat ». Aucune installation ni signature nécessaire.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NODE_VERSION="${NODE_VERSION:-24.21.0}"
-OUT=dist/MeteoEquipe
+OUT=dist/Halo
 CACHE=dist/.cache
 mkdir -p "$CACHE"
 
@@ -35,19 +35,19 @@ if not (os.path.exists(dest) and open(dest, 'rb').read() == data):
 PY
 cp -r server web "$OUT/"
 rm -rf "$OUT/server/test"
-cp "Lancer Meteo equipe.bat" "$OUT/"
+cp "Lancer Halo.bat" "$OUT/"
 cp docs/LISEZMOI.txt "$OUT/LISEZMOI.txt"
 
-rm -f dist/MeteoEquipe.zip
+rm -f dist/Halo.zip
 python3 - <<'PY'
 import os, zipfile
-root = 'dist/MeteoEquipe'
-with zipfile.ZipFile('dist/MeteoEquipe.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+root = 'dist/Halo'
+with zipfile.ZipFile('dist/Halo.zip', 'w', zipfile.ZIP_DEFLATED) as z:
     for d, _, files in os.walk(root):
         if 'meteo-equipe-donnees' in d.split(os.sep):
             continue
         for f in files:
             p = os.path.join(d, f)
-            z.write(p, os.path.join('MeteoEquipe', os.path.relpath(p, root)))
+            z.write(p, os.path.join('Halo', os.path.relpath(p, root)))
 PY
-echo "Paquet prêt : $OUT/ et dist/MeteoEquipe.zip ($(du -h dist/MeteoEquipe.zip | cut -f1))"
+echo "Paquet prêt : $OUT/ et dist/Halo.zip ($(du -h dist/Halo.zip | cut -f1))"

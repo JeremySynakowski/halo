@@ -1,4 +1,6 @@
-# Météo équipe
+# Halo
+
+*L'outil compagnon du Scrum Master, de la même suite que Prism (l'outil compagnon du Product Owner).*
 
 Outil du Scrum Master pour suivre la météo des sujets du sprint et celle de l'équipe, prendre une **photo du jour** à la fin du daily et diffuser une synthèse (PDF / PNG). Les sujets sont importés depuis le sprint Jira choisi (user stories et bugs par défaut).
 
@@ -12,14 +14,14 @@ Spécifications : [docs/specs/meteo-equipe-ears.md](docs/specs/meteo-equipe-ears
 
 Choisissez le cas qui correspond à ce que vous avez récupéré.
 
-### Cas 1 — Vous avez reçu le fichier `MeteoEquipe.zip` (recommandé)
+### Cas 1 — Vous avez reçu le fichier `Halo.zip` (recommandé)
 
 Le zip contient tout, y compris `node.exe`.
 
-1. **Débloquez le zip avant de l'extraire** (s'il vient d'un email, de Teams ou d'Internet) : clic droit sur `MeteoEquipe.zip` → **Propriétés** → cochez **Débloquer** en bas de l'onglet Général → **OK**. Sans cela, Windows peut afficher une alerte à chaque lancement.
-2. Clic droit sur le zip → **Extraire tout…** → choisissez un dossier à vous, par exemple `Documents\MeteoEquipe`.
+1. **Débloquez le zip avant de l'extraire** (s'il vient d'un email, de Teams ou d'Internet) : clic droit sur `Halo.zip` → **Propriétés** → cochez **Débloquer** en bas de l'onglet Général → **OK**. Sans cela, Windows peut afficher une alerte à chaque lancement.
+2. Clic droit sur le zip → **Extraire tout…** → choisissez un dossier à vous, par exemple `Documents\Halo`.
    > Ne lancez pas l'outil depuis l'aperçu du zip : il faut l'extraire.
-3. Dans le dossier extrait, double-cliquez sur **`Lancer Meteo equipe.bat`**.
+3. Dans le dossier extrait, double-cliquez sur **`Lancer Halo.bat`**.
 
 Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur **Informations complémentaires** → **Exécuter quand même** (cela n'arrive plus si le zip a été débloqué à l'étape 1).
 
@@ -30,7 +32,7 @@ Le dépôt contient tout, y compris `node\node.exe`, le moteur Node.js officiel 
 1. Récupérez le projet (le dépôt est privé : il faut y avoir été invité par son propriétaire) :
    - **sans Git** : sur la page GitHub du projet, bouton vert **Code** → **Download ZIP**, puis débloquez et extrayez le zip comme au cas 1 (étapes 1 et 2) ;
    - **avec Git** : `git clone https://github.com/JeremySynakowski/meteo-equipe.git`
-2. Double-cliquez sur **`Lancer Meteo equipe.bat`**.
+2. Double-cliquez sur **`Lancer Halo.bat`**.
 
 Le lanceur utilise `node\node.exe` ; à défaut, il utilise le Node.js installé sur le poste (version 22.15 ou plus récente).
 
@@ -57,8 +59,8 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
 
 ## Au quotidien
 
-- **Lancer** : double-clic sur `Lancer Meteo equipe.bat`. Une fenêtre « Meteo equipe » reste **réduite dans la barre des tâches** tant que l'outil tourne.
-- **Arrêter** : bouton **⏻ Quitter** dans l'outil, ou fermer la fenêtre « Meteo equipe ».
+- **Lancer** : double-clic sur `Lancer Halo.bat`. Une fenêtre « Halo » reste **réduite dans la barre des tâches** tant que l'outil tourne.
+- **Arrêter** : bouton **⏻ Quitter** dans l'outil, ou fermer la fenêtre « Halo ».
 - **Relancer alors qu'il tourne déjà** : un nouvel onglet s'ouvre simplement, sans deuxième instance.
 - **Raccourci sur le Bureau** : clic droit sur le `.bat` → **Afficher d'autres options** → **Envoyer vers** → **Bureau (créer un raccourci)**.
 
@@ -87,7 +89,7 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
 |---|---|
 | La fenêtre s'ouvre puis affiche « Le lancement a échoué » | Consultez `meteo-equipe-donnees\journal.log`. Si Node.js est introuvable (cas 2), vérifiez la présence de `node\node.exe` ou l'installation de Node.js. |
 | « Une stratégie de contrôle d'application a bloqué ce fichier » | Le poste interdit d'exécuter des programmes depuis un dossier personnel (stratégie d'entreprise). Demandez au service informatique d'autoriser `node.exe`, ou utilisez un autre poste. |
-| Le navigateur ne s'ouvre pas | Ouvrez vous-même `http://127.0.0.1:8787/`. Si ce port était déjà pris, l'adresse exacte est indiquée dans la fenêtre « Meteo equipe » et dans `journal.log`. |
+| Le navigateur ne s'ouvre pas | Ouvrez vous-même `http://127.0.0.1:8787/`. Si ce port était déjà pris, l'adresse exacte est indiquée dans la fenêtre « Halo » et dans `journal.log`. |
 | « Identifiants Jira refusés » | Le jeton d'API est invalide ou expiré : créez-en un nouveau et saisissez-le dans Paramètres → Profils client → Modifier. |
 | « Jira est injoignable » | Vérifiez l'URL Jira et votre accès réseau (VPN du client si nécessaire). |
 | Mot de passe oublié | Arrêtez l'outil, puis dans `meteo-equipe-donnees\donnees.json` videz les valeurs de `passwordHash` et `passwordSalt` (`""`). Au lancement suivant, un nouveau mot de passe vous sera demandé. Les profils client, le jeton et l'historique sont conservés. |
@@ -100,7 +102,7 @@ Prérequis : Node.js 22.15+ (aucune dépendance npm).
 
 - `npm start` : lance le serveur depuis les sources.
 - `npm test` : tests unitaires des règles métier.
-- `npm run package` : construit `dist/MeteoEquipe/` et **`dist/MeteoEquipe.zip`**, le paquet à distribuer (télécharge `node.exe` officiel pour Windows et vérifie son empreinte SHA-256 ; nécessite bash, curl et python3, par exemple sous WSL).
+- `npm run package` : construit `dist/Halo/` et **`dist/Halo.zip`**, le paquet à distribuer (télécharge `node.exe` officiel pour Windows et vérifie son empreinte SHA-256 ; nécessite bash, curl et python3, par exemple sous WSL).
 
 Variables utiles : `METEO_DATA_DIR` (dossier de données), `METEO_NO_BROWSER=1` (ne pas ouvrir le navigateur).
 

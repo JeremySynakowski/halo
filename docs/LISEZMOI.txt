@@ -1,8 +1,8 @@
 METEO EQUIPE
 ============
 
-Lancement : double-cliquer sur "Lancer Meteo equipe.bat".
-L'outil s'ouvre dans votre navigateur. Une fenetre "Meteo equipe" reste
+Lancement : double-cliquer sur "Lancer Halo.bat".
+L'outil s'ouvre dans votre navigateur. Une fenetre "Halo" reste
 reduite dans la barre des taches : la fermer arrete l'outil (comme le
 bouton "Quitter").
 

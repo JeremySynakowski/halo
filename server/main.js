@@ -92,8 +92,8 @@ async function main() {
   app = new App(store, port, quit);
   fs.writeFileSync(instanceFile, JSON.stringify({ port, pid: process.pid }), { mode: 0o600 });
   app.startAutoSync();
-  log(`Météo équipe démarré sur ${url} (données : ${DATA_DIR})`);
-  console.log('\nGardez cette fenêtre ouverte (elle peut rester réduite) : la fermer arrête Météo équipe.\n');
+  log(`Halo démarré sur ${url} (données : ${DATA_DIR})`);
+  console.log('\nGardez cette fenêtre ouverte (elle peut rester réduite) : la fermer arrête Halo.\n');
   setTimeout(() => openBrowser(url), 300);
   for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, quit);
 }

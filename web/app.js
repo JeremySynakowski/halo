@@ -124,7 +124,8 @@ async function boot() {
 function renderAuth(setup) {
   document.body.classList.remove('presenting');
   $('#app').innerHTML = `<div class="center"><form class="card auth" id="authForm">
-    <h1>⛅ Météo équipe</h1>
+    <h1>⛅ Halo</h1>
+    <p class="muted small">L'outil compagnon du Scrum Master</p>
     <p class="muted">${setup ? 'Bienvenue ! Choisissez le mot de passe qui protégera l\'outil. Vous seul pourrez vous connecter.' : 'Connectez-vous pour continuer.'}</p>
     <label class="field"><span>Mot de passe</span><input type="password" name="pw" autocomplete="${setup ? 'new-password' : 'current-password'}" required minlength="${setup ? 8 : 1}"></label>
     ${setup ? '<label class="field"><span>Confirmer le mot de passe</span><input type="password" name="pw2" autocomplete="new-password" required></label>' : ''}
@@ -171,7 +172,7 @@ function render() {
   const auto = ti.selectedSprintId === 0;
   $('#app').innerHTML = `
   <header class="top">
-    <span class="brand">⛅ Météo équipe</span>
+    <span class="brand">⛅ Halo</span>
     <span class="client" title="Client actif">${esc(c.name)}${c.archived ? ' (archivé)' : ''}</span>
     ${clients.length > 1 ? `<select id="clientSel" class="cfg" aria-label="Changer de client" style="width:auto">
       ${clients.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>` : ''}
@@ -243,9 +244,9 @@ async function doSync(quiet) {
 }
 
 async function quitApp() {
-  if (!await confirmBox('Quitter Météo équipe', 'L\'outil va s\'arrêter. Relancez l\'exécutable pour le rouvrir.', 'Quitter')) return;
+  if (!await confirmBox('Quitter Halo', 'L\'outil va s\'arrêter. Relancez l\'exécutable pour le rouvrir.', 'Quitter')) return;
   await run(() => api('POST', '/quit'));
-  $('#app').innerHTML = '<div class="center"><div class="card auth"><h1>⛅ À bientôt !</h1><p class="muted">Météo équipe est arrêté. Vous pouvez fermer cet onglet.</p></div></div>';
+  $('#app').innerHTML = '<div class="center"><div class="card auth"><h1>⛅ À bientôt !</h1><p class="muted">Halo est arrêté. Vous pouvez fermer cet onglet.</p></div></div>';
 }
 
 // ---------- Premier lancement : création d'un profil client ----------
@@ -568,7 +569,7 @@ function renderBoard() {
   $$('[data-sug]').forEach(li => {
     const s = a.subjects.find(x => x.id === li.dataset.sug);
     $('[data-sug-alert]', li).addEventListener('click', () => run(async () => {
-      await api('POST', `/subjects/${s.id}/alerts`, { reason: stallReason(s), raisedBy: 'Météo équipe (suggestion Jira)' });
+      await api('POST', `/subjects/${s.id}/alerts`, { reason: stallReason(s), raisedBy: 'Halo (suggestion Jira)' });
       toast('Alerte enregistrée.'); await load();
     }));
     $('[data-sug-ignore]', li).addEventListener('click', () => { savePref('ignore.' + S.state.today, JSON.stringify([...ignoredToday(), s.id])); renderBoard(); });
@@ -979,7 +980,7 @@ async function objectivesPDF() {
           <td>${o.achievedAt ? '<span title="Objectif atteint">🏆</span>' : `<span title="${W[o.weather].l}">${W[o.weather].i}</span>${evoMini(o.evolution)}`}</td></tr>`).join('')}</tbody></table></div>`
       : '<p>Pas encore de photo du jour d\'un jour précédent : l\'évolution apparaîtra à partir de la prochaine photo.</p>'}
     </div>
-    <div class="foot"><span>▲ météo en amélioration · ▼ en baisse · = inchangée (par rapport à la photo précédente) · 🏆 objectif atteint</span><span>Météo équipe</span></div>
+    <div class="foot"><span>▲ météo en amélioration · ▼ en baisse · = inchangée (par rapport à la photo précédente) · 🏆 objectif atteint</span><span>Halo</span></div>
   </div>`;
   const m = modal(`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">PDF des objectifs</h2><span class="spacer"></span>
       <button class="btn primary" id="objPdfDl">⬇ Télécharger le PDF</button><button class="btn" data-close>Fermer</button></div>
@@ -1316,7 +1317,7 @@ function syntheseHTML(p) {
       <td>${s.done ? `<span class="closed-at${isIgnored(s.jiraStatus) ? ' ignored' : ''}">${isIgnored(s.jiraStatus) ? 'Ignoré' : 'Clôturé'}${s.closedAt ? ' le ' + fmtDate(s.closedAt) : ''}</span>`
         : `${fmtDate(s.targetDate)}${s.overdue ? '<div class="late">Date dépassée</div>' : ''}${s.revisionCount ? `<div style="font-size:12px;color:#4a5568">révisée ${s.revisionCount}× (initiale ${fmtDate(s.initialTargetDate)})</div>` : ''}`}</td>
       <td class="alert">${(s.openAlerts || []).map(x => '⚠️ ' + esc(x)).join('<br>')}</td>`) || '<tr><td colspan="7">Aucun sujet actif.</td></tr>'}</tbody></table>
-    <div class="foot"><span>Photo prise le ${fmtTime(p.takenAt)}</span><span>Météo équipe</span></div>
+    <div class="foot"><span>Photo prise le ${fmtTime(p.takenAt)}</span><span>Halo</span></div>
   </div>`;
 }
 
@@ -1395,7 +1396,7 @@ async function exportPDF(el, name, data) {
   const canvas = await snapshot(el);
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-  if (data) pdf.setProperties({ title: name.replace(/\.pdf$/, ''), subject: 'Objectifs - Météo équipe', creator: 'Météo équipe', keywords: OBJ_PDF_MARK + toBase64(JSON.stringify(data)) });
+  if (data) pdf.setProperties({ title: name.replace(/\.pdf$/, ''), subject: 'Objectifs - Halo', creator: 'Halo', keywords: OBJ_PDF_MARK + toBase64(JSON.stringify(data)) });
   const pageW = 297, pageH = 210;
   const pxPerMm = canvas.width / pageW;
   const pagePx = Math.floor(pageH * pxPerMm);
@@ -1674,7 +1675,7 @@ async function renderHistory() {
               return xs.length ? epicWeatherIcon(xs) : '<span class="empty">·</span>';
             })}</td>`).join(''))}
           </tbody></table></div>
-        <div class="foot"><span>▲▼= évolution d'un objectif · 🏆 objectif atteint · 📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · ↪ sorti du sprint · – pas de photo ce jour</span><span>Météo équipe</span></div>
+        <div class="foot"><span>▲▼= évolution d'un objectif · 🏆 objectif atteint · 📅 date cible révisée · ⚠️ alerte ouverte · ✅ terminé · ⊘ ignoré · ↪ sorti du sprint · – pas de photo ce jour</span><span>Halo</span></div>
       </div></div>
     </div>
 

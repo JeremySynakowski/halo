@@ -1,4 +1,4 @@
-# Météo équipe — Spécifications EARS
+# Halo — Spécifications EARS
 
 | | |
 |---|---|
@@ -72,7 +72,7 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 
 | ID | Type | Exigence |
 |---|---|---|
-| INS-01 | Permanente | Le système doit être distribué sous la forme d'un dossier portable pour Windows 10 et 11 (archive .zip), contenant un lanceur « Lancer Meteo equipe.bat », l'application et le moteur d'exécution Node.js officiel, sans programme d'installation. |
+| INS-01 | Permanente | Le système doit être distribué sous la forme d'un dossier portable pour Windows 10 et 11 (archive .zip), contenant un lanceur « Lancer Halo.bat », l'application et le moteur d'exécution Node.js officiel, sans programme d'installation. |
 | INS-02 | Permanente | Le système doit fonctionner sans aucun prérequis à installer, sans droits administrateur et sans signature numérique propre : seul le moteur Node.js officiel, signé par son éditeur, est exécuté, ce qui le rend compatible avec Smart App Control. |
 | INS-03 | Événementielle | Quand le Scrum Master lance le lanceur par un double-clic, le système doit démarrer et ouvrir automatiquement l'interface dans un nouvel onglet du navigateur web par défaut, en moins de 10 secondes. |
 | INS-04 | Permanente | Le système doit présenter toute son interface dans le navigateur web, sans fenêtre applicative propre ni fenêtre de console visible. |

@@ -75,7 +75,7 @@ def main():
             due_d = workday(today, due) if due is not None else None
             done = status == 'Done'
             resolved = min(due_d or today, today) if done else None
-            w.writerow([iid, parent or '', typ, summary, f"Ticket de démonstration pour Météo équipe ({label}).",
+            w.writerow([iid, parent or '', typ, summary, f"Ticket de démonstration pour Halo ({label}).",
                         status, 'Done' if done else '', fmt(resolved), fmt(due_d), sprint, prio, label,
                         people[i % len(people)] if people else ''])
     print(f'{len(ISSUES)} tickets écrits dans {args.sortie}')
