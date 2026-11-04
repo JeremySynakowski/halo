@@ -526,6 +526,14 @@ function suggestionsHTML(list, epics = []) {
       <button class="btn link small" data-sug-ignore>Ignorer aujourd'hui</button></li>`).join('')}</ul>` : ''}</div>`;
 }
 
+// État vide : une phrase et l'action qui sort de l'impasse.
+const emptyHTML = (text, actions = '') => `<div class="empty"><p>${text}</p>${actions ? `<div class="row">${actions}</div>` : ''}</div>`;
+function emptyBoardHTML(a) {
+  if (S.filter || S.typeFilter || S.statusFilter) return emptyHTML('Aucun sujet ne correspond à ce filtre.', '<button class="btn" id="clearFilters">Effacer les filtres</button>');
+  if (a.issueTypes.length && !a.issueTypes.some(t => t.shown)) return emptyHTML(`Aucun ticket du sprint n'est d'un type affiché (présents : ${a.issueTypes.map(t => esc(t.name)).join(', ')}).`, '<button class="btn primary" id="typesBtn2">Choisir les types affichés</button>');
+  return emptyHTML('Aucun sujet pour l\'instant.', `<button class="btn primary cfg" id="emptySync">${ico('sync')}Synchroniser avec Jira</button><button class="btn" id="emptyAdd">${ico('plus')}Ajouter un sujet</button>`);
+}
+
 function renderBoard() {
   const a = active();
   const today = S.state.today;
@@ -589,8 +597,7 @@ function renderBoard() {
       ${list.length ? `<table class="subjects"><thead><tr>
         <th style="width:180px">Météo</th><th>Sujet</th><th>Responsable</th><th style="width:90px">Story points</th><th>Date cible</th><th></th>
       </tr></thead><tbody>${rowsHTML(list, a, today)}</tbody></table>`
-      : `<p class="muted">Aucun sujet${S.filter || S.typeFilter || S.statusFilter ? ' pour ce filtre' : ''}.
-          ${!S.filter && a.issueTypes.length && !a.issueTypes.some(t => t.shown) ? `Aucun ticket de ce sprint n'est du type affiché. Types présents : ${a.issueTypes.map(t => esc(t.name)).join(', ')} — <button class="btn link" id="typesBtn2">changer les types affichés</button>.` : 'Lancez une synchronisation Jira ou ajoutez un sujet.'}</p>`}
+      : emptyBoardHTML(a)}
     </div>
     <div class="card" style="margin-top:16px">
       <h3>Points clés du daily</h3>
@@ -625,6 +632,9 @@ function renderBoard() {
   $('#toggleOut')?.addEventListener('click', () => { S.showOut = !S.showOut; renderBoard(); });
   $('#typesBtn').addEventListener('click', chooseTypes);
   $('#typesBtn2')?.addEventListener('click', chooseTypes);
+  $('#clearFilters')?.addEventListener('click', () => { S.filter = ''; S.typeFilter = ''; S.statusFilter = ''; savePref('typeFilter', ''); render(); });
+  $('#emptySync')?.addEventListener('click', () => doSync(false));
+  $('#emptyAdd')?.addEventListener('click', () => $('#addSubject').click());
   $('#typesBtn3')?.addEventListener('click', chooseTypes);
   let kpTimer;
   $('#kp').addEventListener('input', e => {
@@ -1138,7 +1148,7 @@ function renderObjectives() {
             <button class="btn link" data-del title="Supprimer l'objectif" aria-label="Supprimer l'objectif">${ico('x')}</button></td>
         </tr>`).join('')}</tbody></table>
         <p class="muted small" style="margin-top:8px">L'évolution indique le sens du dernier changement de météo depuis la dernière photo du jour d'un jour précédent (ou depuis la création de l'objectif) ; sans changement, elle compare à cette photo (ou à la météo de création).</p>`
-      : '<p class="muted">Aucun objectif pour l\'instant.</p>'}
+      : emptyHTML('Aucun objectif pour l\'instant : ajoutez le premier avec le formulaire ci-dessus.')}
     </div>`;
 
   $('#objPdfBtn')?.addEventListener('click', () => run(objectivesPDF));
@@ -1201,7 +1211,7 @@ function renderTeam() {
           <div class="name">${esc(mb.name)}</div>
           <div class="muted small">${abs ? 'Absent' : p ? W[p.weather].l + (p.bySM ? ' · saisie SM' : p.source === 'excel' ? ' · Excel' : '') : 'Non renseignée'}</div>
         </div>`;
-      }).join('')}</div>` : `<p class="muted">Aucun membre pour l'instant. Ajoutez l'équipe :</p>`}
+      }).join('')}</div>` : emptyHTML('Aucun membre pour l\'instant : ajoutez l\'équipe ci-dessous.')}
       <form id="qm" class="row cfg" style="margin-top:14px"><input type="text" name="name" placeholder="Nom d'un nouveau membre" style="max-width:280px" required aria-label="Nom d'un nouveau membre"><button class="btn">＋ Ajouter</button></form>
     </div>`;
   $$('[data-m]').forEach(el => {
@@ -1692,7 +1702,7 @@ async function renderHistory() {
   $('#main').innerHTML = '<p class="muted">⏳ Chargement de l\'historique…</p>';
   let photos;
   try { photos = await api('GET', '/photos'); } catch (e) { return toast(e.message, true); }
-  if (!photos.length) { $('#main').innerHTML = '<div class="card"><h2>Historique</h2><p class="muted">Aucune photo pour l\'instant. Prenez la première à la fin du prochain daily.</p></div>'; return; }
+  if (!photos.length) { $('#main').innerHTML = `<div class="card"><h2>Historique</h2>${emptyHTML('Aucune photo pour l\'instant : prenez la première à la fin du prochain daily.', '<button class="btn" id="emptyBoard">Aller au tableau</button>')}</div>`; $('#emptyBoard').addEventListener('click', () => { S.view = 'board'; render(); }); return; }
   const sprints = [];
   photos.forEach(p => { const k = `${p.sprintId}|${p.sprintName}`; if (!sprints.find(s => s.k === k)) sprints.push({ k, id: p.sprintId, name: p.sprintName }); });
   sprints.reverse();

@@ -328,3 +328,8 @@ main { padding-bottom: 36px; }
 .synthese .key.k-us { background: #1e7e34; } .synthese .key.k-bug { background: #c0392b; } .synthese .key.k-enabler { background: #c05600; }
 .synthese .key.k-task { background: #2f5bd3; } .synthese .key.k-epic { background: #6b3fa0; }
 .synthese .key.k-subtask { background: #fff; color: #1c2433; border-color: #8a93a6; }
+
+/* États vides : une phrase, puis l'action qui en sort */
+.empty { text-align: center; padding: 28px 16px; color: var(--muted); }
+.empty p { margin: 0 0 14px; font-size: var(--t-md); }
+.empty .row { justify-content: center; }
