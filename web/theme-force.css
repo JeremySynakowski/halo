@@ -1,0 +1,28 @@
+/* Thème sombre forcé (bouton de l'en-tête) : mêmes règles que le thème sombre automatique des deux autres feuilles,
+   appliquées quand <html data-theme="dark"> même si le système est en mode clair. Copie générée : à refaire si les
+   règles sombres de suite-tokens.css ou style.css changent. Le thème clair forcé est déjà géré par ces feuilles. */
+  :root[data-theme="dark"] {
+    --bg: #0f1218; --panel: #161a22; --panel2: #1c212b; --text: #e7eaf0; --muted: #9aa3b2; --line: #262c38; --line-strong: #323a49;
+    --accent: #7c93ff; --accent-soft: #1e2647; --on-accent: #0f1218;
+    --ok: #69db7c; --ok-soft: #1d3324; --on-ok: #0f1218;
+    --warn: #ffa94d; --warn-soft: #3a2a17;
+    --danger: #ff8787; --danger-soft: #3b1f22; --on-danger: #0f1218;
+    --info: #74c0fc; --info-soft: #15304a; --info-line: #1c4a70;
+    --note: #b197fc; --note-soft: #2b2250; --note-line: #4c3b8a;
+    --st-new: #8a93a6; --st-ind: #5c7cfa; --st-done: #37b24d; --on-bar: #0f1218; --bar-part: rgba(255,255,255,.25); --bar-hatch: rgba(0,0,0,.25);
+    --ms: #ff922b; --today: #ff6b6b;
+    --toast-bg: #2a3140; --toast-text: #f3f5f8;
+    --shadow: none; --shadow-raise: 0 1px 2px rgba(0,0,0,.5); --shadow-lift: 0 6px 18px rgba(0,0,0,.45);
+    --shadow-pop: 0 10px 30px rgba(0,0,0,.45); --shadow-drawer: -8px 0 24px rgba(0,0,0,.5); --shadow-modal: 0 20px 50px rgba(0,0,0,.6);
+    --backdrop: rgba(0,0,0,.5); --backdrop-modal: rgba(0,0,0,.6);
+    color-scheme: dark;
+  }
+  :root[data-theme="dark"] .chip.alert, :root[data-theme="dark"] .chip.late { background: #4a1f19; color: #ffb4a8; }
+  :root[data-theme="dark"] .chip.worse { background: #4a3a10; color: #ffe08a; }
+  :root[data-theme="dark"] .chip.bug { background: #4a1f19; color: #ffb4a8; }
+  :root[data-theme="dark"] .chip.done { background: #173d22; color: #9fe0b0; }
+  :root[data-theme="dark"] .chip.ignored { background: #2c3240; color: #c3c9d6; }
+  :root[data-theme="dark"] table.objectives tr.achieved td { background: #16261b; }
+  :root[data-theme="dark"] .ach-btn { color: #9fe0b0; }
+  :root[data-theme="dark"] table.subjects tr.worse td { background: #2a2414; }
+  :root[data-theme="dark"] .bigweather button.on { background: #24305a; }

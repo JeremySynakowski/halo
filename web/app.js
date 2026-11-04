@@ -13,6 +13,11 @@ const GRAV = { orage: 0, brouillard: 1, nuage: 2, soleil: 3 };
 // Préférences d'affichage du tableau, mémorisées dans le navigateur (facultatif).
 function pref(key, def) { try { return localStorage.getItem('meteo.' + key) ?? def; } catch (e) { return def; } }
 function savePref(key, v) { try { localStorage.setItem('meteo.' + key, v); } catch (e) { /* stockage indisponible */ } }
+// Thème : « auto » suit le système, sinon « light » ou « dark » est forcé (data-theme sur <html>, lu aussi par index.html au chargement).
+const THEMES = { auto: { next: 'light', label: '🌓 Auto' }, light: { next: 'dark', label: '☀️ Clair' }, dark: { next: 'auto', label: '🌙 Sombre' } };
+const theme = () => (pref('theme', 'auto') in THEMES ? pref('theme', 'auto') : 'auto');
+function applyTheme() { if (theme() === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme(); }
+applyTheme();
 
 const S = { state: null, view: 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
@@ -189,6 +194,7 @@ function render() {
     <button class="btn cfg" id="syncBtn">🔄 Synchroniser</button>
     <button class="btn" id="presentBtn">${S.presenting ? '✖ Quitter la présentation' : '🖥️ Mode présentation'}</button>
     <button class="btn primary big" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>📸 Photo du jour${a.photoToday ? ' ✓' : ''}</button>
+    <button class="btn cfg" id="themeBtn" title="Thème : cliquez pour changer (Auto suit le système)">${THEMES[theme()].label}</button>
     <button class="btn cfg" id="quitBtn" title="Arrêter l'outil">⏻ Quitter</button>
   </header>
   <nav class="tabs">
@@ -218,6 +224,7 @@ function render() {
   $('#syncBtn').addEventListener('click', () => doSync(false));
   $('#presentBtn').addEventListener('click', togglePresent);
   $('#photoBtn').addEventListener('click', takePhoto);
+  $('#themeBtn').addEventListener('click', () => { savePref('theme', THEMES[theme()].next); applyTheme(); render(); }); // redessine : les graphiques lisent les couleurs à l'affichage
   $('#quitBtn').addEventListener('click', quitApp);
   ({ board: renderBoard, team: renderTeam, objectives: renderObjectives, history: renderHistory, settings: renderSettings })[S.view]();
 }
@@ -1489,7 +1496,7 @@ function teamTrendSVG(avgs) {
   if (avgs.length < 2) return '<p class="muted small">La courbe apparaîtra à partir de deux photos avec une météo d\'équipe.</p>';
   // Couleurs du thème lues à l'avance : les attributs SVG et l'export PDF ne résolvent pas les variables CSS.
   const css = getComputedStyle(document.documentElement);
-  const [accent, border, muted, surface] = ['--accent', '--border', '--muted', '--surface'].map(v => css.getPropertyValue(v).trim());
+  const [accent, border, muted, surface] = ['--accent', '--line', '--muted', '--panel'].map(v => css.getPropertyValue(v).trim());
   const Wd = 640, H = 170, L = 34, R = 24, T = 10, B = 24;
   const x = i => L + (i * (Wd - L - R)) / (avgs.length - 1);
   const y = v => T + ((4 - v) * (H - T - B)) / 3;
@@ -1509,7 +1516,7 @@ function burndownHTML(b, v, light) {
   if (!b) return '<p class="muted small">Le burndown apparaîtra dès que les tickets du sprint ont une estimation en story points (synchronisation Jira).</p>';
   // La photo est toujours claire (aperçu, plein écran, PDF) : palette fixe, sinon couleurs du thème.
   const css = getComputedStyle(document.documentElement);
-  const [accent, border, muted, surface] = light ? ['#2f5bd8', '#d5dbe6', '#4a5568', '#ffffff'] : ['--accent', '--border', '--muted', '--surface'].map(k => css.getPropertyValue(k).trim());
+  const [accent, border, muted, surface] = light ? ['#2f5bd8', '#d5dbe6', '#4a5568', '#ffffff'] : ['--accent', '--line', '--muted', '--panel'].map(k => css.getPropertyValue(k).trim());
   const Wd = 640, H = 190, L = 38, R = 24, T = 12, B = 24, n = b.days.length;
   const x = i => L + (n < 2 ? 0 : (i * (Wd - L - R)) / (n - 1));
   const y = v => T + ((b.total - v) * (H - T - B)) / b.total;

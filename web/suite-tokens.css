@@ -1,0 +1,50 @@
+/* Jetons de la suite Prism / Halo : copie à l'identique des jetons de Prism (css/prism.css, thème « Fluent sobre »).
+   À garder synchronisé avec Prism. Les couleurs propres à Halo (météo) restent dans style.css. */
+:root {
+  /* Surfaces, texte, traits */
+  --bg: #f6f7f9; --panel: #ffffff; --panel2: #f3f4f7; --text: #1b1f27; --muted: #5f6878; --line: #e3e6eb; --line-strong: #d3d8e0;
+  /* Couleurs de sens : texte ou trait (--x), fond pâle (--x-soft), bordure d'une pastille (--x-line), texte posé sur la couleur pleine (--on-x) */
+  --accent: #3451d1; --accent-soft: #eaeefc; --on-accent: #ffffff;
+  --ok: #2b7a3d; --ok-soft: #e6f4ea; --on-ok: #ffffff;
+  --warn: #a24b05; --warn-soft: #fff1e0;
+  --danger: #c92a2a; --danger-soft: #fdecec; --on-danger: #ffffff;
+  --info: #1864ab; --info-soft: #e7f5ff; --info-line: #a5d8ff;
+  --note: #6741d9; --note-soft: #f3f0ff; --note-line: #d0bfff;
+  /* Statuts Jira (frise, barres, légendes), part faite et hachures d'une barre, jalons, aujourd'hui */
+  --st-new: #6b7486; --st-ind: #3451d1; --st-done: #2b7a3d; --on-bar: #ffffff; --bar-part: rgba(0,0,0,.2); --bar-hatch: rgba(255,255,255,.4);
+  --ms: #c2410c; --today: #d42a2a;
+  /* Notifications, ombres, voiles */
+  --toast-bg: #1f2937; --toast-text: #ffffff;
+  --shadow: none; --shadow-lift: 0 6px 18px rgba(16,24,40,.12);
+  --shadow-pop: 0 8px 24px rgba(16,24,40,.14); --shadow-drawer: -8px 0 24px rgba(0,0,0,.18); --shadow-modal: 0 20px 50px rgba(0,0,0,.3);
+  --backdrop: rgba(15,20,30,.35); --backdrop-modal: rgba(15,20,30,.45);
+  /* Composants : surfaces plates (bordure fine, ombre réservée à ce qui flotte), rayons des cartes, des contrôles et des pastilles */
+  --shadow-raise: 0 1px 2px rgba(16,24,40,.12); --r-card: 10px; --r-ctl: 6px; --r-tag: 4px;
+  /* Contrôles natifs du navigateur (barres de défilement, listes, calendriers) dessinés dans le thème affiché */
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1218; --panel: #161a22; --panel2: #1c212b; --text: #e7eaf0; --muted: #9aa3b2; --line: #262c38; --line-strong: #323a49;
+    --accent: #7c93ff; --accent-soft: #1e2647; --on-accent: #0f1218;
+    --ok: #69db7c; --ok-soft: #1d3324; --on-ok: #0f1218;
+    --warn: #ffa94d; --warn-soft: #3a2a17;
+    --danger: #ff8787; --danger-soft: #3b1f22; --on-danger: #0f1218;
+    --info: #74c0fc; --info-soft: #15304a; --info-line: #1c4a70;
+    --note: #b197fc; --note-soft: #2b2250; --note-line: #4c3b8a;
+    --st-new: #8a93a6; --st-ind: #5c7cfa; --st-done: #37b24d; --on-bar: #0f1218; --bar-part: rgba(255,255,255,.25); --bar-hatch: rgba(0,0,0,.25);
+    --ms: #ff922b; --today: #ff6b6b;
+    --toast-bg: #2a3140; --toast-text: #f3f5f8;
+    --shadow: none; --shadow-raise: 0 1px 2px rgba(0,0,0,.5); --shadow-lift: 0 6px 18px rgba(0,0,0,.45);
+    --shadow-pop: 0 10px 30px rgba(0,0,0,.45); --shadow-drawer: -8px 0 24px rgba(0,0,0,.5); --shadow-modal: 0 20px 50px rgba(0,0,0,.6);
+    --backdrop: rgba(0,0,0,.5); --backdrop-modal: rgba(0,0,0,.6);
+    color-scheme: dark;
+  }
+}
+/* Typographie : police système de Windows 11 (Segoe UI Variable, repli sur Segoe UI), une échelle de tailles, deux poids (400 et 600) */
+:root {
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-title: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Mono', Consolas, monospace;
+  --t-2xs: 11px; --t-xs: 12px; --t-sm: 13px; --t-md: 14px; --t-lg: 16px; --t-xl: 20px; --t-2xl: 26px; --t-3xl: 30px;
+}
