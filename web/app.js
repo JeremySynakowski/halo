@@ -299,6 +299,7 @@ window.addEventListener('resize', () => { const t = $('header.top'); if (t) docu
 
 function togglePresent() {
   S.presenting = !S.presenting;
+  if (S.presenting && !DAILY_VIEWS.some(v => v.k === S.view)) S.view = S.lastDaily; // la présentation s'ouvre sur le daily, sous-menus visibles
   document.body.classList.toggle('presenting', S.presenting);
   if (S.presenting && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
   if (!S.presenting && document.fullscreenElement) document.exitFullscreen().catch(() => {});
