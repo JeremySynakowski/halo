@@ -63,10 +63,17 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
 - **Relancer alors qu'il tourne déjà** : un nouvel onglet s'ouvre simplement, sans deuxième instance.
 - **Raccourci sur le Bureau** : clic droit sur le `.bat` → **Afficher d'autres options** → **Envoyer vers** → **Bureau (créer un raccourci)**.
 
+### Navigation
+
+Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Daily**, **Rétrospective**, **Historique** et **Paramètres**.
+
+- **Daily** regroupe ce qui sert pendant le daily, sous forme de sous-onglets : **Tableau**, **Objectifs** et **Météo équipe** (le tour de table). L'outil se souvient du dernier sous-onglet ouvert. Le mode **Présentation** ne montre que le Daily.
+- **Rétrospective** prépare la rétrospective d'un sprint (indicateurs, parcours des sujets, PDF) ; **Historique** montre la vue d'ensemble, les synthèses et la comparaison de photos. Chacun a son sélecteur de sprint.
+
 ### Utilisation au daily
 
 1. **Tableau** : mettez à jour la météo et l'objectif du jour de chaque sujet, notez les points clés du daily.
-2. **Tour de table** : chaque membre clique sur son nom et donne sa météo personnelle (ou se déclare absent). Si l'équipe remplit plutôt le classeur Excel en ligne (voir ci-dessous), cliquez sur **📥 Importer le tour de table Excel**.
+2. **Météo équipe** (tour de table) : chaque membre clique sur son nom et donne sa météo personnelle (ou se déclare absent). Si l'équipe remplit plutôt le classeur Excel en ligne (voir ci-dessous), cliquez sur **📥 Importer le tour de table Excel**.
 3. **📸 Photo du jour** : fige l'état et génère la synthèse (PDF, PNG ou image à coller dans Teams). La synthèse ne contient aucun nom associé à une météo personnelle : seulement la répartition et la moyenne de l'équipe.
 
 ### Tour de table dans Excel en ligne (pour les membres sans accès à l'outil)
