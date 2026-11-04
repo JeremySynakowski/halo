@@ -1420,7 +1420,7 @@ function syntheseHTML(p) {
 }
 
 // Miniature de la photo du jour dans l'encadré du tableau ; un clic l'ouvre en plein écran.
-async function photoThumb(id) {
+async function photoThumb(id, maxH = 96) {
   if (S.thumb?.id !== id) {
     const [p] = await api('GET', `/photos?id=${encodeURIComponent(id)}`).catch(() => []);
     if (!p) return;
@@ -1433,7 +1433,7 @@ async function photoThumb(id) {
   const inner = btn.firstElementChild;
   const k = btn.clientWidth / inner.offsetWidth;
   inner.style.transform = `scale(${k})`;
-  btn.style.height = Math.min(inner.offsetHeight * k, 96) + 'px';
+  btn.style.height = Math.min(inner.offsetHeight * k, maxH) + 'px';
   btn.onclick = () => showSynthese(p, { full: true });
 }
 

@@ -368,6 +368,8 @@ a.btn.primary { color: var(--on-accent); }
 .photo-body { display: flex; align-items: center; gap: 14px; margin-top: 8px; }
 .photo-body .thumb { width: 150px; height: 84px; margin-top: 0; flex: none; }
 .photo-body p { margin: 0; }
+.home-card .photo-body { flex-direction: column; align-items: stretch; gap: 8px; margin-top: 0; }
+.home-card .photo-body .thumb { width: 100%; height: auto; }
 .wx-cap { font-size: .75rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #8b93a7); margin-bottom: 6px; }
 .wx-body { align-items: flex-start; }
 .wx-counts { padding-left: 24px; border-left: 1px solid var(--border, rgba(255,255,255,.12)); }

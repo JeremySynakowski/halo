@@ -2,8 +2,9 @@
 // Écran Accueil : le bandeau (salutation et « À faire », voir bandeau.js), puis trois cartes qui résument sans refaire
 // le contenu des autres onglets, chacune avec son bouton vers l'onglet qui détaille :
 //  - Tendance de l'équipe : la météo moyenne des derniers jours (Historique) ;
-//  - Prochaines échéances : sprint, objectifs, sujets à date proche, jeton Jira (une seule liste, tous onglets confondus) ;
-//  - Depuis hier : sujets en baisse et tickets qui ont changé de statut (Tableau).
+//  - Prochaines échéances : sprint, objectifs, epics/features, jeton Jira (une seule liste, tous onglets confondus) ;
+//  - Depuis hier : sujets en baisse et tickets qui ont changé de statut (Tableau) ;
+//  - Photo du jour, une fois prise : la miniature, qui s'ouvre en plein écran (rien tant qu'elle n'est pas prise : c'est le bandeau qui le rappelle).
 
 const HOME_TREND = 5, HOME_LIST = 5;
 
@@ -45,10 +46,19 @@ function homeDeadlines(a, today) {
   const sp = a.sprint;
   if (sp && sp.end && sp.state !== 'closed') out.push({ date: sp.end, label: `Fin du ${sp.name}`, tag: 'Sprint', go: '' });
   for (const o of a.objectives || []) if (!o.achievedAt && o.dueDate) out.push({ date: o.dueDate, label: o.title, tag: 'Objectif', go: 'objectives' });
-  // Sujets dont la date cible tombe avant la fin du sprint (les autres suivent la fin du sprint, déjà listée)
+  // Epics et features seulement (pas les user stories, bugs, tâches) : échéance Jira de l'epic, ou date cible d'un sujet de ce type
+  const seen = new Set();
+  const isBig = s => ticketKind(s.jiraType) === 'epic' || /feature|fonctionnalit/i.test(s.jiraType || '');
   for (const s of a.subjects) {
-    if (s.status !== 'actif' || isDone(s) || closedInJira(s) || !s.targetDate) continue;
-    if (!sp || !sp.end || s.targetDate < sp.end) out.push({ date: s.targetDate, label: s.title, tag: s.jiraKey || 'Sujet', go: 'subject:' + s.id });
+    if (!isBig(s) || s.status !== 'actif' || isDone(s) || closedInJira(s) || !s.targetDate) continue;
+    if (s.jiraKey) seen.add(s.jiraKey);
+    out.push({ date: s.targetDate, label: s.title, tag: s.jiraKey || 'Epic', go: 'subject:' + s.id });
+  }
+  for (const [key, e] of Object.entries(a.epicProgress || {})) {
+    if (!e.dueDate || seen.has(key) || (e.total && e.done >= e.total)) continue;
+    const own = a.subjects.find(s => s.jiraKey === key);
+    const name = own?.title || a.subjects.find(s => s.jiraEpic?.key === key)?.jiraEpic.summary || key;
+    out.push({ date: e.dueDate, label: name, tag: key, go: own ? 'subject:' + own.id : '' });
   }
   const exp = a.client.tokenExpiry;
   if (exp) out.push({ date: exp, label: 'Expiration du jeton d’API Jira', tag: 'Jira', go: 'settings' });
@@ -90,15 +100,25 @@ function homeSinceCard(a, today) {
   return homeCard('Depuis hier', `<p class="muted small" style="margin:0 0 6px">Comparé à ${since} (dernière photo, sinon veille ouvrée).</p>${body}`, '<button class="btn small" data-home="board">Voir le tableau</button>');
 }
 
-const homeCard = (title, body, foot) => `<section class="card home-card"><h3>${title}</h3>${body}<div class="home-foot">${foot}</div></section>`;
+const homeCard = (title, body, foot) => `<section class="card home-card"><h3>${title}</h3>${body}${foot ? `<div class="home-foot">${foot}</div>` : ""}</section>`;
+
+function homePhotoCard(a) {
+  if (!a.photoTodayId) return '';
+  return homeCard('Photo du jour', `<div class="photo-body"><button class="thumb" id="photoThumb" title="Afficher la photo du jour en plein écran" aria-label="Afficher la photo du jour en plein écran"><span class="muted small">⏳ Chargement…</span></button>
+    <p class="muted small">✓ Prise aujourd’hui</p></div>`, '<button class="btn small" id="homePhotoOpen">Agrandir</button>');
+}
 
 function renderHome() {
   const a = active(), today = S.state.today;
   $('#main').innerHTML = `
     ${bandeauHTML(a)}
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
-    <div class="home-grid">${homeTrendCard(a, today)}${homeDeadlinesCard(a, today)}${homeSinceCard(a, today)}</div>`;
+    <div class="home-grid">${homeTrendCard(a, today)}${homeDeadlinesCard(a, today)}${homeSinceCard(a, today)}${homePhotoCard(a)}</div>`;
   bdBind(a);
+  if (a.photoTodayId) {
+    photoThumb(a.photoTodayId, 230);
+    $('#homePhotoOpen').addEventListener('click', () => $('#photoThumb').click());
+  }
   $$('[data-home]').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.home;
     if (k.startsWith('subject:')) { S.view = 'board'; render(); return subjectDetail(k.slice(8)); }
