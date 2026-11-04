@@ -234,6 +234,7 @@ function render() {
     <button data-v="settings" class="cfg">Paramètres</button>
   </nav>
   <main id="main"></main>`;
+  const topEl = $('header.top'); if (topEl) document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px'); // en-tête des colonnes collé sous l'en-tête
   if (S.presenting && (S.view === 'history' || S.view === 'settings')) S.view = 'board';
   $$('nav.tabs button').forEach(b => {
     b.classList.toggle('active', b.dataset.v === S.view);
@@ -257,6 +258,8 @@ function render() {
   $('#quitBtn').addEventListener('click', quitApp);
   ({ board: renderBoard, team: renderTeam, objectives: renderObjectives, history: renderHistory, settings: renderSettings })[S.view]();
 }
+
+window.addEventListener('resize', () => { const t = $('header.top'); if (t) document.documentElement.style.setProperty('--top-h', t.offsetHeight + 'px'); });
 
 function togglePresent() {
   S.presenting = !S.presenting;
