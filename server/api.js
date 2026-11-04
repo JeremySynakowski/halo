@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JiraClient } = require('./jira');
 const { protect, unprotect } = require('./secret');
-const { team } = require('./store');
+const { team, cleanTodo } = require('./store');
 const L = require('./logic');
 const TDT = require('./tourdetable');
 const OBJ = require('./objectifs');
@@ -28,6 +28,9 @@ const trim = v => String(v ?? '').trim();
 function hashPassword(pw, salt) {
   return crypto.pbkdf2Sync(pw, salt, 600000, 32, 'sha256').toString('base64');
 }
+
+// Nom affiché dans la salutation : le nom du compte Jira, jamais une adresse email.
+const jiraName = who => (/@/.test(String(who || '')) ? '' : String(who || '').trim());
 
 function tokenHint(t) { return t.length <= 4 ? '••••' : '••••' + t.slice(-4); }
 
@@ -56,9 +59,10 @@ class App {
     const r = (m, p, h, auth) => this.route(m, p, h.bind(this), auth);
     r('GET', '/api/ping', () => ({ raw: APP_SIGNATURE }), false);
     r('GET', '/api/status', this.status, false);
-    r('POST', '/api/setup', this.setup, false);
     r('POST', '/api/login', this.login, false);
     r('POST', '/api/logout', this.logout);
+    r('PUT', '/api/password', this.setPassword);
+    r('POST', '/api/password/disable', this.disablePassword);
     r('POST', '/api/quit', () => { setTimeout(() => this.quit(), 200); return { ok: true }; });
     r('GET', '/api/state', this.state);
     r('POST', '/api/clients', this.createClient);
@@ -73,6 +77,10 @@ class App {
     r('GET', '/api/sprints', this.sprints);
     r('PUT', '/api/sprint', this.selectSprint);
     r('PUT', '/api/settings', this.setSettings);
+    r('POST', '/api/todo', this.addTodo);
+    r('POST', '/api/todo/auto', this.setTodoAuto);
+    r('PUT', '/api/todo/{id}', this.updateTodo);
+    r('DELETE', '/api/todo/{id}', this.deleteTodo);
     r('PUT', '/api/issuetypes', this.setIssueTypes);
     r('POST', '/api/sync', this.sync);
     r('POST', '/api/subjects', this.createSubject);
@@ -114,7 +122,7 @@ class App {
     const m = rt.re.exec(url.pathname);
     const params = Object.fromEntries(rt.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
     try {
-      if (rt.auth && !this.validSession(req)) throw new HttpError(401, 'Session expirée : reconnectez-vous.');
+      if (rt.auth && this.authRequired() && !this.validSession(req)) throw new HttpError(401, 'Session expirée : reconnectez-vous.');
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') {
         body = (req.headers['content-type'] || '').startsWith('application/octet-stream') ? await readRaw(req) : await readBody(req);
@@ -172,34 +180,56 @@ class App {
 
   // ---------- authentification ----------
 
+  // Le mot de passe est optionnel (désactivé par défaut) : sans lui, l'accès local suffit.
+  authRequired() { return !!(this.st.d.passwordEnabled && this.st.d.passwordHash); }
+
   status({ req }) {
-    return { needsSetup: !this.st.d.passwordHash, authenticated: this.validSession(req) };
+    const required = this.authRequired();
+    return { passwordEnabled: required, authenticated: !required || this.validSession(req) };
   }
 
-  setup({ res, body }) {
-    const pw = String(body.password || '');
-    if (pw.length < 8) throw bad('Le mot de passe doit contenir au moins 8 caractères.');
-    if (this.st.d.passwordHash) throw bad('Le mot de passe est déjà défini.');
-    const salt = Buffer.from(L.newID() + L.newID());
-    this.st.d.passwordSalt = salt.toString('base64');
-    this.st.d.passwordHash = hashPassword(pw, salt);
-    this.save();
-    this.json(res, 200, { ok: true }, { 'Set-Cookie': this.newSession() });
-  }
-
-  login({ res, body }) {
+  // Vérifie un mot de passe en appliquant le blocage après trop d'échecs.
+  checkPassword(pw) {
     if (Date.now() < this.lockUntil) {
       throw new HttpError(429, `Trop de tentatives. Réessayez dans ${Math.ceil((this.lockUntil - Date.now()) / 60000)} min.`);
     }
     const want = this.st.d.passwordHash || '';
-    const got = hashPassword(String(body.password || ''), Buffer.from(this.st.d.passwordSalt || '', 'base64'));
+    const got = hashPassword(String(pw || ''), Buffer.from(this.st.d.passwordSalt || '', 'base64'));
     const ok = want && want.length === got.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want));
     if (!ok) {
       if (++this.fails >= MAX_FAILS) { this.fails = 0; this.lockUntil = Date.now() + LOCK_MS; }
       throw new HttpError(401, 'Mot de passe incorrect.');
     }
     this.fails = 0;
+  }
+
+  login({ res, body }) {
+    if (!this.authRequired()) return { ok: true };
+    this.checkPassword(body.password);
     this.json(res, 200, { ok: true }, { 'Set-Cookie': this.newSession() });
+  }
+
+  // Active la protection par mot de passe, ou change le mot de passe (le mot de passe actuel est alors exigé).
+  setPassword({ res, body }) {
+    const pw = String(body.password || '');
+    if (pw.length < 8) throw bad('Le mot de passe doit contenir au moins 8 caractères.');
+    if (this.authRequired()) this.checkPassword(body.current);
+    const salt = Buffer.from(L.newID() + L.newID());
+    this.st.d.passwordSalt = salt.toString('base64');
+    this.st.d.passwordHash = hashPassword(pw, salt);
+    this.st.d.passwordEnabled = true;
+    this.sessions.clear();
+    this.save();
+    this.json(res, 200, { ok: true }, { 'Set-Cookie': this.newSession() });
+  }
+
+  disablePassword({ body }) {
+    if (!this.authRequired()) return { ok: true };
+    this.checkPassword(body.current);
+    Object.assign(this.st.d, { passwordEnabled: false, passwordHash: '', passwordSalt: '' });
+    this.sessions.clear();
+    this.save();
+    return { ok: true };
   }
 
   newSession() {
@@ -233,13 +263,14 @@ class App {
 
   summarize(c) {
     return { id: c.id, name: c.name, jiraUrl: c.jiraUrl, email: c.email, tokenHint: c.tokenHint || '', tokenExpiry: c.tokenExpiry || '',
-      archived: !!c.archived, activeTeam: c.activeTeam || '', teams: (c.teams || []).map(t => this.summarizeTeam(t)) };
+      userName: c.userName || '', archived: !!c.archived, activeTeam: c.activeTeam || '', teams: (c.teams || []).map(t => this.summarizeTeam(t)) };
   }
 
   state() {
     const now = new Date();
+    this.st.d.todo = cleanTodo(this.st.d.todo, now);
     const today = L.dateStr(now);
-    const out = { today, weekend: L.isWeekend(now), syncMinutes: this.st.d.syncMinutes, stallDays: this.st.d.stallDays, clients: this.st.d.clients.map(c => this.summarize(c)) };
+    const out = { passwordEnabled: this.authRequired(), today, weekend: L.isWeekend(now), syncMinutes: this.st.d.syncMinutes, stallDays: this.st.d.stallDays, clients: this.st.d.clients.map(c => this.summarize(c)), todo: this.st.d.todo };
     const c = this.activeClient();
     if (!c) return out;
     out.client = this.summarize(c);
@@ -256,7 +287,7 @@ class App {
     if (L.rollover(t, now)) this.save();
     if (t.lastSyncError) warnings.push(t.lastSyncError);
 
-    const photos = (t.photos || []).map(p => ({ id: p.id, date: p.date, sprintId: p.sprintId, sprintName: p.sprintName }))
+    const photos = (t.photos || []).map(p => ({ id: p.id, date: p.date, sprintId: p.sprintId, sprintName: p.sprintName, replaced: !!p.replaced, avg: p.team && p.team.avg != null ? p.team.avg : null }))
       .sort((a, b) => (a.date < b.date ? 1 : -1));
     // Météo des sujets à la dernière photo d'un jour précédent, pour signaler les dégradations (MET-04).
     const prevWeather = {};
@@ -296,7 +327,7 @@ class App {
     let who;
     try { who = await new JiraClient(jiraUrl, email, token).myself(); } catch (e) { throw bad('Test de connexion échoué : ' + e.message); }
     const c = { id: L.newID(), name, jiraUrl: jiraUrl.replace(/\/+$/, ''), email, tokenEnc: protect(token), tokenHint: tokenHint(token),
-      tokenExpiry: trim(body.tokenExpiry), archived: false, activeTeam: '', teams: [] };
+      tokenExpiry: trim(body.tokenExpiry), userName: jiraName(who), archived: false, activeTeam: '', teams: [] };
     this.tokens.set(c.id, token);
     this.st.d.clients.push(c);
     this.st.d.activeClient = c.id;
@@ -328,10 +359,10 @@ class App {
     const url = trim(body.jiraUrl) ? trim(body.jiraUrl).replace(/\/+$/, '') : c.jiraUrl;
     const email = trim(body.email) || c.email;
     const credsChanged = !!trim(body.token) || url !== c.jiraUrl || email !== c.email;
-    let enc, hint, tok;
+    let enc, hint, tok, userName = '';
     if (credsChanged) {
       tok = trim(body.token) || this.credentials(params.id).token;
-      try { await new JiraClient(url, email, tok).myself(); } catch (e) {
+      try { userName = jiraName(await new JiraClient(url, email, tok).myself()); } catch (e) {
         throw bad('Nouveaux identifiants refusés, les anciens sont conservés : ' + e.message);
       }
       enc = protect(tok);
@@ -340,7 +371,7 @@ class App {
     if (trim(body.name)) c.name = trim(body.name);
     c.tokenExpiry = trim(body.tokenExpiry);
     if (credsChanged) {
-      Object.assign(c, { jiraUrl: url, email, tokenEnc: enc, tokenHint: hint, archived: false });
+      Object.assign(c, { jiraUrl: url, email, tokenEnc: enc, tokenHint: hint, userName, archived: false });
       this.tokens.set(c.id, tok);
       for (const t of c.teams) t.lastSyncError = '';
     }
@@ -422,6 +453,50 @@ class App {
     return this.summarizeTeam(t);
   }
 
+  // ---------- liste « À faire » ----------
+
+  addTodo({ body }) {
+    const text = trim(body.text).replace(/\s+/g, ' ').slice(0, 300), due = trim(body.due), key = trim(body.key).toUpperCase();
+    if (!text) throw bad('Indiquez la tâche à faire.');
+    if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw bad("Échéance invalide.");
+    if (key && !/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) throw bad('Ticket Jira : indiquez une clé comme PAY-12, ou laissez vide.');
+    const x = { id: L.newID(), text, due, week: !!body.week && !!due, key, done: '', created: L.dateStr(new Date()) };
+    this.st.d.todo.items.push(x);
+    this.save();
+    return x;
+  }
+
+  updateTodo({ params, body }) {
+    const x = this.st.d.todo.items.find(y => y.id === params.id);
+    if (!x) throw notFound('Tâche introuvable.');
+    if (body.done !== undefined) x.done = body.done ? L.dateStr(new Date()) : '';
+    if (body.due !== undefined) {
+      const due = trim(body.due);
+      if (due && !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw bad('Échéance invalide.');
+      x.due = due; x.week = !!body.week && !!due;
+    }
+    this.save();
+    return x;
+  }
+
+  deleteTodo({ params }) {
+    const n = this.st.d.todo.items.length;
+    this.st.d.todo.items = this.st.d.todo.items.filter(y => y.id !== params.id);
+    if (this.st.d.todo.items.length === n) throw notFound('Tâche introuvable.');
+    this.save();
+    return { ok: true };
+  }
+
+  // Décision sur un rappel automatique : « C'est fait » (aujourd'hui) ou « Plus tard » (jusqu'à demain).
+  setTodoAuto({ body }) {
+    const id = trim(body.id);
+    if (!/^[\w-]+\|[\w:.-]*$/.test(id) || id.length > 120) throw bad('Rappel inconnu.');
+    const today = new Date(), tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    this.st.d.todo.auto[id] = body.what === 'done' ? { done: L.dateStr(today) } : { until: L.dateStr(tomorrow) };
+    this.save();
+    return { ok: true };
+  }
+
   setSettings({ body }) {
     if (body.syncMinutes !== undefined) {
       const n = Number(body.syncMinutes);
@@ -452,6 +527,10 @@ class App {
     const j = this.credentials(c.id);
     const cid = c.id, tid = t.id;
     let sprint = null, issues = [], err = null;
+    // Profil créé avant la salutation : on retrouve le nom du compte Jira une fois (facultatif).
+    if (!c.userName) {
+      try { c.userName = jiraName(await j.myself(signal)); if (c.userName) this.save(); } catch (e) { /* sans nom, la salutation reste simple */ }
+    }
     try {
       sprint = t.selectedSprintId ? await j.sprint(t.selectedSprintId, signal) : await j.activeSprint(t.boardId, signal);
       if (sprint) issues = await j.sprintIssues(sprint.id, signal);

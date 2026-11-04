@@ -89,10 +89,11 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | ID | Type | Exigence |
 |---|---|---|
 | ACC-01 | Permanente | Le système doit comporter un seul compte utilisateur : celui du Scrum Master. |
-| ACC-02 | Permanente | Le système doit exiger l'authentification du Scrum Master pour tout accès, en consultation comme en modification. |
+| ACC-02 | Permanente | Le système doit permettre au Scrum Master d'activer, de changer ou de désactiver un mot de passe depuis les Paramètres ; le mot de passe est désactivé par défaut et, tant qu'il est désactivé, l'outil s'ouvre sans écran de connexion. |
+| ACC-02b | Si / alors | Si le mot de passe est activé, alors le système doit exiger l'authentification pour tout accès, en consultation comme en modification, et exiger le mot de passe actuel pour le changer ou le désactiver. |
 | ACC-03 | Permanente | Le système ne doit proposer ni création de compte, ni invitation, ni lien d'accès destiné à d'autres personnes ; les membres saisissent leur météo personnelle uniquement via le tour de table, sur la session ouverte par le Scrum Master. |
-| ACC-04 | Événementielle | Quand la session du Scrum Master reste inactive pendant la durée configurée (par défaut 8 heures), le système doit la fermer et redemander l'authentification. |
-| ACC-05 | Si / alors | Si 5 tentatives de connexion échouent consécutivement, alors le système doit bloquer les tentatives pendant 15 minutes. |
+| ACC-04 | Événementielle | Quand le mot de passe est activé et que la session du Scrum Master reste inactive pendant la durée configurée (par défaut 8 heures), le système doit la fermer et redemander l'authentification. |
+| ACC-05 | Si / alors | Si le mot de passe est activé et que 5 tentatives de connexion échouent consécutivement, alors le système doit bloquer les tentatives pendant 15 minutes. |
 
 ### 4.3 Gestion des sujets (SUJ)
 
@@ -230,6 +231,13 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | VIS-02c | Permanente | Le système doit afficher l'identifiant de chaque ticket Jira sur une pastille colorée selon son type, dans le tableau, la fiche du sujet, la synthèse du jour et la vue d'ensemble : user story en vert, bug en rouge, enabler en orange, tâche en bleu, sous-tâche en blanc (bordée de gris). |
 | VIS-02d | Permanente | Le système doit afficher par défaut les sujets du tableau et les lignes de la vue d'ensemble de l'historique dans l'ordre de priorité du board Jira (Rank), les sujets créés à la main venant ensuite ; les tris par météo et par type restent disponibles. |
 | VIS-03 | Permanente | Le système doit afficher un résumé du sprint indiquant le nombre de sujets par météo. |
+| VIS-03b | Permanente | Le système doit ouvrir sur un écran « Accueil », premier onglet, qui commence par un bandeau : salutation avec le nom du compte Jira du profil actif (« Bonsoir » à partir de 18 h), date du jour, numéro de semaine et, si le sprint affiché est en cours, « jour N sur M » en jours ouvrés. |
+| VIS-03c | Permanente | Le système doit afficher dans ce bandeau une liste « À faire » réunissant des tâches saisies à la main (texte, échéance aujourd'hui / cette semaine / date / sans date, ticket Jira facultatif) et des rappels automatiques, recalculés à chaque affichage : photo du jour non prise, membres sans météo personnelle, tickets qui n'avancent plus, epics en retard prévisible, alertes ouvertes, fin du sprint (dernier jour ouvré et veille). |
+| VIS-03d | Événementielle | Quand le Scrum Master clique sur « C'est fait » ou « Plus tard » sur un rappel, le système doit le marquer fait pour aujourd'hui, ou le masquer jusqu'au lendemain ; une tâche à échéance dépassée reste affichée « En retard », avec « Demain » et « Semaine prochaine », sans report ni effacement automatiques. |
+| VIS-03e | Permanente | Le système doit conserver les tâches faites 7 jours dans « N tâches faites », les purger après 30 jours, et ne jamais envoyer la liste « À faire » à Jira ni à l'équipe. |
+| VIS-03f | Permanente | Le système doit afficher sous le bandeau trois cartes de synthèse, chacune renvoyant vers l'onglet qui détaille : la tendance de la météo moyenne de l'équipe sur les 5 derniers jours (Historique) ; les prochaines échéances, en une seule liste (fin du sprint, objectifs non atteints, sujets dont la date cible précède la fin du sprint, expiration du jeton Jira), les échéances dépassées en tête ; ce qui a changé depuis la dernière photo ou, à défaut, la veille ouvrée : sujets en baisse et tickets ayant changé de statut (Tableau). |
+| VIS-03g | Permanente | Le système ne doit pas répéter sur l'Accueil le contenu détaillé des autres onglets (liste des sujets, burndown, synthèse, objectifs, tour de table). |
+| VIS-03h | Permanente | Le système doit masquer l'Accueil en mode présentation, qui s'ouvre sur le Tableau. |
 | VIS-04 | Lorsque | Lorsque le mode présentation est activé, le système doit afficher le tableau en plein écran, lisible lors d'un partage d'écran, et masquer tous les éléments de configuration (profils client, identifiants, paramètres). |
 | VIS-05 | Tant que | Tant que le mode présentation est activé, le système doit permettre au Scrum Master de modifier la météo, l'objectif du jour, les dates et les alertes, et de prendre la photo du jour, sans quitter ce mode. |
 

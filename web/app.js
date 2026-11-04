@@ -33,6 +33,8 @@ const ICONS = {
   team: '<circle cx="6" cy="5.5" r="2.2"/><path d="M1.8 13c.3-2.4 2-3.8 4.2-3.8s3.9 1.4 4.2 3.8"/><path d="M10.6 3.6a2.2 2.2 0 0 1 0 3.8M12 9.5c1.3.5 2.1 1.7 2.3 3.5"/>',
   download: '<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7"/><path d="M2.5 13.5h11"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
+  bell: '<path d="M3.5 11.5h9l-1.2-1.6V6.8a3.3 3.3 0 0 0-6.6 0v3.1z"/><path d="M6.6 13.5h2.8"/>',
+  arrow: '<path d="M3 8h10M9 4l4 4-4 4"/>',
   x: '<path d="M4 4l8 8M12 4l-8 8"/>',
   tag: '<path d="M2 2h6.2l6 6-6.2 6.2-6-6z"/><path d="M5.2 5.2v.1"/>',
   copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.2"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
@@ -44,7 +46,7 @@ const ICONS = {
 };
 const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'} focusable="false">${ICONS[n] || ''}</svg>`;
 
-const S = { state: null, view: 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
+const S = { state: null, view: 'home', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -100,9 +102,9 @@ async function api(method, path, body) {
   });
   let data = null;
   if ((r.headers.get('content-type') || '').includes('json')) data = await r.json();
-  if (r.status === 401 && path !== '/login') {
+  if (r.status === 401 && path !== '/login' && !path.startsWith('/password')) {
     S.state = null;
-    renderAuth(false);
+    renderAuth();
     throw new Error(data?.error || 'Session expirée');
   }
   if (!r.ok) { const e = new Error(data?.error || `Erreur ${r.status}`); e.status = r.status; throw e; }
@@ -146,27 +148,53 @@ function confirmBox(title, text, okLabel = 'Confirmer', danger = false) {
 // ---------- Démarrage et authentification ----------
 async function boot() {
   const st = await api('GET', '/status');
-  if (st.needsSetup) return renderAuth(true);
-  if (!st.authenticated) return renderAuth(false);
+  if (!st.authenticated) return renderAuth();
   await load();
 }
 
-function renderAuth(setup) {
+function renderAuth() {
   document.body.classList.remove('presenting');
   $('#app').innerHTML = `<div class="center"><form class="card auth" id="authForm">
     <h1 class="brandline"><img class="logo" src="logo.svg" alt=""> Halo</h1>
     <p class="muted small">L'outil compagnon du Scrum Master</p>
-    <p class="muted">${setup ? 'Bienvenue ! Choisissez le mot de passe qui protégera l\'outil. Vous seul pourrez vous connecter.' : 'Connectez-vous pour continuer.'}</p>
-    <label class="field"><span>Mot de passe</span><input type="password" name="pw" autocomplete="${setup ? 'new-password' : 'current-password'}" required minlength="${setup ? 8 : 1}"></label>
-    ${setup ? '<label class="field"><span>Confirmer le mot de passe</span><input type="password" name="pw2" autocomplete="new-password" required></label>' : ''}
-    <button class="btn primary big" style="width:100%">${setup ? 'Créer le mot de passe' : 'Se connecter'}</button>
+    <p class="muted">Connectez-vous pour continuer.</p>
+    <label class="field"><span>Mot de passe</span><input type="password" name="pw" autocomplete="current-password" required></label>
+    <button class="btn primary big" style="width:100%">Se connecter</button>
   </form></div>`;
   const f = $('#authForm');
   f.pw.focus();
   f.addEventListener('submit', e => {
     e.preventDefault();
-    if (setup && f.pw.value !== f.pw2.value) return toast('Les deux mots de passe ne correspondent pas.', true);
-    run(async () => { await api('POST', setup ? '/setup' : '/login', { password: f.pw.value }); await load(); });
+    run(async () => { await api('POST', '/login', { password: f.pw.value }); await load(); });
+  });
+}
+
+function passwordModal() {
+  const on = S.state.passwordEnabled;
+  const m = modal(`<h2>${on ? 'Changer le mot de passe' : 'Protéger l\'outil par un mot de passe'}</h2><form id="pwf">
+    ${on ? '<label class="field"><span>Mot de passe actuel</span><input type="password" name="cur" autocomplete="current-password" required></label>' : ''}
+    <label class="field"><span>${on ? 'Nouveau mot de passe' : 'Mot de passe'} (8 caractères minimum)</span><input type="password" name="pw" autocomplete="new-password" required minlength="8"></label>
+    <label class="field"><span>Confirmer le mot de passe</span><input type="password" name="pw2" autocomplete="new-password" required></label>
+    <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">${on ? 'Changer' : 'Activer'}</button></div></form>`);
+  const f = $('#pwf', m.el);
+  f.pw.focus();
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    if (f.pw.value !== f.pw2.value) return toast('Les deux mots de passe ne correspondent pas.', true);
+    run(async () => { await api('PUT', '/password', { password: f.pw.value, current: f.cur?.value }); m.close(); toast(on ? 'Mot de passe changé.' : 'Mot de passe activé.'); await load(); });
+  });
+}
+
+function disablePasswordModal() {
+  const m = modal(`<h2>Désactiver le mot de passe</h2><form id="pwd">
+    <p class="muted small">L'outil s'ouvrira sans connexion. Saisissez le mot de passe actuel pour confirmer.</p>
+    <label class="field"><span>Mot de passe actuel</span><input type="password" name="cur" autocomplete="current-password" required></label>
+    <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn danger">Désactiver</button></div></form>`);
+  const f = $('#pwd', m.el);
+  f.cur.focus();
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    run(async () => { await api('POST', '/password/disable', { current: f.cur.value }); m.close(); toast('Mot de passe désactivé.'); await load(); });
   });
 }
 
@@ -227,6 +255,7 @@ function render() {
     </div>
   </header>
   <nav class="tabs">
+    <button data-v="home" class="cfg">Accueil</button>
     <button data-v="board">Tableau</button>
     <button data-v="team">Tour de table</button>
     <button data-v="objectives">Objectifs</button>
@@ -235,7 +264,7 @@ function render() {
   </nav>
   <main id="main"></main>`;
   const topEl = $('header.top'); if (topEl) document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px'); // en-tête des colonnes collé sous l'en-tête
-  if (S.presenting && (S.view === 'history' || S.view === 'settings')) S.view = 'board';
+  if (S.presenting && (S.view === 'home' || S.view === 'history' || S.view === 'settings')) S.view = 'board';
   $$('nav.tabs button').forEach(b => {
     b.classList.toggle('active', b.dataset.v === S.view);
     b.addEventListener('click', () => { S.view = b.dataset.v; render(); });
@@ -256,7 +285,7 @@ function render() {
   $('#photoBtn').addEventListener('click', takePhoto);
   $('#themeBtn').addEventListener('click', () => { savePref('theme', THEMES[theme()].next); applyTheme(); render(); }); // redessine : les graphiques lisent les couleurs à l'affichage
   $('#quitBtn').addEventListener('click', quitApp);
-  ({ board: renderBoard, team: renderTeam, objectives: renderObjectives, history: renderHistory, settings: renderSettings })[S.view]();
+  ({ home: renderHome, board: renderBoard, team: renderTeam, objectives: renderObjectives, history: renderHistory, settings: renderSettings })[S.view]();
 }
 
 window.addEventListener('resize', () => { const t = $('header.top'); if (t) document.documentElement.style.setProperty('--top-h', t.offsetHeight + 'px'); });
@@ -1241,7 +1270,7 @@ async function importTourDeTable(file) {
   const send = async query => {
     const r = await fetch('/api/import/tour-de-table' + query, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: buf });
     const data = await r.json().catch(() => ({}));
-    if (r.status === 401) { renderAuth(false); throw new Error('Session expirée'); }
+    if (r.status === 401) { renderAuth(); throw new Error('Session expirée'); }
     if (!r.ok) throw new Error(data.error || `Erreur ${r.status}`);
     return data;
   };
@@ -1868,7 +1897,12 @@ function renderSettings() {
       <h2 style="margin-bottom:10px">Sauvegarde et session</h2>
       <p class="muted small">Toutes les données sont dans le dossier <b>meteo-equipe-donnees</b>, à côté de l'exécutable : copiez-le pour sauvegarder ou changer de poste (le jeton Jira devra être ressaisi sur un autre compte Windows).</p>
       <div class="row"><a class="btn" href="/api/export.json">${ico('download')}Export JSON</a><a class="btn" href="/api/export.csv">${ico('download')}Export CSV</a>
-      <span class="spacer"></span><button class="btn" id="logout">Se déconnecter</button></div>
+      <span class="spacer"></span></div>
+      <h3 style="margin:16px 0 6px">Mot de passe</h3>
+      <p class="muted small">${S.state.passwordEnabled ? 'Un mot de passe est demandé à chaque ouverture de l\'outil.' : 'Aucun mot de passe : l\'outil s\'ouvre directement. Activez-en un si le poste est partagé.'}</p>
+      <div class="row">${S.state.passwordEnabled
+        ? '<button class="btn" id="pwChange">Changer le mot de passe</button><button class="btn" id="pwOff">Désactiver</button><span class="spacer"></span><button class="btn" id="logout">Se déconnecter</button>'
+        : '<button class="btn" id="pwOn">Protéger par un mot de passe</button>'}</div>
     </div>
     </div>`;
 
@@ -1896,7 +1930,10 @@ function renderSettings() {
   $$('[data-addm]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', '/members', { name: b.dataset.addm }); await load(); })));
   $$('[data-rename]').forEach(i => i.addEventListener('change', () => run(async () => { await api('PUT', `/members/${i.dataset.rename}`, { name: i.value }); await load(); })));
   $$('[data-activem]').forEach(i => i.addEventListener('change', () => run(async () => { await api('PUT', `/members/${i.dataset.activem}`, { active: i.checked }); await load(); })));
-  $('#logout').addEventListener('click', () => run(async () => { await api('POST', '/logout'); renderAuth(false); }));
+  $('#logout')?.addEventListener('click', () => run(async () => { await api('POST', '/logout'); renderAuth(); }));
+  $('#pwOn')?.addEventListener('click', passwordModal);
+  $('#pwChange')?.addEventListener('click', passwordModal);
+  $('#pwOff')?.addEventListener('click', disablePasswordModal);
 }
 
 function clientModal(c) {

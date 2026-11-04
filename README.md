@@ -50,12 +50,11 @@ Avec Node.js 22.15+ installé, depuis le dossier du projet :
 
 L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8787/`.
 
-1. **Choisissez un mot de passe** (8 caractères minimum). Vous seul pourrez vous connecter.
-2. **Créez un profil client** :
+1. **Créez un profil client** :
    - URL de l'instance Jira, par exemple `https://entreprise.atlassian.net` ;
    - adresse email de votre compte Atlassian ;
    - jeton d'API : à créer sur [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens) → **Sécurité** → **Créer et gérer les jetons d'API**.
-3. **Choisissez l'équipe** (board Scrum) à suivre, puis ajoutez les membres dans le **Tour de table**.
+2. **Choisissez l'équipe** (board Scrum) à suivre, puis ajoutez les membres dans le **Tour de table**.
 
 ## Au quotidien
 
@@ -92,7 +91,7 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
 | Le navigateur ne s'ouvre pas | Ouvrez vous-même `http://127.0.0.1:8787/`. Si ce port était déjà pris, l'adresse exacte est indiquée dans la fenêtre « Halo » et dans `journal.log`. |
 | « Identifiants Jira refusés » | Le jeton d'API est invalide ou expiré : créez-en un nouveau et saisissez-le dans Paramètres → Profils client → Modifier. |
 | « Jira est injoignable » | Vérifiez l'URL Jira et votre accès réseau (VPN du client si nécessaire). |
-| Mot de passe oublié | Arrêtez l'outil, puis dans `meteo-equipe-donnees\donnees.json` videz les valeurs de `passwordHash` et `passwordSalt` (`""`). Au lancement suivant, un nouveau mot de passe vous sera demandé. Les profils client, le jeton et l'historique sont conservés. |
+| Mot de passe oublié | Arrêtez l'outil, puis dans `meteo-equipe-donnees\donnees.json` videz les valeurs de `passwordHash` et `passwordSalt` (`""`). Au lancement suivant, l'outil s'ouvre sans mot de passe ; vous pourrez en réactiver un dans les Paramètres. Les profils client, le jeton et l'historique sont conservés. |
 
 ---
 

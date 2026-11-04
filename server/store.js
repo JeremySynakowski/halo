@@ -7,7 +7,7 @@ const { newID } = require('./logic');
 class Store {
   constructor(path) {
     this.path = path;
-    this.d = { passwordHash: '', passwordSalt: '', activeClient: '', syncMinutes: 15, stallDays: 3, clients: [] };
+    this.d = { passwordEnabled: false, passwordHash: '', passwordSalt: '', activeClient: '', syncMinutes: 15, stallDays: 3, todo: { items: [], auto: {} }, clients: [] };
   }
 
   static load(path) {
@@ -27,9 +27,12 @@ class Store {
 
   migrate() {
     const d = this.d;
+    // Les installations antérieures, qui avaient toutes un mot de passe, le conservent.
+    if (d.passwordEnabled === undefined) d.passwordEnabled = !!d.passwordHash;
     if (!d.syncMinutes && d.syncMinutes !== 0) d.syncMinutes = 15;
     if (d.stallDays === undefined) d.stallDays = 3;
     d.clients = d.clients || [];
+    d.todo = cleanTodo(d.todo);
     for (const c of d.clients) {
       // Version 0.1 : un seul board par client, champs portés directement par le client.
       const hasLegacy = c.boardId || (c.subjects || []).length || (c.members || []).length;
@@ -51,6 +54,22 @@ class Store {
   client(id) { return this.d.clients.find(c => c.id === id) || null; }
 }
 
+// Liste « À faire » : tâches saisies à la main et décisions sur les rappels automatiques.
+// Les tâches faites depuis plus de 30 jours et les décisions de plus de 60 jours sont purgées.
+const TODO_KEEP_DAYS = 30, AUTO_KEEP_DAYS = 60;
+const dayStr = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+function cleanTodo(todo, now = new Date()) {
+  const ago = n => { const d = new Date(now); d.setDate(d.getDate() - n); return dayStr(d); };
+  const keepItems = ago(TODO_KEEP_DAYS), keepAuto = ago(AUTO_KEEP_DAYS);
+  const items = ((todo && todo.items) || []).filter(x => x && x.id && x.text && !(x.done && x.done < keepItems));
+  const auto = {};
+  for (const [k, v] of Object.entries((todo && todo.auto) || {})) {
+    const when = v && (v.done || v.until);
+    if (when && when >= keepAuto) auto[k] = v;
+  }
+  return { items, auto };
+}
+
 const team = (c, id) => (c && (c.teams || []).find(t => t.id === id)) || null;
 
-module.exports = { Store, team };
+module.exports = { Store, team, cleanTodo };

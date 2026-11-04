@@ -1,0 +1,108 @@
+'use strict';
+// Écran Accueil : le bandeau (salutation et « À faire », voir bandeau.js), puis trois cartes qui résument sans refaire
+// le contenu des autres onglets, chacune avec son bouton vers l'onglet qui détaille :
+//  - Tendance de l'équipe : la météo moyenne des derniers jours (Historique) ;
+//  - Prochaines échéances : sprint, objectifs, sujets à date proche, jeton Jira (une seule liste, tous onglets confondus) ;
+//  - Depuis hier : sujets en baisse et tickets qui ont changé de statut (Tableau).
+
+const HOME_TREND = 5, HOME_LIST = 5;
+
+/* ----------------------------- Tendance ----------------------------- */
+// Météo moyenne par jour : une valeur par jour (dernière photo non remplacée), plus la moyenne du moment si la photo du jour
+// n'est pas prise ; les HOME_TREND derniers jours, du plus ancien au plus récent.
+function homeTrendPoints(a, today) {
+  const byDate = new Map();
+  for (const p of a.photos) if (!p.replaced && p.avg != null && !byDate.has(p.date)) byDate.set(p.date, p.avg);
+  if (a.team.avg != null) byDate.set(today, a.team.avg);
+  return [...byDate].sort((x, y) => (x[0] < y[0] ? -1 : 1)).slice(-HOME_TREND).map(([date, avg]) => ({ date, avg }));
+}
+function homeSpark(pts) {
+  const Wd = 220, H = 56, L = 8, R = 8, T = 8, B = 8, n = pts.length;
+  const x = i => L + (n < 2 ? (Wd - L - R) / 2 : (i * (Wd - L - R)) / (n - 1));
+  const y = v => T + ((4 - v) * (H - T - B)) / 3;   // échelle fixe de 1 (orage) à 4 (soleil)
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.avg).toFixed(1)}`).join(' ');
+  const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.avg).toFixed(1)}" r="${i === n - 1 ? 4 : 3}" fill="var(--accent)"><title>${fmtShort(p.date)} : ${fmtAvg(p.avg)} / 4</title></circle>`).join('');
+  return `<svg class="spark" viewBox="0 0 ${Wd} ${H}" role="img" aria-label="Météo moyenne des ${n} derniers jours : ${pts.map(p => fmtAvg(p.avg)).join(', ')} sur 4"><path d="${line}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
+}
+function homeTrendCard(a, today) {
+  const pts = homeTrendPoints(a, today);
+  const btn = '<button class="btn small" data-home="history">Voir l’historique</button>';
+  if (pts.length < 2) {
+    return homeCard('Tendance de l’équipe', `<p class="muted">${pts.length ? 'Première météo enregistrée : la tendance apparaît dès la deuxième journée.' : 'Pas encore de météo de l’équipe : elle apparaît avec le tour de table et la photo du jour.'}</p>`, btn);
+  }
+  const last = pts[pts.length - 1], prev = pts[pts.length - 2], d = Math.round((last.avg - prev.avg) * 10) / 10;
+  const trend = d > 0 ? `<span class="up">↗ +${fmtAvg(d)}</span>` : d < 0 ? `<span class="down">↘ −${fmtAvg(-d)}</span>` : '<span class="muted">→ stable</span>';
+  const w = avgWeather(last.avg);
+  return homeCard('Tendance de l’équipe', `<div class="trend"><div><div class="big">${W[w].i} ${fmtAvg(last.avg)} <span class="muted small">/ 4</span></div>
+    <div class="muted small">${trend} depuis le ${fmtShort(prev.date)}</div></div>${homeSpark(pts)}</div>
+    <p class="muted small" style="margin:6px 0 0">${pts.length} derniers jours${last.date === today ? ', dont aujourd’hui' : ''}.</p>`, btn);
+}
+
+/* ----------------------------- Échéances ----------------------------- */
+// { date, label, tag (pastille de type), go: 'obj' | 'settings' | 'subject:id' | '' }
+function homeDeadlines(a, today) {
+  const out = [];
+  const sp = a.sprint;
+  if (sp && sp.end && sp.state !== 'closed') out.push({ date: sp.end, label: `Fin du ${sp.name}`, tag: 'Sprint', go: '' });
+  for (const o of a.objectives || []) if (!o.achievedAt && o.dueDate) out.push({ date: o.dueDate, label: o.title, tag: 'Objectif', go: 'objectives' });
+  // Sujets dont la date cible tombe avant la fin du sprint (les autres suivent la fin du sprint, déjà listée)
+  for (const s of a.subjects) {
+    if (s.status !== 'actif' || isDone(s) || closedInJira(s) || !s.targetDate) continue;
+    if (!sp || !sp.end || s.targetDate < sp.end) out.push({ date: s.targetDate, label: s.title, tag: s.jiraKey || 'Sujet', go: 'subject:' + s.id });
+  }
+  const exp = a.client.tokenExpiry;
+  if (exp) out.push({ date: exp, label: 'Expiration du jeton d’API Jira', tag: 'Jira', go: 'settings' });
+  // En retard d'abord (le plus ancien en tête), puis à venir ; au plus HOME_LIST lignes
+  return out.sort((x, y) => (x.date < y.date ? -1 : x.date > y.date ? 1 : 0)).filter(x => x.date >= addDaysStr(today, -30)).slice(0, HOME_LIST);
+}
+const addDaysStr = (d, n) => bdAdd(d, n);
+function homeWhen(date, today) {
+  const k = bdUntil(date, today);
+  if (k < 0) return `<span class="late">En retard · ${fmtShort(date)}</span>`;
+  return k === 0 ? 'Aujourd’hui' : k === 1 ? `Demain · ${fmtShort(date)}` : k <= 7 ? `J-${k} · ${fmtShort(date)}` : fmtShort(date);
+}
+function homeDeadlinesCard(a, today) {
+  const list = homeDeadlines(a, today);
+  const body = list.length ? `<ul class="home-list">${list.map(x => `<li><span class="home-when">${homeWhen(x.date, today)}</span>
+      <span class="home-what"><span class="chip">${esc(x.tag)}</span> ${x.go ? `<button class="btn link" data-home="${esc(x.go)}">${esc(x.label)}</button>` : esc(x.label)}</span></li>`).join('')}</ul>`
+    : '<p class="muted">Aucune échéance à venir.</p>';
+  return homeCard('Prochaines échéances', body, '<button class="btn small" data-home="objectives">Voir les objectifs</button>');
+}
+
+/* ----------------------------- Depuis hier ----------------------------- */
+function homeSinceCard(a, today) {
+  const rows = [];
+  for (const s of a.subjects) {
+    if (s.status !== 'actif' || isDone(s)) continue;
+    const prev = a.prevWeather[s.id], worse = prev && GRAV[s.weather] < GRAV[prev];
+    const name = `${s.jiraKey ? `<b>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}`;
+    if (worse) rows.push({ rank: 0, html: `<span class="down">↘</span> <button class="btn link" data-home="subject:${esc(s.id)}">${name}</button> <span class="muted">· ${W[prev].i} → ${W[s.weather].i}</span>` });
+    else if (s.move) rows.push({ rank: 1, html: `🔀 <button class="btn link" data-home="subject:${esc(s.id)}">${name}</button> <span class="muted">· ${esc(s.move.from)} → ${esc(s.move.to)}</span>` });
+  }
+  const up = a.subjects.filter(s => s.status === 'actif' && !isDone(s) && a.prevWeather[s.id] && GRAV[s.weather] > GRAV[a.prevWeather[s.id]]).length;
+  const since = a.moveRef ? `au ${fmtTime(a.moveRef)}` : 'à la veille';
+  const shown = rows.sort((x, y) => x.rank - y.rank).slice(0, HOME_LIST);
+  const body = rows.length || up
+    ? `${shown.length ? `<ul class="home-list">${shown.map(r => `<li>${r.html}</li>`).join('')}</ul>` : ''}
+      ${rows.length > shown.length ? `<p class="muted small">+ ${rows.length - shown.length} autre${rows.length - shown.length > 1 ? 's' : ''} dans le tableau.</p>` : ''}
+      ${up ? `<p class="muted small">↗ ${up} sujet${up > 1 ? 's' : ''} en amélioration.</p>` : ''}`
+    : '<p class="muted">Rien de nouveau.</p>';
+  return homeCard('Depuis hier', `<p class="muted small" style="margin:0 0 6px">Comparé à ${since} (dernière photo, sinon veille ouvrée).</p>${body}`, '<button class="btn small" data-home="board">Voir le tableau</button>');
+}
+
+const homeCard = (title, body, foot) => `<section class="card home-card"><h3>${title}</h3>${body}<div class="home-foot">${foot}</div></section>`;
+
+function renderHome() {
+  const a = active(), today = S.state.today;
+  $('#main').innerHTML = `
+    ${bandeauHTML(a)}
+    ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
+    <div class="home-grid">${homeTrendCard(a, today)}${homeDeadlinesCard(a, today)}${homeSinceCard(a, today)}</div>`;
+  bdBind(a);
+  $$('[data-home]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.home;
+    if (k.startsWith('subject:')) { S.view = 'board'; render(); return subjectDetail(k.slice(8)); }
+    S.view = k === 'history' || k === 'objectives' || k === 'board' || k === 'settings' ? k : 'board';
+    render();
+  }));
+}
