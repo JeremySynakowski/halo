@@ -4,12 +4,13 @@
 //
 //  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw', title, minutes, text, icon,
 //              slide (kind data), columns [{ id, label, emoji, color }] + vote + votes (kind postits),
-//              draw 'question' | 'member' + questions (kind draw) }
+//              draw 'question' | 'member' + questions (kind draw),
+//              scene 'route' | 'voilier' | 'montagne' | 'custom' + bgImage + columns + vote (kind board : post-its placés librement) }
 //  - Déroulé (modèle) : { id, name, steps, theme, bgImage, createdAt }. Les formats prédéfinis (BUILTIN) ne sont pas stockés.
 //  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, createdAt, updatedAt }
 //    theme : décor de l'animation ; bgImage : image de fond importée (data URL réduite par le navigateur).
 //    Elle copie les étapes du déroulé choisi : modifier la séance ne change pas le modèle, et inversement.
-//  - Post-it : { id, stepId, col, text, author, votes, reactions { émoji: nombre }, actionId, createdAt }
+//  - Post-it : { id, stepId, col, text, author, votes, reactions { émoji: nombre }, actionId, x, y (kind board : % du décor), createdAt }
 
 const L = require('./logic');
 const { InvalidInput } = require('./suivi');
@@ -17,7 +18,8 @@ const { InvalidInput } = require('./suivi');
 const trim = v => String(v ?? '').trim();
 const bad = msg => new InvalidInput(msg);
 
-const KINDS = ['text', 'data', 'postits', 'actions', 'draw'];
+const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board'];
+const SCENES = ['route', 'voilier', 'montagne', 'custom'];
 // Diapos de données du sprint, calculées côté navigateur à partir des photos et de Jira.
 const SLIDES = ['goal', 'stats', 'trend', 'journeys', 'unfinished', 'impediments', 'lastActions'];
 const MAX_STEPS = 30, MAX_COLUMNS = 6, MAX_NOTES = 500, MAX_MINUTES = 180, MAX_QUESTIONS = 40;
@@ -41,6 +43,7 @@ const QUESTIONS = [
 const col = (label, emoji, color) => ({ id: L.newID(), label, emoji, color });
 
 // Étape de données ou de texte, pour composer les formats prédéfinis.
+const boardStep = (title, text, minutes, scene, columns) => ({ kind: 'board', title, text, minutes, scene, bgImage: '', columns, vote: true, votes: 3, icon: '🗺️' });
 const dataStep = (title, slide, minutes, icon = '📊') => ({ kind: 'data', title, slide, minutes, text: '', icon });
 const textStep = (title, text, minutes, icon = '') => ({ kind: 'text', title, text, minutes, icon });
 const postitsStep = (title, text, minutes, columns, vote = true) => ({ kind: 'postits', title, text, minutes, columns, vote, votes: 3, icon: '📝' });
@@ -72,6 +75,12 @@ const BUILTIN = [
   { id: 'builtin-voilier', name: 'Voilier', theme: 'ocean', description: 'Le vent nous pousse, les ancres nous freinent, les rochers nous menacent.',
     steps: () => [...opening(), postitsStep('Collecte', 'Qu’est-ce qui nous fait avancer ? Qu’est-ce qui nous freine ? Quels risques voyez-vous devant ?', 12,
       [col('Vent', '🌬️', 'teal'), col('Ancres', '⚓', 'blue'), col('Rochers', '🪨', 'orange')]), ...closing()] },
+  { id: 'builtin-route', name: 'La route du sprint', theme: 'sobre', description: 'On place les post-its sur la route : ce qui nous a fait avancer, les obstacles, les idées.',
+    steps: () => [...opening(), boardStep('La route du sprint', 'Placez vos post-its sur la route, du départ à l’arrivée.', 12, 'route',
+      [col('Ce qui a fait avancer', '🚀', 'green'), col('Obstacles', '🚧', 'red'), col('Idées', '💡', 'yellow')]), ...closing()] },
+  { id: 'builtin-montagne', name: 'L’ascension', theme: 'sobre', description: 'Le sommet à atteindre, ce qui nous a aidés, ce qui nous a ralentis.',
+    steps: () => [...opening(), boardStep('L’ascension', 'Placez vos post-its sur la montagne : où en est-on, qu’est-ce qui nous porte, qu’est-ce qui nous ralentit ?', 12, 'montagne',
+      [col('Ce qui nous porte', '🧗', 'blue'), col('Ce qui nous ralentit', '🪨', 'orange'), col('Pour le sommet', '🚩', 'purple')]), ...closing()] },
   { id: 'builtin-meteo', name: 'Météo', theme: 'sobre', description: 'Au diapason de Halo : soleil, nuages, orages.',
     steps: () => [...opening(), dataStep('La météo de l’équipe', 'trend', 4, '🌦️'), dataStep('Sujets passés par le brouillard ou l’orage', 'journeys', 5, '⛈️'),
       postitsStep('Collecte', 'Qu’est-ce qui nous a fait du bien, qui a fait de l’ombre, qui a fait de l’orage ?', 10,
@@ -118,7 +127,12 @@ function cleanSteps(list) {
         s.questions = qs;
       }
     }
-    if (kind === 'postits') {
+    if (kind === 'board') {
+      if (!SCENES.includes(raw.scene)) throw bad(`Étape ${i + 1} : décor inconnu.`);
+      s.scene = raw.scene;
+      s.bgImage = raw.scene === 'custom' ? cleanImage(raw.bgImage) : '';
+    }
+    if (kind === 'postits' || kind === 'board') {
       const cols = Array.isArray(raw.columns) ? raw.columns : [];
       if (!cols.length || cols.length > MAX_COLUMNS) throw bad(`Étape ${i + 1} : une collecte compte de 1 à ${MAX_COLUMNS} colonnes.`);
       s.columns = cols.map(cleanColumn);
@@ -143,11 +157,11 @@ function cleanTheme(v) {
   if (!THEMES.includes(t)) throw bad('Thème inconnu.');
   return t;
 }
-function cleanImage(v) {
+function cleanImage(v, max = MAX_IMAGE) {
   const s = trim(v);
   if (!s) return '';
   if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) throw bad('Image non valide : PNG, JPEG ou WebP.');
-  if (s.length > MAX_IMAGE) throw bad('Image trop lourde : choisissez-en une plus petite.');
+  if (s.length > max) throw bad('Image trop lourde : choisissez-en une plus petite.');
   return s;
 }
 
@@ -199,7 +213,7 @@ function updateSession(s, body, now = L.nowISO()) {
   if (body.steps !== undefined) {
     s.steps = cleanSteps(body.steps);
     const byId = new Map(s.steps.map(x => [x.id, x]));
-    s.notes = s.notes.filter(n => byId.has(n.stepId) && byId.get(n.stepId).kind === 'postits');
+    s.notes = s.notes.filter(n => byId.has(n.stepId) && ['postits', 'board'].includes(byId.get(n.stepId).kind));
     for (const n of s.notes) {
       const cols = byId.get(n.stepId).columns;
       if (!cols.some(c => c.id === n.col)) n.col = cols[0].id;
@@ -213,9 +227,12 @@ function updateSession(s, body, now = L.nowISO()) {
 
 function stepOf(s, stepId) {
   const st = s.steps.find(x => x.id === stepId);
-  if (!st || st.kind !== 'postits') throw bad('Cette étape ne collecte pas de post-its.');
+  if (!st || (st.kind !== 'postits' && st.kind !== 'board')) throw bad('Cette étape ne collecte pas de post-its.');
   return st;
 }
+
+// Position d'un post-it sur un décor : pourcentage de la largeur et de la hauteur (le coin haut-gauche du post-it).
+const pct = (v, def) => (Number.isFinite(Number(v)) && v !== '' && v !== null ? Math.min(95, Math.max(0, Math.round(Number(v) * 10) / 10)) : def);
 
 function addNote(s, body, now = L.nowISO()) {
   const text = trim(body.text).slice(0, 300);
@@ -225,6 +242,7 @@ function addNote(s, body, now = L.nowISO()) {
   if (!st.columns.some(c => c.id === colId)) throw bad('Colonne inconnue.');
   if (s.notes.length >= MAX_NOTES) throw bad(`Une séance contient au plus ${MAX_NOTES} post-its.`);
   const n = { id: L.newID(), stepId: st.id, col: colId, text, author: trim(body.author).slice(0, 60), votes: 0, reactions: {}, actionId: '', createdAt: now };
+  if (st.kind === 'board') { n.x = pct(body.x, 10); n.y = pct(body.y, 10); }
   s.notes.push(n);
   s.updatedAt = now;
   return n;
@@ -246,6 +264,10 @@ function updateNote(s, id, body, now = L.nowISO()) {
     n.col = body.col;
   }
   if (body.actionId !== undefined) n.actionId = trim(body.actionId);
+  if (st.kind === 'board') {
+    if (body.x !== undefined) n.x = pct(body.x, n.x);
+    if (body.y !== undefined) n.y = pct(body.y, n.y);
+  }
   if (body.vote !== undefined) n.votes = Math.max(0, n.votes + (Number(body.vote) > 0 ? 1 : -1));
   // Réaction par émoji : `react` en ajoute une, `unreact` en retire une (l'émoji disparaît à zéro).
   for (const [k, d] of [['react', 1], ['unreact', -1]]) {
@@ -267,8 +289,8 @@ function removeNote(s, id, now = L.nowISO()) {
 }
 
 module.exports = {
-  KINDS, SLIDES, THEMES, COLORS, REACTIONS, QUESTIONS, MAX_STEPS, MAX_COLUMNS,
+  KINDS, SLIDES, SCENES, THEMES, COLORS, REACTIONS, QUESTIONS, MAX_STEPS, MAX_COLUMNS,
   cleanSteps, copySteps, builtinView, findTemplate,
   createTemplate, updateTemplate, createSession, updateSession,
-  addNote, updateNote, removeNote,
+  addNote, updateNote, removeNote, cleanImage,
 };

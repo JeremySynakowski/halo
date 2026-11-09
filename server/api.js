@@ -12,6 +12,7 @@ const TDT = require('./tourdetable');
 const OBJ = require('./objectifs');
 const SUI = require('./suivi');
 const RET = require('./retro');
+const SUP = require('./support');
 const { SyncError } = require('./synchro');
 
 const APP_SIGNATURE = 'meteo-equipe';
@@ -129,6 +130,14 @@ class App {
     r('POST', '/api/retro/sessions/{id}/notes', this.createRetroNote);
     r('PUT', '/api/retro/sessions/{id}/notes/{nid}', this.updateRetroNote);
     r('DELETE', '/api/retro/sessions/{id}/notes/{nid}', this.deleteRetroNote);
+    r('GET', '/api/retro/decks', this.retroDecks);
+    r('POST', '/api/retro/decks', this.createRetroDeck);
+    r('GET', '/api/retro/decks/{id}', ({ params }) => this.retroDeck(this.ctx().t, params.id));
+    r('PUT', '/api/retro/decks/{id}', this.updateRetroDeck);
+    r('DELETE', '/api/retro/decks/{id}', this.deleteRetroDeck);
+    r('POST', '/api/retro/decks/{id}/pages', this.addRetroPage);
+    r('PUT', '/api/retro/decks/{id}/pages/{pid}', this.saveRetroPage);
+    r('DELETE', '/api/retro/decks/{id}/pages/{pid}', this.deleteRetroPage);
     r('POST', '/api/import/tour-de-table', this.importTourDeTable);
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
@@ -1080,6 +1089,66 @@ class App {
   deleteRetroNote({ params }) {
     const { t } = this.ctx();
     if (!RET.removeNote(this.retroSession(t, params.id), params.nid)) throw notFound('Post-it introuvable.');
+    this.save();
+    return { ok: true };
+  }
+
+  // ---------- supports de rétrospective (pages à blocs libres) ----------
+
+  // Liste légère (sans les pages, qui peuvent porter des images) ; `sprintId` limite à un sprint.
+  retroDecks({ query }) {
+    const { t } = this.ctx();
+    const sid = Number(query.get('sprintId')) || 0;
+    return (t.retroDecks || []).filter(d => !sid || d.sprintId === sid).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).map(SUP.summary);
+  }
+
+  retroDeck(t, id) {
+    const x = (t.retroDecks || []).find(y => y.id === id);
+    if (!x) throw notFound('Support introuvable.');
+    return x;
+  }
+
+  createRetroDeck({ body }) {
+    const { t } = this.ctx();
+    const d = SUP.createDeck(body);
+    (t.retroDecks = t.retroDecks || []).push(d);
+    this.save();
+    return d;
+  }
+
+  updateRetroDeck({ params, body }) {
+    const { t } = this.ctx();
+    const d = SUP.updateDeck(this.retroDeck(t, params.id), body);
+    this.save();
+    return SUP.summary(d);
+  }
+
+  deleteRetroDeck({ params }) {
+    const { t } = this.ctx();
+    this.retroDeck(t, params.id);
+    t.retroDecks = t.retroDecks.filter(x => x.id !== params.id);
+    this.save();
+    return { ok: true };
+  }
+
+  addRetroPage({ params, body }) {
+    const { t } = this.ctx();
+    const p = SUP.addPage(this.retroDeck(t, params.id), body);
+    this.save();
+    return p;
+  }
+
+  saveRetroPage({ params, body }) {
+    const { t } = this.ctx();
+    const p = SUP.savePage(this.retroDeck(t, params.id), params.pid, body);
+    if (!p) throw notFound('Page introuvable.');
+    this.save();
+    return p;
+  }
+
+  deleteRetroPage({ params }) {
+    const { t } = this.ctx();
+    if (!SUP.removePage(this.retroDeck(t, params.id), params.pid)) throw notFound('Page introuvable.');
     this.save();
     return { ok: true };
   }

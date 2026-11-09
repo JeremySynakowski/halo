@@ -1588,11 +1588,11 @@ function subjectJourneys(ps) {
 }
 
 // Courbe de la météo moyenne de l'équipe (échelle 1 à 4), une série : pas de légende, le titre la nomme.
-function teamTrendSVG(avgs) {
+function teamTrendSVG(avgs, light) {
   if (avgs.length < 2) return '<p class="muted small">La courbe apparaîtra à partir de deux photos avec une météo d\'équipe.</p>';
   // Couleurs du thème lues à l'avance : les attributs SVG et l'export PDF ne résolvent pas les variables CSS.
   const css = getComputedStyle(document.documentElement);
-  const [accent, border, muted, surface] = ['--accent', '--line', '--muted', '--panel'].map(v => css.getPropertyValue(v).trim());
+  const [accent, border, muted, surface] = light ? ['#2f5bd8', '#d5dbe6', '#4a5568', '#ffffff'] : ['--accent', '--line', '--muted', '--panel'].map(v => css.getPropertyValue(v).trim());
   const Wd = 640, H = 170, L = 34, R = 24, T = 10, B = 24;
   const x = i => L + (i * (Wd - L - R)) / (avgs.length - 1);
   const y = v => T + ((4 - v) * (H - T - B)) / 3;

@@ -88,6 +88,21 @@ La carte **Animer la rétrospective** (onglet Rétrospective) sert à conduire l
 4. **Ambiance** : chaque séance a un décor (Sobre, Océan, Espace, Cinéma, Jungle) et, si vous le souhaitez, une **image de fond** à vous, à choisir dans l'éditeur du déroulé ; les post-its sont colorés par colonne. Le minuteur est un anneau qui se vide, avec un petit son en fin de temps (bouton 🔔 pour le couper). Les **confettis** (🎉) partent à la création d'une action, à la dernière étape et sur demande. **Clore le vote** trie les post-its et met le gagnant en avant 🏆. Survolez un post-it pour réagir (🔥 👏 😂 💡 ❤️). L'étape **Tirage au sort** tire une question de brise-glace ou un membre de l'équipe (« Qui commence ? »).
 5. Les post-its et votes apparaissent ensuite dans la rétrospective, sous la carte, et dans son PDF.
 
+#### Couleur des colonnes et tableau libre
+
+- Dans l'éditeur de déroulé, chaque colonne d'une collecte se règle sur sa propre ligne : **couleur**, émoji et titre, avec **Ajouter une colonne** (six au plus).
+- Le type d'étape **Tableau libre** pose les post-its sur un **décor illustré** (La route du sprint, Voilier sur la mer, La montagne, ou une image à vous) : choisissez la catégorie (la couleur) dans la barre du haut, écrivez, puis **glissez** le post-it à sa place. Les formats prédéfinis « La route du sprint » et « L'ascension » l'utilisent.
+
+#### Supports à composer soi-même
+
+La carte **Supports** (sous les séances) sert à fabriquer ses propres pages de restitution, à exporter en **PDF** (toutes les pages) ou en **PNG** (la page affichée).
+
+- **Nouveau support** : « Bilan de sprint pré-rempli » (couverture, chiffres, objectif, météo, sujets compliqués, impediments, actions, et une page par collecte du dernier atelier) ou page vide.
+- Barre du haut : ajoutez un **titre**, un **texte**, une **image**, un **émoji**, une **forme**, un bloc de **données du sprint** (objectif, chiffres, météo, burndown, sujets en brouillard ou orage, tickets non terminés, impediments, actions) ou les **post-its d'un atelier**.
+- Cliquez un bloc pour le sélectionner : glissez-le, tirez son coin pour le redimensionner, réglez ses propriétés à droite (texte, couleurs, zoom d'un widget, position précise), dupliquez-le ou passez-le au premier plan. Flèches : un pixel (Maj : dix) ; Suppr : supprimer.
+- Colonne de gauche : les pages (ajouter, dupliquer, monter, descendre, supprimer). Chaque page a un décor (blanc, Océan, Espace, Cinéma, Jungle) ou une image de fond. L'enregistrement est automatique.
+- Les pages gardent une palette claire fixe : le PDF est identique en mode clair ou sombre. Les images sont réduites à l'import ; comptez deux ou trois images par page au plus.
+
 Déroulés et séances sont enregistrés par équipe (synchronisation entre postes et export JSON compris).
 
 ### Utilisation au daily
