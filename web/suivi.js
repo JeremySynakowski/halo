@@ -150,9 +150,10 @@ function retroDoneActionsHTML() {
   const done = (active().actions || []).filter(x => x.status !== 'open').sort((p, q) => (q.closedAt || '').localeCompare(p.closedAt || '') || (p.createdAt < q.createdAt ? 1 : -1));
   if (!done.length) return '';
   const made = done.filter(x => x.status === 'done').length, dropped = done.length - made;
-  return `<details class="card act-done" id="retroDoneActions" style="margin-top:12px"${S.actDoneOpen !== false ? ' open' : ''}>
-    <summary><b>Actions réalisées</b> <span class="muted">(${made}${dropped ? `, + ${dropped} abandonnée${dropped > 1 ? 's' : ''}` : ''})</span></summary>
-    <ul class="act-list">${done.map(closedActionRow).join('')}</ul></details>`;
+  // Carte simple, sans <details> : html2canvas rend mal un <details> dans le PDF de la rétrospective.
+  return `<div class="card act-done" id="retroDoneActions" style="margin-top:12px">
+    <h3>${ico('check')} Actions réalisées <span class="muted">(${made}${dropped ? `, + ${dropped} abandonnée${dropped > 1 ? 's' : ''}` : ''})</span></h3>
+    <ul class="act-list">${done.map(closedActionRow).join('')}</ul></div>`;
 }
 
 // Impediments du sprint affiché : ceux ouverts pendant ce sprint (et, pour le sprint en cours, tous les ouverts).
@@ -172,8 +173,6 @@ function bindRetroActions(cur) {
   if (!root) return;
   $$('textarea.autogrow', root).forEach(ta => { autoGrow(ta); ta.addEventListener('input', () => autoGrow(ta)); });
   $$('textarea[data-f="text"]', root).forEach(ta => ta.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ta.blur(); } }));
-  const det = $('#retroDoneActions', root);
-  if (det) det.addEventListener('toggle', () => { S.actDoneOpen = det.open; });
   $('#newAction', root)?.addEventListener('submit', e => {
     e.preventDefault();
     const f = e.target;

@@ -1462,8 +1462,37 @@ function showSynthese(p, { full = false } = {}) {
   $('#cpPng', m.el).addEventListener('click', () => run(() => copyPNG(el)));
 }
 
-async function snapshot(el) {
-  return html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
+const SNAP_SCALE = 2;
+// Éléments qu'une coupe de page du PDF ne doit pas traverser : lignes de tableau, puces, titres, paragraphes, courbes, tuiles.
+const PDF_ATOMS = 'tr, li, h2, h3, h4, p, svg, img, .s-head, .retro-tiles > .card';
+// `atoms` (facultatif) reçoit la position de ces éléments dans l'image produite, mesurée sur la copie que html2canvas
+// met en page (donc sans les contrôles exclus du PDF, qui décalent le reste).
+async function snapshot(el, atoms) {
+  return html2canvas(el, { scale: SNAP_SCALE, backgroundColor: '#ffffff', useCORS: true, logging: false,
+    onclone: atoms ? (doc, root) => {
+      const top = root.getBoundingClientRect().top;
+      root.querySelectorAll(PDF_ATOMS).forEach(n => {
+        const r = n.getBoundingClientRect();
+        if (r.height > 0) atoms.push({ top: (r.top - top) * SNAP_SCALE, bottom: (r.bottom - top) * SNAP_SCALE });
+      });
+    } : undefined });
+}
+// Ordonnées de coupe des pages : au plus pagePx de haut, remontées au début de l'élément qu'une coupe traverserait.
+// Un élément plus haut que 60 % d'une page (grand graphique…) n'est pas déplacé : la coupe le traverse.
+function pageCuts(total, pagePx, atoms) {
+  const cuts = [0];
+  let y = 0;
+  while (total - y > pagePx) {
+    let cut = y + pagePx, moved = true;
+    while (moved) {
+      moved = false;
+      for (const a of atoms) if (a.top < cut && a.bottom > cut + 2 && a.top > y + pagePx * 0.4) { cut = a.top; moved = true; }
+    }
+    y = Math.floor(cut);
+    cuts.push(y);
+  }
+  cuts.push(total);
+  return cuts;
 }
 function download(url, name) {
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -1480,21 +1509,23 @@ async function copyPNG(el) {
 }
 // `data` (facultatif) est glissé dans les propriétés du PDF pour pouvoir être réimporté (PDF des objectifs).
 async function exportPDF(el, name, data) {
-  const canvas = await snapshot(el);
+  const atoms = [];
+  const canvas = await snapshot(el, atoms);
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   if (data) pdf.setProperties({ title: name.replace(/\.pdf$/, ''), subject: 'Objectifs - Halo', creator: 'Halo', keywords: OBJ_PDF_MARK + toBase64(JSON.stringify(data)) });
   const pageW = 297, pageH = 210;
   const pxPerMm = canvas.width / pageW;
   const pagePx = Math.floor(pageH * pxPerMm);
-  for (let y = 0, first = true; y < canvas.height; y += pagePx, first = false) {
-    const h = Math.min(pagePx, canvas.height - y);
+  const cuts = pageCuts(canvas.height, pagePx, atoms);
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const y = cuts[i], h = cuts[i + 1] - y;
     const c = document.createElement('canvas');
     c.width = canvas.width; c.height = h;
     const ctx = c.getContext('2d');
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, h);
     ctx.drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
-    if (!first) pdf.addPage();
+    if (i) pdf.addPage();
     pdf.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, pageW, h / pxPerMm);
   }
   pdf.save(name);
