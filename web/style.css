@@ -454,3 +454,23 @@ a.btn.primary { color: var(--on-accent); }
 .trend { display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
 .trend .big { margin: 0; }
 .spark { width: 220px; max-width: 100%; height: 56px; }
+
+/* ----- Suivi : impediments et actions de rétrospective ----- */
+.chip.dl-action { background: color-mix(in srgb, var(--ok) 16%, var(--panel)); color: var(--ok); font-weight: 600; }
+.subtabs .count { display: inline-block; min-width: 1.4em; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--panel2); font-size: var(--t-xs); text-align: center; }
+.subtabs button.active .count { background: var(--accent); color: #fff; }
+.imp-sub { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.imp-done { margin-top: 16px; }
+.imp-done summary { cursor: pointer; margin-bottom: 8px; }
+.act-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.act { display: grid; grid-template-columns: minmax(0, 1fr) 160px 150px auto; gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--line); }
+.act:first-child { border-top: none; }
+.act.closed .act-main textarea { text-decoration: line-through; color: var(--muted); }
+.act-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.act-btns { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+@media (max-width: 900px) { .act { grid-template-columns: minmax(0, 1fr); } }
+.frozen-text { white-space: pre-wrap; overflow-wrap: anywhere; padding: 4px 0; }
+tr.frozen td, .act.frozen { color: var(--muted); }
+.act-done > summary, .imp-done > summary { cursor: pointer; }
+.act-done[open] > summary { margin-bottom: 4px; }
+.act-sub { margin: 14px 0 0; font-size: var(--t-md); font-weight: 600; }

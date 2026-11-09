@@ -61,6 +61,7 @@ function homeDeadlines(a, today) {
     const name = own?.title || a.subjects.find(s => s.jiraEpic?.key === key)?.jiraEpic.summary || key;
     out.push({ date: e.dueDate, label: name, tag: key, kind: 'epic', go: own ? 'subject:' + own.id : '' });
   }
+  for (const x of a.actions || []) if (x.status === 'open' && x.due) out.push({ date: x.due, label: x.text + (x.owner ? ` (${x.owner})` : ''), tag: 'Action', kind: 'action', go: 'retro' });
   const exp = a.client.tokenExpiry;
   if (exp) out.push({ date: exp, label: 'Expiration du jeton d’API Jira', tag: 'Jira', kind: 'jira', go: 'settings' });
   // En retard d'abord (le plus ancien en tête), puis à venir ; au plus HOME_LIST lignes
@@ -101,6 +102,17 @@ function homeSinceCard(a, today) {
   return homeCard('Depuis hier', `<p class="muted small" style="margin:0 0 6px">Comparé à ${since} (dernière photo, sinon veille ouvrée).</p>${body}`, '<button class="btn small" data-home="board">Voir le tableau</button>');
 }
 
+/* ----------------------------- Impediments ----------------------------- */
+function homeImpedimentsCard(a) {
+  const open = (a.impediments || []).filter(x => !x.resolvedAt);   // du plus ancien au plus récent
+  const body = open.length
+    ? `<ul class="home-list">${open.slice(0, HOME_LIST).map(x => `<li><span class="home-when${x.stale ? ' late' : ''}">${ageLabel(x.ageDays)}</span>
+        <span class="home-what">${esc(x.text)}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}</span></li>`).join('')}</ul>
+      ${open.length > HOME_LIST ? `<p class="muted small">+ ${open.length - HOME_LIST} autre${open.length - HOME_LIST > 1 ? 's' : ''}.</p>` : ''}`
+    : `<p class="muted">${(a.impediments || []).length ? 'Aucun impediment ouvert. 🎉' : 'Aucun impediment enregistré : ajoutez-les au fil des daily.'}</p>`;
+  return homeCard('Impediments', body, '<button class="btn small" data-home="impediments">Voir les impediments</button>');
+}
+
 const homeCard = (title, body, foot) => `<section class="card home-card"><h3>${title}</h3>${body}${foot ? `<div class="home-foot">${foot}</div>` : ""}</section>`;
 
 function homePhotoCard(a) {
@@ -114,7 +126,7 @@ function renderHome() {
   $('#main').innerHTML = `
     ${bandeauHTML(a)}
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
-    <div class="home-grid">${homeTrendCard(a, today)}${homeDeadlinesCard(a, today)}${homeSinceCard(a, today)}${homePhotoCard(a)}</div>`;
+    <div class="home-grid">${homeTrendCard(a, today)}${homeDeadlinesCard(a, today)}${homeSinceCard(a, today)}${homeImpedimentsCard(a)}${homePhotoCard(a)}</div>`;
   bdBind(a);
   if (a.photoTodayId) {
     photoThumb(a.photoTodayId, 230);
@@ -123,7 +135,7 @@ function renderHome() {
   $$('[data-home]').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.home;
     if (k.startsWith('subject:')) { S.view = 'board'; render(); return subjectDetail(k.slice(8)); }
-    S.view = k === 'history' || k === 'objectives' || k === 'board' || k === 'settings' ? k : 'board';
+    S.view = ['history', 'objectives', 'board', 'settings', 'impediments', 'retro'].includes(k) ? k : 'board';
     render();
   }));
 }
