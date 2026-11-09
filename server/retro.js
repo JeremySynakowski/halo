@@ -2,12 +2,14 @@
 // Animation de rétrospective : déroulés (modèles réutilisables), séances par sprint et post-its collectés en direct.
 // Stockés par équipe (t.retroTemplates, t.retroSessions) ; ce module ne contient que les règles, sans accès disque.
 //
-//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions', title, minutes, text,
-//              slide (kind data), columns [{ id, label, emoji }] + vote + votes (kind postits) }
-//  - Déroulé (modèle) : { id, name, steps, createdAt }. Les formats prédéfinis (BUILTIN) ne sont pas stockés.
-//  - Séance : { id, name, sprintId, sprintName, templateName, steps, notes, createdAt, updatedAt }
+//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw', title, minutes, text, icon,
+//              slide (kind data), columns [{ id, label, emoji, color }] + vote + votes (kind postits),
+//              draw 'question' | 'member' + questions (kind draw) }
+//  - Déroulé (modèle) : { id, name, steps, theme, bgImage, createdAt }. Les formats prédéfinis (BUILTIN) ne sont pas stockés.
+//  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, createdAt, updatedAt }
+//    theme : décor de l'animation ; bgImage : image de fond importée (data URL réduite par le navigateur).
 //    Elle copie les étapes du déroulé choisi : modifier la séance ne change pas le modèle, et inversement.
-//  - Post-it : { id, stepId, col, text, author, votes, actionId, createdAt }
+//  - Post-it : { id, stepId, col, text, author, votes, reactions { émoji: nombre }, actionId, createdAt }
 
 const L = require('./logic');
 const { InvalidInput } = require('./suivi');
@@ -15,47 +17,65 @@ const { InvalidInput } = require('./suivi');
 const trim = v => String(v ?? '').trim();
 const bad = msg => new InvalidInput(msg);
 
-const KINDS = ['text', 'data', 'postits', 'actions'];
+const KINDS = ['text', 'data', 'postits', 'actions', 'draw'];
 // Diapos de données du sprint, calculées côté navigateur à partir des photos et de Jira.
 const SLIDES = ['goal', 'stats', 'trend', 'journeys', 'unfinished', 'impediments', 'lastActions'];
-const MAX_STEPS = 30, MAX_COLUMNS = 6, MAX_NOTES = 500, MAX_MINUTES = 180;
+const MAX_STEPS = 30, MAX_COLUMNS = 6, MAX_NOTES = 500, MAX_MINUTES = 180, MAX_QUESTIONS = 40;
+const THEMES = ['sobre', 'ocean', 'espace', 'cinema', 'jungle'];
+const COLORS = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple', 'red', 'teal'];
+const REACTIONS = ['🔥', '👏', '😂', '💡', '❤️'];
+const DRAWS = ['question', 'member'];
+const MAX_IMAGE = 900000;   // caractères de la data URL ; le navigateur réduit l'image avant l'envoi
 
-const col = (label, emoji) => ({ id: L.newID(), label, emoji });
+const QUESTIONS = [
+  'Quel super-pouvoir aurait aidé l’équipe pendant ce sprint ?',
+  'Si ce sprint était un film, quel serait son titre ?',
+  'Quel est le meilleur moment du sprint ?',
+  'Quelle petite victoire n’a pas été assez fêtée ?',
+  'Un mot pour résumer ce sprint ?',
+  'Qui voulez-vous remercier, et pourquoi ?',
+  'Si ce sprint était une météo, laquelle serait-ce ?',
+  'Qu’avez-vous appris de nouveau ces deux dernières semaines ?',
+];
+
+const col = (label, emoji, color) => ({ id: L.newID(), label, emoji, color });
 
 // Étape de données ou de texte, pour composer les formats prédéfinis.
-const dataStep = (title, slide, minutes) => ({ kind: 'data', title, slide, minutes, text: '' });
-const textStep = (title, text, minutes) => ({ kind: 'text', title, text, minutes });
-const postitsStep = (title, text, minutes, columns, vote = true) => ({ kind: 'postits', title, text, minutes, columns, vote, votes: 3 });
-const actionsStep = (title, text, minutes) => ({ kind: 'actions', title, text, minutes });
+const dataStep = (title, slide, minutes, icon = '📊') => ({ kind: 'data', title, slide, minutes, text: '', icon });
+const textStep = (title, text, minutes, icon = '') => ({ kind: 'text', title, text, minutes, icon });
+const postitsStep = (title, text, minutes, columns, vote = true) => ({ kind: 'postits', title, text, minutes, columns, vote, votes: 3, icon: '📝' });
+const actionsStep = (title, text, minutes) => ({ kind: 'actions', title, text, minutes, icon: '🎯' });
+const drawStep = (title, draw, minutes, icon) => ({ kind: 'draw', title, draw, minutes, text: '', icon, ...(draw === 'question' ? { questions: [...QUESTIONS] } : {}) });
 
 const opening = () => [
-  textStep('Bienvenue', 'Rappel du cadre : on parle de ce qui s’est passé, pas des personnes. Ce qui est dit ici reste ici.', 3),
+  textStep('Bienvenue', 'Rappel du cadre : on parle de ce qui s’est passé, pas des personnes. Ce qui est dit ici reste ici.', 3, '👋'),
+  drawStep('Brise-glace', 'question', 3, '🎲'),
   dataStep('Le sprint en chiffres', 'stats', 4),
-  dataStep('Les actions de la dernière rétro', 'lastActions', 5),
+  dataStep('Les actions de la dernière rétro', 'lastActions', 5, '✅'),
 ];
 const closing = () => [
   actionsStep('Décider des actions', 'Retenez peu d’actions, concrètes, avec un responsable et une échéance.', 10),
-  textStep('Clôture', 'Un mot chacun sur cette rétro : utile, à améliorer ?', 3),
+  textStep('Clôture', 'Un mot chacun sur cette rétro : utile, à améliorer ?', 3, '🎉'),
 ];
 
 // Formats prédéfinis. Les identifiants des colonnes et des étapes sont régénérés à chaque copie (voir instantiate).
 const BUILTIN = [
-  { id: 'builtin-ssc', name: 'Start / Stop / Continue', description: 'Le classique : ce qu’on commence, arrête et continue.',
+  { id: 'builtin-ssc', name: 'Start / Stop / Continue', theme: 'jungle', description: 'Le classique : ce qu’on commence, arrête et continue.',
     steps: () => [...opening(), postitsStep('Collecte', 'Chacun écrit ses post-its : qu’est-ce qu’on devrait commencer, arrêter, continuer ?', 10,
-      [col('Start', '🟢'), col('Stop', '🔴'), col('Continue', '🔵')]), ...closing()] },
-  { id: 'builtin-msg', name: 'Mad / Sad / Glad', description: 'Pour dire ce qu’on a ressenti pendant le sprint.',
+      [col('Start', '🟢', 'green'), col('Stop', '🔴', 'red'), col('Continue', '🔵', 'blue')]), ...closing()] },
+  { id: 'builtin-msg', name: 'Mad / Sad / Glad', theme: 'cinema', description: 'Pour dire ce qu’on a ressenti pendant le sprint.',
     steps: () => [...opening(), postitsStep('Collecte', 'Qu’est-ce qui vous a énervé, attristé, réjoui ?', 10,
-      [col('Mad', '😠'), col('Sad', '😢'), col('Glad', '😀')]), ...closing()] },
-  { id: 'builtin-4l', name: '4L', description: 'Liked, Learned, Lacked, Longed for.',
+      [col('Mad', '😠', 'red'), col('Sad', '😢', 'blue'), col('Glad', '😀', 'yellow')]), ...closing()] },
+  { id: 'builtin-4l', name: '4L', theme: 'espace', description: 'Liked, Learned, Lacked, Longed for.',
     steps: () => [...opening(), postitsStep('Collecte', 'Qu’avez-vous aimé, appris, manqué, désiré ?', 10,
-      [col('Liked', '❤️'), col('Learned', '💡'), col('Lacked', '🕳️'), col('Longed for', '✨')]), ...closing()] },
-  { id: 'builtin-voilier', name: 'Voilier', description: 'Le vent nous pousse, les ancres nous freinent, les rochers nous menacent.',
+      [col('Liked', '❤️', 'pink'), col('Learned', '💡', 'yellow'), col('Lacked', '🕳️', 'purple'), col('Longed for', '✨', 'teal')]), ...closing()] },
+  { id: 'builtin-voilier', name: 'Voilier', theme: 'ocean', description: 'Le vent nous pousse, les ancres nous freinent, les rochers nous menacent.',
     steps: () => [...opening(), postitsStep('Collecte', 'Qu’est-ce qui nous fait avancer ? Qu’est-ce qui nous freine ? Quels risques voyez-vous devant ?', 12,
-      [col('Vent', '🌬️'), col('Ancres', '⚓'), col('Rochers', '🪨')]), ...closing()] },
-  { id: 'builtin-meteo', name: 'Météo', description: 'Au diapason de Halo : soleil, nuages, orages.',
-    steps: () => [...opening(), dataStep('La météo de l’équipe', 'trend', 4), dataStep('Sujets passés par le brouillard ou l’orage', 'journeys', 5),
+      [col('Vent', '🌬️', 'teal'), col('Ancres', '⚓', 'blue'), col('Rochers', '🪨', 'orange')]), ...closing()] },
+  { id: 'builtin-meteo', name: 'Météo', theme: 'sobre', description: 'Au diapason de Halo : soleil, nuages, orages.',
+    steps: () => [...opening(), dataStep('La météo de l’équipe', 'trend', 4, '🌦️'), dataStep('Sujets passés par le brouillard ou l’orage', 'journeys', 5, '⛈️'),
       postitsStep('Collecte', 'Qu’est-ce qui nous a fait du bien, qui a fait de l’ombre, qui a fait de l’orage ?', 10,
-        [col('Soleil', '☀️'), col('Nuages', '☁️'), col('Orages', '⛈️')]), ...closing()] },
+        [col('Soleil', '☀️', 'yellow'), col('Nuages', '☁️', 'blue'), col('Orages', '⛈️', 'purple')]), ...closing()] },
 ];
 
 /* ----------------------------- Étapes ----------------------------- */
@@ -63,7 +83,9 @@ const BUILTIN = [
 function cleanColumn(c) {
   const label = trim(c && c.label).slice(0, 40);
   if (!label) throw bad('Chaque colonne doit avoir un titre.');
-  return { id: trim(c.id) || L.newID(), label, emoji: trim(c.emoji).slice(0, 8) };
+  const color = trim(c.color);
+  if (color && !COLORS.includes(color)) throw bad('Couleur de colonne inconnue.');
+  return { id: trim(c.id) || L.newID(), label, emoji: trim(c.emoji).slice(0, 8), color };
 }
 
 // Valide et normalise une liste d'étapes ; les identifiants manquants sont créés.
@@ -81,10 +103,20 @@ function cleanSteps(list) {
     let id = trim(raw.id) || L.newID();
     if (seen.has(id)) id = L.newID();
     seen.add(id);
-    const s = { id, kind, title, minutes, text: trim(raw.text).slice(0, 2000) };
+    const s = { id, kind, title, minutes, text: trim(raw.text).slice(0, 2000), icon: trim(raw.icon).slice(0, 8) };
     if (kind === 'data') {
       if (!SLIDES.includes(raw.slide)) throw bad(`Étape ${i + 1} : diapo de données inconnue.`);
       s.slide = raw.slide;
+    }
+    if (kind === 'draw') {
+      if (!DRAWS.includes(raw.draw)) throw bad(`Étape ${i + 1} : type de tirage inconnu.`);
+      s.draw = raw.draw;
+      if (raw.draw === 'question') {
+        const qs = (Array.isArray(raw.questions) ? raw.questions : []).map(q => trim(q).slice(0, 200)).filter(Boolean);
+        if (!qs.length) throw bad(`Étape ${i + 1} : indiquez au moins une question à tirer.`);
+        if (qs.length > MAX_QUESTIONS) throw bad(`Étape ${i + 1} : au plus ${MAX_QUESTIONS} questions.`);
+        s.questions = qs;
+      }
     }
     if (kind === 'postits') {
       const cols = Array.isArray(raw.columns) ? raw.columns : [];
@@ -100,17 +132,33 @@ function cleanSteps(list) {
 
 // Copie des étapes avec de nouveaux identifiants (étapes et colonnes) : base d'une séance ou d'un modèle.
 function copySteps(steps) {
-  return steps.map(s => ({ ...s, id: L.newID(), ...(s.columns ? { columns: s.columns.map(c => ({ ...c, id: L.newID() })) } : {}) }));
+  return steps.map(s => ({ ...s, id: L.newID(), ...(s.columns ? { columns: s.columns.map(c => ({ ...c, id: L.newID() })) } : {}), ...(s.questions ? { questions: [...s.questions] } : {}) }));
+}
+
+/* ----------------------------- Décor ----------------------------- */
+
+function cleanTheme(v) {
+  const t = trim(v);
+  if (!t) return 'sobre';
+  if (!THEMES.includes(t)) throw bad('Thème inconnu.');
+  return t;
+}
+function cleanImage(v) {
+  const s = trim(v);
+  if (!s) return '';
+  if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) throw bad('Image non valide : PNG, JPEG ou WebP.');
+  if (s.length > MAX_IMAGE) throw bad('Image trop lourde : choisissez-en une plus petite.');
+  return s;
 }
 
 /* ----------------------------- Déroulés ----------------------------- */
 
-const builtinView = () => BUILTIN.map(b => ({ id: b.id, name: b.name, description: b.description, builtin: true, steps: cleanSteps(b.steps()) }));
+const builtinView = () => BUILTIN.map(b => ({ id: b.id, name: b.name, description: b.description, builtin: true, theme: b.theme, bgImage: '', steps: cleanSteps(b.steps()) }));
 
 function createTemplate(body, now = L.nowISO()) {
   const name = trim(body.name).slice(0, 80);
   if (!name) throw bad('Le nom du déroulé est obligatoire.');
-  return { id: L.newID(), name, steps: copySteps(cleanSteps(body.steps)), createdAt: now };
+  return { id: L.newID(), name, steps: copySteps(cleanSteps(body.steps)), theme: cleanTheme(body.theme), bgImage: cleanImage(body.bgImage), createdAt: now };
 }
 
 function updateTemplate(tpl, body) {
@@ -120,6 +168,8 @@ function updateTemplate(tpl, body) {
     tpl.name = name;
   }
   if (body.steps !== undefined) tpl.steps = cleanSteps(body.steps);
+  if (body.theme !== undefined) tpl.theme = cleanTheme(body.theme);
+  if (body.bgImage !== undefined) tpl.bgImage = cleanImage(body.bgImage);
   return tpl;
 }
 
@@ -133,7 +183,8 @@ function findTemplate(customs, id) {
 function createSession(body, source, now = L.nowISO()) {
   const sprintId = Number(body.sprintId) || 0, sprintName = trim(body.sprintName);
   const name = trim(body.name).slice(0, 100) || `Rétro ${sprintName || 'du sprint'}`;
-  return { id: L.newID(), name, sprintId, sprintName, templateName: source.name, steps: copySteps(cleanSteps(source.steps)), notes: [], createdAt: now, updatedAt: now };
+  return { id: L.newID(), name, sprintId, sprintName, templateName: source.name, steps: copySteps(cleanSteps(source.steps)),
+    theme: cleanTheme(body.theme !== undefined ? body.theme : source.theme), bgImage: cleanImage(body.bgImage !== undefined ? body.bgImage : source.bgImage), notes: [], createdAt: now, updatedAt: now };
 }
 
 // Modifie le nom ou les étapes. Les post-its d'une étape supprimée disparaissent ; ceux d'une colonne supprimée passent dans la première.
@@ -143,6 +194,8 @@ function updateSession(s, body, now = L.nowISO()) {
     if (!name) throw bad('Le nom de la séance est obligatoire.');
     s.name = name;
   }
+  if (body.theme !== undefined) s.theme = cleanTheme(body.theme);
+  if (body.bgImage !== undefined) s.bgImage = cleanImage(body.bgImage);
   if (body.steps !== undefined) {
     s.steps = cleanSteps(body.steps);
     const byId = new Map(s.steps.map(x => [x.id, x]));
@@ -171,7 +224,7 @@ function addNote(s, body, now = L.nowISO()) {
   const colId = trim(body.col) || st.columns[0].id;
   if (!st.columns.some(c => c.id === colId)) throw bad('Colonne inconnue.');
   if (s.notes.length >= MAX_NOTES) throw bad(`Une séance contient au plus ${MAX_NOTES} post-its.`);
-  const n = { id: L.newID(), stepId: st.id, col: colId, text, author: trim(body.author).slice(0, 60), votes: 0, actionId: '', createdAt: now };
+  const n = { id: L.newID(), stepId: st.id, col: colId, text, author: trim(body.author).slice(0, 60), votes: 0, reactions: {}, actionId: '', createdAt: now };
   s.notes.push(n);
   s.updatedAt = now;
   return n;
@@ -194,6 +247,14 @@ function updateNote(s, id, body, now = L.nowISO()) {
   }
   if (body.actionId !== undefined) n.actionId = trim(body.actionId);
   if (body.vote !== undefined) n.votes = Math.max(0, n.votes + (Number(body.vote) > 0 ? 1 : -1));
+  // Réaction par émoji : `react` en ajoute une, `unreact` en retire une (l'émoji disparaît à zéro).
+  for (const [k, d] of [['react', 1], ['unreact', -1]]) {
+    if (body[k] === undefined) continue;
+    if (!REACTIONS.includes(body[k])) throw bad('Réaction inconnue.');
+    n.reactions = n.reactions || {};
+    const v = (n.reactions[body[k]] || 0) + d;
+    if (v > 0) n.reactions[body[k]] = v; else delete n.reactions[body[k]];
+  }
   s.updatedAt = now;
   return n;
 }
@@ -206,7 +267,7 @@ function removeNote(s, id, now = L.nowISO()) {
 }
 
 module.exports = {
-  KINDS, SLIDES, MAX_STEPS, MAX_COLUMNS,
+  KINDS, SLIDES, THEMES, COLORS, REACTIONS, QUESTIONS, MAX_STEPS, MAX_COLUMNS,
   cleanSteps, copySteps, builtinView, findTemplate,
   createTemplate, updateTemplate, createSession, updateSession,
   addNote, updateNote, removeNote,

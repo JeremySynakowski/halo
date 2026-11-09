@@ -97,3 +97,59 @@ test('séance : retirer une étape supprime ses post-its, retirer une colonne le
   assert.equal(s.notes.length, 0);
   assert.throws(() => R.updateSession(s, { name: ' ' }), /nom/);
 });
+
+test('formats prédéfinis : thème, couleurs de colonnes, brise-glace tirant une question', () => {
+  const all = R.builtinView();
+  assert.deepEqual(all.map(b => b.theme).sort(), ['cinema', 'espace', 'jungle', 'ocean', 'sobre']);
+  const ssc = all.find(b => b.id === 'builtin-ssc');
+  assert.deepEqual(ssc.steps.find(s => s.kind === 'postits').columns.map(c => c.color), ['green', 'red', 'blue']);
+  const draw = ssc.steps.find(s => s.kind === 'draw');
+  assert.equal(draw.draw, 'question');
+  assert.ok(draw.questions.length >= 5);
+});
+
+test('tirage au sort : type connu, questions obligatoires pour un tirage de question', () => {
+  assert.throws(() => R.cleanSteps([{ kind: 'draw', title: 'x', draw: 'zz' }]), /tirage/);
+  assert.throws(() => R.cleanSteps([{ kind: 'draw', title: 'x', draw: 'question', questions: [' '] }]), /au moins une question/);
+  const s = R.cleanSteps([{ kind: 'draw', title: 'x', draw: 'question', questions: [' A ', '', 'B'] }, { kind: 'draw', title: 'y', draw: 'member' }]);
+  assert.deepEqual(s[0].questions, ['A', 'B']);
+  assert.equal(s[1].questions, undefined);
+  const c = R.copySteps(s);
+  c[0].questions.push('C');
+  assert.equal(s[0].questions.length, 2, 'la copie ne partage pas les questions');
+});
+
+test('couleur de colonne et pictogramme contrôlés', () => {
+  assert.throws(() => R.cleanSteps([{ kind: 'postits', title: 'x', columns: [{ label: 'a', color: 'fuchsia' }] }]), /Couleur/);
+  const s = R.cleanSteps([{ kind: 'postits', title: 'x', icon: '🎯', columns: [{ label: 'a', color: 'teal' }] }]);
+  assert.equal(s[0].columns[0].color, 'teal');
+  assert.equal(s[0].icon, '🎯');
+});
+
+test('décor : thème connu, image PNG/JPEG/WebP réduite seulement ; la séance reprend celui du déroulé', () => {
+  const img = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  assert.throws(() => R.createTemplate({ name: 'x', steps: steps(), theme: 'disco' }), /Thème/);
+  assert.throws(() => R.createTemplate({ name: 'x', steps: steps(), bgImage: 'http://x/y.png' }), /Image non valide/);
+  assert.throws(() => R.createTemplate({ name: 'x', steps: steps(), bgImage: 'data:image/svg+xml;base64,AAAA' }), /Image non valide/);
+  assert.throws(() => R.createTemplate({ name: 'x', steps: steps(), bgImage: 'data:image/png;base64,' + 'A'.repeat(900000) }), /trop lourde/);
+  const t = R.createTemplate({ name: 'x', steps: steps(), theme: 'ocean', bgImage: img });
+  assert.equal(R.createTemplate({ name: 'y', steps: steps() }).theme, 'sobre', 'sobre par défaut');
+  const s = R.createSession({ sprintId: 1, sprintName: 'S1' }, t);
+  assert.equal(s.theme, 'ocean');
+  assert.equal(s.bgImage, img);
+  R.updateSession(s, { theme: 'jungle', bgImage: '' });
+  assert.equal(s.theme, 'jungle');
+  assert.equal(s.bgImage, '');
+  assert.equal(R.createSession({ sprintId: 1, theme: 'espace' }, t).theme, 'espace', 'le choix de la séance l\'emporte');
+});
+
+test('réactions : ajout, retrait, disparition à zéro, émoji connu', () => {
+  const s = session(), n = R.addNote(s, { stepId: s.steps[1].id, text: 'a' });
+  R.updateNote(s, n.id, { react: '🔥' }); R.updateNote(s, n.id, { react: '🔥' }); R.updateNote(s, n.id, { react: '👏' });
+  assert.deepEqual(n.reactions, { '🔥': 2, '👏': 1 });
+  R.updateNote(s, n.id, { unreact: '👏' });
+  assert.deepEqual(n.reactions, { '🔥': 2 });
+  R.updateNote(s, n.id, { unreact: '👏' });
+  assert.deepEqual(n.reactions, { '🔥': 2 });
+  assert.throws(() => R.updateNote(s, n.id, { react: '💩' }), /Réaction/);
+});
