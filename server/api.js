@@ -11,6 +11,7 @@ const L = require('./logic');
 const TDT = require('./tourdetable');
 const OBJ = require('./objectifs');
 const SUI = require('./suivi');
+const RET = require('./retro');
 const { SyncError } = require('./synchro');
 
 const APP_SIGNATURE = 'meteo-equipe';
@@ -117,6 +118,17 @@ class App {
     r('POST', '/api/impediments', this.createImpediment);
     r('PUT', '/api/impediments/{id}', this.updateImpediment);
     r('DELETE', '/api/impediments/{id}', this.deleteImpediment);
+    r('GET', '/api/retro/templates', this.retroTemplates);
+    r('POST', '/api/retro/templates', this.createRetroTemplate);
+    r('PUT', '/api/retro/templates/{id}', this.updateRetroTemplate);
+    r('DELETE', '/api/retro/templates/{id}', this.deleteRetroTemplate);
+    r('GET', '/api/retro/sessions', this.retroSessions);
+    r('POST', '/api/retro/sessions', this.createRetroSession);
+    r('PUT', '/api/retro/sessions/{id}', this.updateRetroSession);
+    r('DELETE', '/api/retro/sessions/{id}', this.deleteRetroSession);
+    r('POST', '/api/retro/sessions/{id}/notes', this.createRetroNote);
+    r('PUT', '/api/retro/sessions/{id}/notes/{nid}', this.updateRetroNote);
+    r('DELETE', '/api/retro/sessions/{id}/notes/{nid}', this.deleteRetroNote);
     r('POST', '/api/import/tour-de-table', this.importTourDeTable);
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
@@ -972,6 +984,102 @@ class App {
     const { t } = this.ctx();
     this.impedimentItem(t, params.id);
     t.impediments = t.impediments.filter(x => x.id !== params.id);
+    this.save();
+    return { ok: true };
+  }
+
+  // ---------- animation de rétrospective : déroulés, séances, post-its ----------
+
+  retroTemplates() {
+    const { t } = this.ctx();
+    return { builtin: RET.builtinView(), custom: t.retroTemplates || [] };
+  }
+
+  retroTemplate(t, id) {
+    const x = (t.retroTemplates || []).find(y => y.id === id);
+    if (!x) throw notFound('Déroulé introuvable.');
+    return x;
+  }
+
+  createRetroTemplate({ body }) {
+    const { t } = this.ctx();
+    const tpl = RET.createTemplate(body);
+    (t.retroTemplates = t.retroTemplates || []).push(tpl);
+    this.save();
+    return tpl;
+  }
+
+  updateRetroTemplate({ params, body }) {
+    const { t } = this.ctx();
+    const tpl = RET.updateTemplate(this.retroTemplate(t, params.id), body);
+    this.save();
+    return tpl;
+  }
+
+  deleteRetroTemplate({ params }) {
+    const { t } = this.ctx();
+    this.retroTemplate(t, params.id);
+    t.retroTemplates = t.retroTemplates.filter(x => x.id !== params.id);
+    this.save();
+    return { ok: true };
+  }
+
+  // Séances de l'équipe, les plus récentes d'abord ; `sprintId` limite à un sprint.
+  retroSessions({ query }) {
+    const { t } = this.ctx();
+    const sid = Number(query.get('sprintId')) || 0;
+    return (t.retroSessions || []).filter(s => !sid || s.sprintId === sid).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }
+
+  retroSession(t, id) {
+    const x = (t.retroSessions || []).find(y => y.id === id);
+    if (!x) throw notFound('Séance de rétrospective introuvable.');
+    return x;
+  }
+
+  createRetroSession({ body }) {
+    const { t } = this.ctx();
+    const src = body.templateId ? RET.findTemplate(t.retroTemplates, body.templateId) : { name: 'Déroulé libre', steps: body.steps };
+    if (!src) throw notFound('Déroulé introuvable.');
+    const s = RET.createSession(body, src);
+    (t.retroSessions = t.retroSessions || []).push(s);
+    this.save();
+    return s;
+  }
+
+  updateRetroSession({ params, body }) {
+    const { t } = this.ctx();
+    const s = RET.updateSession(this.retroSession(t, params.id), body);
+    this.save();
+    return s;
+  }
+
+  deleteRetroSession({ params }) {
+    const { t } = this.ctx();
+    this.retroSession(t, params.id);
+    t.retroSessions = t.retroSessions.filter(x => x.id !== params.id);
+    this.save();
+    return { ok: true };
+  }
+
+  createRetroNote({ params, body }) {
+    const { t } = this.ctx();
+    const n = RET.addNote(this.retroSession(t, params.id), body);
+    this.save();
+    return n;
+  }
+
+  updateRetroNote({ params, body }) {
+    const { t } = this.ctx();
+    const n = RET.updateNote(this.retroSession(t, params.id), params.nid, body);
+    if (!n) throw notFound('Post-it introuvable.');
+    this.save();
+    return n;
+  }
+
+  deleteRetroNote({ params }) {
+    const { t } = this.ctx();
+    if (!RET.removeNote(this.retroSession(t, params.id), params.nid)) throw notFound('Post-it introuvable.');
     this.save();
     return { ok: true };
   }

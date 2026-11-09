@@ -1727,6 +1727,7 @@ async function renderRetroSansPhoto(cur, sprints) {
       <span class="spacer"></span><button class="btn" id="retroPdf">${ico('download')}PDF</button></div>
     <div class="banner" style="margin-bottom:12px">Aucune photo du jour n'a été prise pendant ce sprint : la météo de l'équipe et des sujets n'est pas disponible. Les tickets ci-dessous viennent de Jira, tels qu'ils étaient à la dernière synchronisation.</div>
     ${retroActionsHTML(cur)}
+    ${retroAnimHTML(cur)}
     ${goalLines.length ? `<div class="card" style="margin-bottom:12px"><h3>🎯 Objectif du sprint</h3><ul class="retro-list">${goalLines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
     ${rows.length ? `<div class="summary retro-tiles">
       ${tile('Sujets terminés', `${done.length} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done.length) / rows.length)} % des tickets du sprint`)}
@@ -1742,6 +1743,8 @@ async function renderRetroSansPhoto(cur, sprints) {
   </div>`;
   $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
   bindRetroActions(cur);
+  S.retroCtx = { cur, ps: [], rows, objRows: [], isCurrentSprint: isCurrent, goal: meta.goal || '', velocity };
+  retroAnimFill(cur);
   $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
 }
 
@@ -1764,6 +1767,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
     <div class="row" style="margin-bottom:12px"><h2>${ico('sprint')} Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}</span>
       <span class="spacer"></span><button class="btn" id="retroPdf">${ico('download')}PDF</button></div>
     ${retroActionsHTML(cur)}
+    ${retroAnimHTML(cur)}
     <div class="card" style="margin-bottom:12px"><h3>🎯 Objectif du sprint</h3>
       ${goalLinesList.length ? `<ul class="retro-list">${goalLinesList.map(l => { const o = goalObj(l); return `<li>${esc(l)} ${o ? achievedChip(o) || '<span class="muted small">en cours</span>' : ''}</li>`; }).join('')}</ul>` : '<p class="muted small">Aucun objectif saisi dans Jira pour ce sprint.</p>'}
       ${otherObjs.length ? `<h3 style="margin-top:12px">Autres objectifs de l'équipe</h3><ul class="retro-list">${otherObjs.map(o => `<li>${esc(o.title)} ${achievedChip(o) || '<span class="muted small">en cours</span>'}</li>`).join('')}</ul>` : ''}</div>
@@ -1880,6 +1884,8 @@ async function renderHistory(mode = 'history') {
     $('#main').innerHTML = `<div class="row" style="margin-bottom:4px">${retroSprintSelect(sprints, cur)}</div>${retroHTML(cur, ps, rows, photos, photoSprints, isCurrentSprint, objRows)}`;
     $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
     bindRetroActions(cur);
+    S.retroCtx = { cur, ps, rows, objRows, isCurrentSprint, goal: isCurrentSprint ? (a.sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean) };
+    retroAnimFill(cur);
     $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
     return;
   }

@@ -78,6 +78,18 @@ Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Daily**, *
 - **Sur le tableau du Daily**, deux cartes rappellent ce qui est ouvert : **Impediments ouverts** (le plus ancien d'abord, âge en rouge dès 3 jours) et **Actions de rétrospective en cours**. On peut y cliquer sur **Levé** ou **Faite** sans quitter le tableau. Elles restent visibles en mode présentation (sans les boutons) et disparaissent quand il n'y a plus rien d'ouvert.
 - Ces données sont enregistrées par équipe dans `meteo-equipe-donnees` et reprises dans l'export JSON de l'historique.
 
+### Animer la rétrospective
+
+La carte **Animer la rétrospective** (onglet Rétrospective) sert à conduire l'atelier avec l'équipe, y compris à distance : partagez votre écran Teams, l'équipe vous dicte ses post-its.
+
+1. **Nouvelle séance** : choisissez un déroulé, soit un format prédéfini (Start / Stop / Continue, Mad / Sad / Glad, 4L, Voilier, Météo), soit l'un de vos déroulés.
+2. **Modifier le déroulé** : ajoutez, réordonnez ou supprimez des étapes, réglez leur durée, leurs consignes et leurs colonnes. Quatre types d'étapes : *texte* (consigne, brise-glace), *données du sprint* (objectif, chiffres, météo, sujets en brouillard ou orage, tickets non terminés, impediments, actions précédentes), *collecte de post-its* (avec vote par points facultatif) et *décision des actions*. Renseignez un nom dans « Enregistrer aussi comme modèle » pour réutiliser ce déroulé aux prochains sprints ; **Mes déroulés** permet de modifier, supprimer ou personnaliser une copie d'un format prédéfini.
+3. **Animer** : l'animation s'ouvre en plein écran. Flèches ← → pour naviguer, Espace pour le minuteur, Échap pour terminer. Saisissez les post-its par colonne (Entrée pour valider), déplacez-les (⇥), faites voter (+ / −) et triez par votes. À l'étape de décision, **En faire une action** transforme une idée en action de rétro.
+4. **Ambiance** : chaque séance a un décor (Sobre, Océan, Espace, Cinéma, Jungle) et, si vous le souhaitez, une **image de fond** à vous, à choisir dans l'éditeur du déroulé ; les post-its sont colorés par colonne. Le minuteur est un anneau qui se vide, avec un petit son en fin de temps (bouton 🔔 pour le couper). Les **confettis** (🎉) partent à la création d'une action, à la dernière étape et sur demande. **Clore le vote** trie les post-its et met le gagnant en avant 🏆. Survolez un post-it pour réagir (🔥 👏 😂 💡 ❤️). L'étape **Tirage au sort** tire une question de brise-glace ou un membre de l'équipe (« Qui commence ? »).
+5. Les post-its et votes apparaissent ensuite dans la rétrospective, sous la carte, et dans son PDF.
+
+Déroulés et séances sont enregistrés par équipe (synchronisation entre postes et export JSON compris).
+
 ### Utilisation au daily
 
 1. **Tableau** : mettez à jour la météo et l'objectif du jour de chaque sujet, notez les points clés du daily.
