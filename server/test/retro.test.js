@@ -13,7 +13,7 @@ test('formats prédéfinis : tous valides, avec une collecte et une étape de d�
   const all = R.builtinView();
   assert.ok(all.length >= 5);
   for (const b of all) {
-    assert.ok(b.steps.some(s => s.kind === 'postits'), b.name);
+    assert.ok(b.steps.some(s => s.kind === 'postits' || s.kind === 'board'), b.name);
     assert.ok(b.steps.some(s => s.kind === 'actions'), b.name);
     assert.ok(b.steps.every(s => /^[0-9a-f]{16}$/.test(s.id)), b.name);
   }
@@ -100,7 +100,7 @@ test('séance : retirer une étape supprime ses post-its, retirer une colonne le
 
 test('formats prédéfinis : thème, couleurs de colonnes, brise-glace tirant une question', () => {
   const all = R.builtinView();
-  assert.deepEqual(all.map(b => b.theme).sort(), ['cinema', 'espace', 'jungle', 'ocean', 'sobre']);
+  assert.deepEqual([...new Set(all.map(b => b.theme))].sort(), ['cinema', 'espace', 'jungle', 'ocean', 'sobre']);
   const ssc = all.find(b => b.id === 'builtin-ssc');
   assert.deepEqual(ssc.steps.find(s => s.kind === 'postits').columns.map(c => c.color), ['green', 'red', 'blue']);
   const draw = ssc.steps.find(s => s.kind === 'draw');
@@ -152,4 +152,30 @@ test('réactions : ajout, retrait, disparition à zéro, émoji connu', () => {
   R.updateNote(s, n.id, { unreact: '👏' });
   assert.deepEqual(n.reactions, { '🔥': 2 });
   assert.throws(() => R.updateNote(s, n.id, { react: '💩' }), /Réaction/);
+});
+
+test('tableau libre : décor connu, colonnes, image seulement pour un décor personnel', () => {
+  const board = (x = {}) => ({ kind: 'board', title: 'Route', scene: 'route', columns: [{ label: 'a' }], ...x });
+  assert.throws(() => R.cleanSteps([board({ scene: 'lune' })]), /décor inconnu/);
+  assert.throws(() => R.cleanSteps([board({ columns: [] })]), /colonnes/);
+  assert.equal(R.cleanSteps([board({ bgImage: 'data:image/png;base64,AAAA' })])[0].bgImage, '', 'image ignorée pour un décor prédéfini');
+  const s = R.cleanSteps([board({ scene: 'custom', bgImage: 'data:image/png;base64,AAAA' })]);
+  assert.equal(s[0].bgImage, 'data:image/png;base64,AAAA');
+  assert.throws(() => R.cleanSteps([board({ scene: 'custom', bgImage: 'http://x/y.png' })]), /Image non valide/);
+  assert.ok(R.builtinView().filter(b => b.steps.some(x => x.kind === 'board')).length >= 2);
+});
+
+test('tableau libre : les post-its ont une position (en %), bornée, déplaçable ; pas de position ailleurs', () => {
+  const s = R.createSession({ sprintId: 1, sprintName: 'S1' }, { name: 'x', steps: [{ kind: 'board', title: 'B', scene: 'route', columns: [{ label: 'a' }] }, ...steps()] });
+  const b = s.steps[0];
+  const n = R.addNote(s, { stepId: b.id, text: 'a', x: 40.26, y: 200 });
+  assert.equal(n.x, 40.3);
+  assert.equal(n.y, 95, 'borné');
+  assert.equal(R.addNote(s, { stepId: b.id, text: 'b' }).x, 10, 'position par défaut');
+  R.updateNote(s, n.id, { x: -5, y: 12 });
+  assert.deepEqual([n.x, n.y], [0, 12]);
+  const p = R.addNote(s, { stepId: s.steps[2].id, text: 'p', x: 50 });
+  assert.equal(p.x, undefined);
+  R.updateNote(s, p.id, { x: 50 });
+  assert.equal(p.x, undefined);
 });

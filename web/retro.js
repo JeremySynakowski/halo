@@ -6,7 +6,9 @@
 // Les règles (validation, votes, colonnes) sont côté serveur (server/retro.js) ; ici, affichage et saisies.
 // Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
 
-const RS_KINDS = { text: 'Texte', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort' };
+const RS_KINDS = { text: 'Texte', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
+const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', custom: 'Mon image' };
+const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
 const RS_THEMES = { sobre: 'Sobre', ocean: '🌊 Océan', espace: '🚀 Espace', cinema: '🎬 Cinéma', jungle: '🌴 Jungle' };
 const RS_COLORS = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple', 'red', 'teal'];   // même ordre que server/retro.js
 const RS_REACTS = ['🔥', '👏', '😂', '💡', '❤️'];
@@ -20,19 +22,21 @@ const RS_NEW = {
   data: { kind: 'data', title: 'Données du sprint', minutes: 5, text: '', slide: 'stats', icon: '📊' },
   postits: { kind: 'postits', title: 'Collecte', minutes: 10, text: '', icon: '📝', vote: true, votes: 3, columns: [{ id: '', emoji: '👍', label: 'Ce qui va bien', color: 'green' }, { id: '', emoji: '👎', label: 'À améliorer', color: 'pink' }] },
   actions: { kind: 'actions', title: 'Décider des actions', minutes: 10, icon: '🎯', text: 'Retenez peu d’actions, concrètes, avec un responsable et une échéance.' },
+  board: { kind: 'board', title: 'Sur la route', minutes: 12, text: 'Placez vos post-its sur le décor.', icon: '🗺️', scene: 'route', bgImage: '', vote: true, votes: 3,
+    columns: [{ id: '', emoji: '🚀', label: 'Ce qui a fait avancer', color: 'green' }, { id: '', emoji: '🚧', label: 'Obstacles', color: 'red' }, { id: '', emoji: '💡', label: 'Idées', color: 'yellow' }] },
   draw: { kind: 'draw', title: 'Tirage au sort', minutes: 3, text: '', icon: '🎲', draw: 'question', questions: ['Quel est le meilleur moment du sprint ?', 'Un mot pour résumer ce sprint ?', 'Qui voulez-vous remercier, et pourquoi ?'] },
 };
 const rsMinutes = steps => steps.reduce((n, s) => n + (s.minutes || 0), 0);
 const rsBr = t => esc(t).replace(/\n/g, '<br>');
-const rsColLine = c => `${c.emoji ? c.emoji + ' ' : ''}${c.label}`;
-// « 🟢 Start » → emoji + libellé ; l'identifiant de la colonne de même rang est conservé (les post-its y restent).
-function rsParseCols(text, prev) {
-  return text.split('\n').map(l => l.trim()).filter(Boolean).map((l, j) => {
-    const m = /^(\S+)\s+(.+)$/u.exec(l);
-    const emoji = m && !/[\p{L}\p{N}]/u.test(m[1]) ? m[1] : '';
-    return { id: (prev[j] && prev[j].id) || '', emoji, label: emoji ? m[2] : l, color: (prev[j] && prev[j].color) || '' };
-  });
-}
+const rsColorOf = (st, c) => c.color || RS_COLORS[st.columns.indexOf(c) % RS_COLORS.length];
+const rsColsHTML = s => `<div class="rs-colrows"><span class="small muted">Colonnes (couleur, émoji, titre)</span>${s.columns.map((c, j) => `<div class="rs-colrow" data-id="${esc(c.id)}" data-j="${j}">
+    <select data-c="color" aria-label="Couleur de la colonne">${Object.entries(RS_COLOR_NAMES).map(([k, l]) => `<option value="${k}" ${(c.color || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <input type="text" data-c="emoji" class="rs-icon-in" value="${esc(c.emoji || '')}" maxlength="8" placeholder="🙂" aria-label="Émoji de la colonne">
+    <input type="text" data-c="label" value="${esc(c.label)}" maxlength="40" placeholder="Titre de la colonne" aria-label="Titre de la colonne">
+    <button class="btn link" data-do="coldel" ${s.columns.length <= 1 ? 'disabled' : ''} aria-label="Supprimer la colonne" title="Supprimer la colonne">${ico('x')}</button></div>`).join('')}
+  <button class="btn small" data-do="coladd" ${s.columns.length >= 6 ? 'disabled' : ''}>${ico('plus')}Ajouter une colonne</button></div>
+  <div class="row"><label class="row small" style="gap:4px"><input type="checkbox" data-f="vote" ${s.vote ? 'checked' : ''}> Vote par points</label>
+  <label class="row small" style="gap:4px">Votes par personne <input type="number" data-f="votes" min="1" max="10" value="${s.votes || 3}" style="width:64px"></label></div>`;
 
 /* ----------------------------- Décor : thème et image de fond ----------------------------- */
 
@@ -78,7 +82,8 @@ function rsBindLook(root, look) {
 function retroAnimHTML(cur) {
   return `<div class="card" style="margin-bottom:12px" id="retroAnim" ${NO_PDF}><h3>${ico('present')} Animer la rétrospective</h3>
     <p class="muted small" style="margin:2px 0 8px">Composez un déroulé minuté, puis animez-le en plein écran (partage d’écran Teams) : vous saisissez les post-its de l’équipe en direct.</p>
-    <div id="retroAnimBody"><p class="muted small">⏳ Chargement…</p></div></div><div id="retroReport"></div>`;
+    <div id="retroAnimBody"><p class="muted small">⏳ Chargement…</p></div>
+    <h4 class="act-sub">Supports (pages à composer, export PDF ou PNG)</h4><div id="retroDecksBody"><p class="muted small">⏳ Chargement…</p></div></div><div id="retroReport"></div>`;
 }
 
 async function retroAnimFill(cur) {
@@ -113,6 +118,7 @@ async function retroAnimFill(cur) {
     });
   });
   retroReportFill(cur, sessions);
+  dkFill(cur);
 }
 
 // Résultats des ateliers du sprint (post-its par colonne, les plus votés d'abord) : fait partie du PDF de la rétrospective.
@@ -123,7 +129,7 @@ async function retroReportFill(cur, sessions) {
   if (!$('#retroReport')) return;
   const withNotes = sessions.filter(s => s.notes.length);
   box.innerHTML = withNotes.map(s => `<div class="card" style="margin-bottom:12px"><h3>${ico('idea')} Atelier : ${esc(s.name)}</h3>
-    ${s.steps.filter(st => st.kind === 'postits').map(st => {
+    ${s.steps.filter(st => st.kind === 'postits' || st.kind === 'board').map(st => {
       const notes = s.notes.filter(n => n.stepId === st.id);
       return `<h4 class="act-sub">${esc(st.title)}</h4><div class="rs-report-cols">${st.columns.map(c => {
         const list = notes.filter(n => n.col === c.id).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1));
@@ -205,9 +211,9 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
       ${s.kind === 'data' ? `<label class="field"><span>Diapo affichée</span><select data-f="slide">${Object.entries(RS_SLIDES).map(([k, l]) => `<option value="${k}" ${s.slide === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
       ${s.kind === 'draw' ? `<label class="field"><span>Que tirer au sort ?</span><select data-f="draw"><option value="question" ${s.draw === 'question' ? 'selected' : ''}>Une question (brise-glace)</option><option value="member" ${s.draw === 'member' ? 'selected' : ''}>Un membre de l’équipe (qui commence ?)</option></select></label>
         ${s.draw === 'question' ? `<label class="field"><span>Questions (une par ligne)</span><textarea data-f="questions" rows="${Math.min(8, Math.max(3, (s.questions || []).length))}">${esc((s.questions || []).join('\n'))}</textarea></label>` : ''}` : ''}
-      ${s.kind === 'postits' ? `<label class="field"><span>Colonnes (une par ligne, émoji facultatif devant)</span><textarea data-f="cols" rows="${Math.max(2, s.columns.length)}">${esc(s.columns.map(rsColLine).join('\n'))}</textarea></label>
-        <div class="row"><label class="row small" style="gap:4px"><input type="checkbox" data-f="vote" ${s.vote ? 'checked' : ''}> Vote par points</label>
-        <label class="row small" style="gap:4px">Votes par personne <input type="number" data-f="votes" min="1" max="10" value="${s.votes || 3}" style="width:64px"></label></div>` : ''}
+      ${s.kind === 'board' ? `<div class="row" style="align-items:flex-end"><label class="field" style="margin:0"><span>Décor</span><select data-f="scene">${Object.entries(RS_SCENES).map(([k, l]) => `<option value="${k}" ${s.scene === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        ${s.scene === 'custom' ? `<div class="rs-img"><span class="rs-img-prev" ${s.bgImage ? `style="background-image:url('${esc(s.bgImage)}')"` : 'hidden'}></span><label class="btn small">${ico('plus')}Choisir l’image<input type="file" data-f="boardimg" accept="image/png,image/jpeg,image/webp" hidden></label></div>` : ''}</div>` : ''}
+      ${s.kind === 'postits' || s.kind === 'board' ? rsColsHTML(s) : ''}
       <label class="field"><span>${s.kind === 'text' ? 'Texte affiché' : 'Consigne affichée (facultative)'}</span><textarea data-f="text" rows="2" maxlength="2000">${esc(s.text)}</textarea></label>
     </div></div>`;
   // Reporte les saisies de la fenêtre dans `work` (avant de modifier la structure ou d'enregistrer).
@@ -216,7 +222,11 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
     s.title = f('title').value; s.minutes = Number(f('minutes').value) || 0; s.text = f('text').value; s.icon = f('icon').value.trim();
     if (s.kind === 'draw') { s.draw = f('draw').value; if (s.draw === 'question') s.questions = f('questions') ? f('questions').value.split('\n').map(q => q.trim()).filter(Boolean) : (s.questions || []); }
     if (s.kind === 'data') s.slide = f('slide').value;
-    if (s.kind === 'postits') { s.columns = rsParseCols(f('cols').value, s.columns); s.vote = f('vote').checked; s.votes = Number(f('votes').value) || 3; }
+    if (s.kind === 'board') s.scene = f('scene').value;
+    if (s.kind === 'postits' || s.kind === 'board') {
+      s.columns = $$('.rs-colrow', el).map(r => ({ id: r.dataset.id, color: $('[data-c="color"]', r).value, emoji: $('[data-c="emoji"]', r).value.trim(), label: $('[data-c="label"]', r).value }));
+      s.vote = f('vote').checked; s.votes = Number(f('votes').value) || 3;
+    }
   });
   const draw = () => {
     $('#rsSteps', m.el).innerHTML = work.map(stepHTML).join('');
@@ -225,10 +235,15 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
       const i = Number(el.dataset.i);
       $$('[data-do]', el).forEach(b => b.addEventListener('click', () => {
         read();
-        if (b.dataset.do === 'del') work.splice(i, 1);
-        else { const j = i + (b.dataset.do === 'up' ? -1 : 1); [work[i], work[j]] = [work[j], work[i]]; }
+        const k = b.dataset.do;
+        if (k === 'coladd') work[i].columns.push({ id: '', emoji: '', label: 'Nouvelle colonne', color: '' });
+        else if (k === 'coldel') work[i].columns.splice(Number(b.closest('.rs-colrow').dataset.j), 1);
+        else if (k === 'del') work.splice(i, 1);
+        else { const j = i + (k === 'up' ? -1 : 1); [work[i], work[j]] = [work[j], work[i]]; }
         draw();
       }));
+      $('[data-f="scene"]', el)?.addEventListener('change', () => { read(); draw(); });
+      $('[data-f="boardimg"]', el)?.addEventListener('change', e => run(async () => { const f = e.target.files[0]; if (!f) return; read(); work[i].bgImage = await rsReadImage(f); draw(); }));
       $('[data-f="draw"]', el)?.addEventListener('change', () => { read(); if (work[i].draw === 'question' && !(work[i].questions || []).length) work[i].questions = [...RS_NEW.draw.questions]; draw(); });
       $$('[data-f="minutes"]', el).forEach(inp => inp.addEventListener('input', () => { read(); $('#rsTotal', m.el).textContent = `${plural(work.length, 'étape')} · ${rsMinutes(work)} min`; }));
     });
@@ -358,8 +373,9 @@ function rsConfetti() {
 }
 
 // Données du sprint affichées dans une diapo « données ».
-function rsSlide(kind) {
-  const { cur, ps, rows, objRows, isCurrentSprint, goal } = RS.ctx;
+// `ctx` : contexte du sprint (S.retroCtx) ; `light` : palette claire fixe, pour les supports exportés en PDF ou PNG.
+function rsSlide(kind, ctx = RS.ctx, light = false) {
+  const { cur, ps, rows, objRows, isCurrentSprint, goal } = ctx;
   const none = t => `<p class="muted">${t}</p>`;
   const noPhoto = '<p class="muted">Pas de photo du jour pendant ce sprint : cette donnée n’est pas disponible.</p>';
   const tile = (title, big, sub) => `<div class="card"><h3>${title}</h3><div class="big">${big}</div><div class="muted small">${sub}</div></div>`;
@@ -380,9 +396,14 @@ function rsSlide(kind) {
     }
     const done = rows.filter(s => s.done).length;
     return rows.length ? `<div class="summary retro-tiles">${tile('Tickets terminés', `${done} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done) / rows.length)} % des tickets du sprint`)}
-      ${RS.ctx.velocity != null ? tile('Vélocité', `${String(RS.ctx.velocity).replace('.', ',')} <span class="muted small">pts</span>`, 'points terminés') : ''}</div>` : none('Aucun ticket enregistré pour ce sprint.');
+      ${ctx.velocity != null ? tile('Vélocité', `${String(ctx.velocity).replace('.', ',')} <span class="muted small">pts</span>`, 'points terminés') : ''}</div>` : none('Aucun ticket enregistré pour ce sprint.');
   }
-  if (kind === 'trend') return ps.length ? teamTrendSVG(sprintStats(ps).avgs) : noPhoto;
+  if (kind === 'trend') return ps.length ? teamTrendSVG(sprintStats(ps).avgs, light) : noPhoto;
+  if (kind === 'burndown') return isCurrentSprint ? burndownHTML(active().burndown, active().velocity, light) : none('Le burndown n’est disponible que pour le sprint en cours.');
+  if (kind === 'actions') {
+    const mine = (active().actions || []).filter(x => x.sprintId === (cur.id || 0)).sort((p, q) => (p.createdAt < q.createdAt ? -1 : 1));
+    return mine.length ? `<ul class="retro-list rs-big-list">${mine.map(x => `<li>${esc(x.text)}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}${x.due ? ` <span class="muted small">· pour le ${fmtShort(x.due)}</span>` : ''}</li>`).join('')}</ul>` : none('Aucune action décidée pour ce sprint.');
+  }
   if (kind === 'journeys') {
     if (!ps.length) return noPhoto;
     const js = subjectJourneys(ps).slice(0, 8);
@@ -406,11 +427,10 @@ function rsSlide(kind) {
   return '';
 }
 
-function rsColorOf(st, c) { return c.color || RS_COLORS[st.columns.indexOf(c) % RS_COLORS.length]; }
-
 function rsNoteHTML(n, st, win) {
-  const closed = RS.closed.has(st.id), react = n.reactions || {};
-  return `<div class="rs-note${win ? ' win' : ''}" data-note="${esc(n.id)}" style="--tilt:${(parseInt(n.id.slice(0, 2), 16) % 5 - 2) * 0.7}deg">${win ? '<span class="rs-trophy" title="Le plus voté">🏆</span>' : ''}<div class="rs-note-text">${esc(n.text)}</div>
+  const closed = RS.closed.has(st.id), react = n.reactions || {}, free = st.kind === 'board';
+  const col = free ? st.columns.find(c => c.id === n.col) || st.columns[0] : null;
+  return `<div class="rs-note${win ? ' win' : ''}${free ? ` rs-bnote pc-${rsColorOf(st, col)}` : ''}" data-note="${esc(n.id)}" style="--tilt:${(parseInt(n.id.slice(0, 2), 16) % 5 - 2) * 0.7}deg${free ? `;left:${n.x ?? 10}%;top:${n.y ?? 10}%` : ''}">${win ? '<span class="rs-trophy" title="Le plus voté">🏆</span>' : ''}<div class="rs-note-text">${esc(n.text)}</div>
     <div class="rs-reacts">${Object.entries(react).map(([e, k]) => `<button class="rs-chip" data-do="unreact" data-e="${e}" title="Retirer une réaction" aria-label="Retirer une réaction ${e}">${e} ${k}</button>`).join('')}
       <span class="rs-palette">${RS_REACTS.map(e => `<button data-do="react" data-e="${e}" aria-label="Réagir ${e}">${e}</button>`).join('')}</span></div>
     <div class="rs-note-meta">${n.author ? `<span class="small">${esc(n.author)}</span>` : ''}<span class="spacer"></span>
@@ -433,6 +453,73 @@ function rsPostitsHTML(st) {
       <div class="rs-notes">${sorted(notes.filter(n => n.col === c.id)).map(n => rsNoteHTML(n, st, closed && max > 0 && n.votes === max)).join('')}</div>
       <form class="rs-add" data-col="${esc(c.id)}"><input type="text" name="text" maxlength="300" placeholder="Nouveau post-it…" autocomplete="off" aria-label="Nouveau post-it, colonne ${esc(c.label)}" data-col-input="${esc(c.id)}">
         <input type="text" name="author" maxlength="60" placeholder="Qui ? (facultatif)" value="${esc(RS.author)}" aria-label="Auteur du post-it" class="rs-author"><button class="btn primary">${ico('plus')}</button></form></section>`).join('')}</div>`;
+}
+
+// Décors du tableau libre : illustrations SVG sur une grille 1200 × 675 (le tableau garde ce rapport 16/9).
+const RS_SCENE_SVG = {
+  route: `<defs><linearGradient id="gsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fd8ff"/><stop offset="1" stop-color="#fff2cc"/></linearGradient></defs>
+    <rect width="1200" height="675" fill="url(#gsky)"/><circle cx="1050" cy="95" r="110" fill="#ffe9a3" opacity=".6"/><circle cx="1050" cy="95" r="58" fill="#ffd54a"/>
+    <g fill="#fff" opacity=".9"><ellipse cx="220" cy="90" rx="90" ry="28"/><ellipse cx="290" cy="76" rx="62" ry="26"/><ellipse cx="640" cy="130" rx="80" ry="24"/><ellipse cx="700" cy="118" rx="54" ry="22"/></g>
+    <path d="M0 330 Q220 230 440 320 T860 300 T1200 280 V675 H0Z" fill="#a8dc93"/><path d="M0 430 Q300 340 620 430 T1200 400 V675 H0Z" fill="#7cc77a"/><path d="M0 540 Q400 470 800 550 T1200 520 V675 H0Z" fill="#58b36a"/>
+    <path d="M90 650 C380 650 430 520 300 470 S320 360 610 350 S880 310 800 235 S930 150 1090 150" fill="none" stroke="#5b6472" stroke-width="84" stroke-linecap="round"/>
+    <path d="M90 650 C380 650 430 520 300 470 S320 360 610 350 S880 310 800 235 S930 150 1090 150" fill="none" stroke="#8b95a5" stroke-width="70" stroke-linecap="round"/>
+    <path d="M90 650 C380 650 430 520 300 470 S320 360 610 350 S880 310 800 235 S930 150 1090 150" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="20 18" stroke-linecap="round"/>
+    <g font-size="64"><text x="40" y="600">🏁</text><text x="1090" y="130">🎯</text><text x="120" y="360">🌳</text><text x="940" y="420">🌲</text><text x="520" y="250">🌳</text><text x="1040" y="560">🌲</text><text x="360" y="640">🌷</text></g>
+    <g font-family="sans-serif" font-weight="700" font-size="30" fill="#1f2937" opacity=".65"><text x="40" y="640">Départ</text><text x="990" y="215">Arrivée</text></g>`,
+  voilier: `<defs><linearGradient id="gsky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b6e3ff"/><stop offset="1" stop-color="#fff6dc"/></linearGradient>
+    <linearGradient id="gsea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4cc9f0"/><stop offset="1" stop-color="#1e5fa8"/></linearGradient></defs>
+    <rect width="1200" height="675" fill="url(#gsky2)"/><circle cx="1080" cy="100" r="70" fill="#ffd54a"/>
+    <g fill="#fff" opacity=".92"><ellipse cx="260" cy="110" rx="100" ry="30"/><ellipse cx="340" cy="95" rx="66" ry="26"/><ellipse cx="760" cy="150" rx="90" ry="26"/></g>
+    <rect y="330" width="1200" height="345" fill="url(#gsea)"/>
+    <g fill="none" stroke="#fff" stroke-width="4" opacity=".55" stroke-linecap="round"><path d="M60 400q30-20 60 0t60 0t60 0"/><path d="M700 380q30-20 60 0t60 0t60 0"/><path d="M300 560q30-20 60 0t60 0t60 0"/><path d="M880 590q30-20 60 0t60 0t60 0"/><path d="M80 620q30-20 60 0t60 0"/></g>
+    <path d="M930 340 Q1010 250 1100 340 Z" fill="#e8c27a"/><path d="M900 345 H1160 Q1130 375 1040 372 Q950 375 900 345Z" fill="#d9a95b"/>
+    <g font-size="86"><text x="975" y="320">🌴</text></g>
+    <g><path d="M420 430 H640 L600 490 H460Z" fill="#8b5a2b"/><rect x="528" y="190" width="9" height="245" fill="#5b3a1a"/><path d="M540 200 Q640 300 640 410 H540Z" fill="#fffdf5"/><path d="M522 215 Q440 310 430 410 H522Z" fill="#ffe9ad"/><path d="M537 192 l50 16 -50 16z" fill="#ef4444"/></g>
+    <g font-size="60"><text x="110" y="220">🌬️</text><text x="230" y="300">🌬️</text><text x="500" y="560">⚓</text><text x="70" y="640">🪨</text><text x="170" y="655">🪨</text><text x="760" y="640">🪨</text></g>
+    <g font-family="sans-serif" font-weight="700" font-size="28" fill="#1f2937" opacity=".6"><text x="90" y="170">Le vent</text><text x="480" y="615">L’ancre</text><text x="70" y="600">Les rochers</text><text x="935" y="415">L’île</text></g>`,
+  montagne: `<defs><linearGradient id="gsky3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fd0ff"/><stop offset="1" stop-color="#eef8ff"/></linearGradient></defs>
+    <rect width="1200" height="675" fill="url(#gsky3)"/><g fill="#fff" opacity=".95"><ellipse cx="180" cy="110" rx="100" ry="28"/><ellipse cx="260" cy="95" rx="64" ry="24"/><ellipse cx="980" cy="150" rx="90" ry="26"/></g>
+    <path d="M700 675 L930 330 L1200 675Z" fill="#9db4cc"/><path d="M180 675 L560 80 L960 675Z" fill="#74839c"/><path d="M560 80 L470 235 L525 215 L560 260 L610 205 L655 235Z" fill="#fff"/>
+    <path d="M0 600 Q250 520 500 610 T1000 590 T1200 620 V675 H0Z" fill="#6fbf73"/><path d="M0 650 Q300 600 600 655 T1200 640 V675 H0Z" fill="#4da35c"/>
+    <path d="M150 625 C300 600 330 540 450 520 S430 430 520 400 S560 320 570 250 S560 175 560 130" fill="none" stroke="#b45309" stroke-width="6" stroke-dasharray="4 14" stroke-linecap="round"/>
+    <g font-size="64"><text x="520" y="105">🚩</text><text x="95" y="640">⛺</text><text x="990" y="650">🌲</text><text x="1060" y="640">🌲</text></g>
+    <g font-family="sans-serif" font-weight="700" font-size="30" fill="#1f2937" opacity=".65"><text x="610" y="95">Le sommet</text><text x="60" y="665">Camp de base</text></g>`,
+};
+function rsBoardHTML(st) {
+  const notes = RS.s.notes.filter(n => n.stepId === st.id), closed = RS.closed.has(st.id), max = Math.max(0, ...notes.map(n => n.votes));
+  const scene = st.scene === 'custom' ? `<div class="rs-board-img" style="${st.bgImage ? `background-image:url('${esc(st.bgImage)}')` : ''}"></div>`
+    : `<svg viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${RS_SCENE_SVG[st.scene] || ''}</svg>`;
+  return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
+    <div class="rs-tools"><form class="rs-board-add" id="rsBoardAdd"><span class="rs-kinds" role="radiogroup" aria-label="Type de post-it">${st.columns.map((c, j) => `<label class="rs-kind pc-${rsColorOf(st, c)}" title="${esc(c.label)}"><input type="radio" name="col" value="${esc(c.id)}" ${j === 0 ? 'checked' : ''}><span>${c.emoji ? esc(c.emoji) + ' ' : ''}${esc(c.label)}</span></label>`).join('')}</span>
+        <input type="text" name="text" maxlength="300" placeholder="Nouveau post-it…" autocomplete="off" aria-label="Nouveau post-it">
+        <input type="text" name="author" maxlength="60" placeholder="Qui ?" value="${esc(RS.author)}" aria-label="Auteur du post-it" class="rs-author"><button class="btn primary">${ico('plus')}</button></form>
+      <span class="row" style="gap:12px"><span class="muted">${plural(notes.length, 'post-it')}${st.vote ? ` · ${closed ? 'vote clos' : plural(st.votes, 'vote') + ' par personne'}` : ''}</span>
+        ${st.vote ? `<button class="btn ${closed ? '' : 'primary'}" id="rsCloseVote">${closed ? 'Rouvrir le vote' : '🏁 Clore le vote'}</button>` : ''}</span></div>
+    <div class="rs-board" id="rsBoard">${scene}${notes.map(n => rsNoteHTML(n, st, closed && max > 0 && n.votes === max)).join('')}</div>
+    <p class="muted small" style="text-align:center;margin:6px 0 0">Glissez les post-its pour les placer sur le décor.</p>`;
+}
+// Glisser-déposer d'un post-it sur le tableau : la position (en %) est enregistrée au relâchement, sans redessiner.
+function rsDragNote(div, note, api2) {
+  div.addEventListener('pointerdown', ev => {
+    if (ev.target.closest('button, input, select, textarea, a')) return;
+    const board = $('#rsBoard', RS.el), r = board.getBoundingClientRect(), nr = div.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const dx = ev.clientX - nr.left, dy = ev.clientY - nr.top, wPct = (nr.width / r.width) * 100, hPct = (nr.height / r.height) * 100;
+    const clamp = (v, hi) => Math.max(0, Math.min(Math.min(95, hi), v));
+    let pos = { x: note.x, y: note.y };
+    div.classList.add('drag');
+    ev.preventDefault();
+    const mv = e => {
+      pos = { x: clamp(((e.clientX - dx - r.left) / r.width) * 100, 100 - wPct), y: clamp(((e.clientY - dy - r.top) / r.height) * 100, 100 - hPct) };
+      div.style.left = pos.x + '%'; div.style.top = pos.y + '%';
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+      div.classList.remove('drag');
+      if (pos.x !== note.x || pos.y !== note.y) run(async () => { Object.assign(note, await api2('PUT', `/notes/${note.id}`, pos)); });
+    };
+    document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+  });
 }
 
 // Tirage au sort : une question de brise-glace ou un membre de l'équipe, sans répétition tant que la liste n'est pas épuisée.
@@ -490,6 +577,7 @@ function rsRender() {
   const body = st.kind === 'text' ? `<div class="rs-text">${st.icon ? `<div class="rs-bigicon" aria-hidden="true">${esc(st.icon)}</div>` : ''}<h1>${esc(st.title)}</h1><p>${rsBr(st.text)}</p></div>`
     : st.kind === 'data' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<div class="rs-data">${rsSlide(st.slide)}</div>`
     : st.kind === 'postits' ? rsPostitsHTML(st)
+    : st.kind === 'board' ? rsBoardHTML(st)
     : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsDrawHTML(st)}` : rsActionsHTML(st);
   RS.el.className = `rs th-${rsTheme(s.theme)}${s.bgImage ? ' has-img' : ''}`;
   RS.el.innerHTML = `<div class="rs-bgimg" aria-hidden="true"></div><header class="rs-top">
@@ -526,7 +614,22 @@ function rsBind(st) {
     $('#rsDraw', el)?.addEventListener('click', () => rsDoDraw(st));
     $('#rsDrawReset', el)?.addEventListener('click', () => { RS.drawn[st.id] = { current: '', used: [] }; rsRender(); });
   }
-  if (st.kind === 'postits') {
+  if (st.kind === 'board') {
+    $('#rsBoardAdd', el).addEventListener('submit', e => {
+      e.preventDefault();
+      const f = e.target, text = f.elements.text.value.trim();
+      RS.author = f.elements.author.value;
+      if (!text) return;
+      const k = RS.s.notes.filter(n => n.stepId === st.id).length;   // chaque nouveau post-it arrive à un endroit libre, prêt à être glissé
+      run(async () => {
+        RS.s.notes.push(await api2('POST', '/notes', { stepId: st.id, col: f.elements.col.value, text, author: RS.author, x: 5 + (k % 6) * 12, y: 6 + (Math.floor(k / 6) % 5) * 14 }));
+        rsRender();
+        const t = $('#rsBoardAdd input[name="text"]', RS.el); if (t) t.focus();
+      });
+    });
+    $$('.rs-bnote', el).forEach(div => rsDragNote(div, RS.s.notes.find(x => x.id === div.dataset.note), api2));
+  }
+  if (st.kind === 'postits' || st.kind === 'board') {
     $('#rsSort', el)?.addEventListener('change', e => { RS.sort = e.target.checked; rsRender(); });
     $('#rsCloseVote', el)?.addEventListener('click', () => {
       const closing = !RS.closed.has(st.id);

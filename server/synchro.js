@@ -176,7 +176,7 @@ function diffSummary(rawA, rawB) {
     add('photos', differing(byId(x.photos), byId(y.photos)));
     add('actions', differing(byId(x.actions), byId(y.actions)));
     add('impediments', differing(byId(x.impediments), byId(y.impediments)));
-    add('rétros', differing(byId(x.retroSessions), byId(y.retroSessions)) + differing(byId(x.retroTemplates), byId(y.retroTemplates)));
+    add('rétros', differing(byId(x.retroSessions), byId(y.retroSessions)) + differing(byId(x.retroTemplates), byId(y.retroTemplates)) + differing(byId(x.retroDecks), byId(y.retroDecks)));
     if (canon(x.daily || {}) !== canon(y.daily || {})) add('daily', 1);
   }
   add('tâches', differing(byId((a.todo || {}).items), byId((b.todo || {}).items)));
@@ -185,7 +185,7 @@ function diffSummary(rawA, rawB) {
   const reg = d => canon({ s: d.syncMinutes, d: d.stallDays });
   const labels = {
     sujets: ['sujet annoté différemment', 'sujets annotés différemment'], membres: ['membre', 'membres'], objectifs: ['objectif', 'objectifs'],
-    photos: ['photo du jour', 'photos du jour'], actions: ['action de rétrospective', 'actions de rétrospective'], impediments: ['impediment', 'impediments'], rétros: ['séance ou déroulé de rétrospective', 'séances ou déroulés de rétrospective'],
+    photos: ['photo du jour', 'photos du jour'], actions: ['action de rétrospective', 'actions de rétrospective'], impediments: ['impediment', 'impediments'], rétros: ['séance, déroulé ou support de rétrospective', 'séances, déroulés ou supports de rétrospective'],
     tâches: ['tâche « À faire »', 'tâches « À faire »'], profils: ['profil client', 'profils client'],
   };
   const out = Object.keys(labels).filter(k => tot[k]).map(k => plural(tot[k], ...labels[k]));
