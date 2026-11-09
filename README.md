@@ -91,9 +91,29 @@ Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Daily**, *
 3. Chaque jour, les membres remplissent leur ligne : météo, besoin d'aide, commentaire et **date du jour**.
 4. Avant la photo du jour : dans Excel en ligne, **Fichier → Créer une copie → Télécharger une copie**, puis dans l'outil, Tour de table → **📥 Importer le tour de table Excel**. Un aperçu indique ce qui sera mis à jour avant confirmation. Seules les saisies datées du jour sont reprises.
 
+## Synchronisation entre postes (OneDrive)
+
+Vous utilisez Halo sur plusieurs postes (bureau, portable) ? Halo peut recopier vos données dans un dossier **synchronisé par OneDrive** et reprendre, sur chaque poste, ce qui a été saisi sur un autre. Même principe que Prism.
+
+1. **Sur le premier poste** : Paramètres → **Synchronisation entre postes**. Indiquez le dossier (Halo propose `OneDrive\Halo` s'il détecte OneDrive ; il est créé s'il n'existe pas), donnez un nom au poste, puis **Activer la synchronisation**.
+2. **Sur un autre poste** (Halo vient d'y être installé, sans données) : sur l'écran de démarrage, cliquez sur **Reprendre mes données depuis le dossier synchronisé**, indiquez le même dossier (OneDrive doit avoir fini de le synchroniser). Vos clients, équipes, photos du jour, objectifs, actions, impediments et réglages sont repris. **Ressaisissez ensuite le jeton Jira** (Paramètres → Profils client → Modifier) : il reste propre à chaque poste.
+3. Ensuite, tout est automatique : Halo écrit vos modifications dans le dossier quelques secondes après chaque saisie, et vérifie toutes les 30 secondes si un autre poste a écrit. Un bouton **Synchroniser maintenant** existe dans les Paramètres.
+
+**Ce qui est partagé** : sujets (météo, objectifs du jour, alertes, dates), membres et tour de table, photos du jour, objectifs, actions de rétro, impediments, « À faire », réglages. **Ce qui reste propre à chaque poste** : le jeton Jira, le mot de passe, le client et l'équipe affichés, et tout ce qui est lu dans Jira (statuts, points, sprint affiché, vélocités), relu à chaque synchronisation Jira. Le dossier partagé contient des données nominatives (météos personnelles) : choisissez un dossier OneDrive qui n'est pas partagé avec d'autres personnes.
+
+**Deux postes modifient en même temps** :
+- sur des éléments **différents** (un membre ajouté ici, une météo changée là), Halo **fusionne tout seul** ;
+- sur le **même champ**, une fenêtre vous demande quelle version garder. L'autre est copiée dans le dossier `conflits` du dossier synchronisé : vous pouvez la reprendre depuis les Paramètres (« Versions écartées »). Tant que le conflit n'est pas résolu, une pastille **Conflit entre postes** reste dans l'en-tête.
+
+À savoir :
+- Le dossier choisi doit être **en dehors** du dossier de Halo : ne placez pas Halo lui-même (ni `meteo-equipe-donnees`) dans OneDrive.
+- Le dossier synchronisé doit être le **même** sur chaque poste (chemin local différent, mais même dossier OneDrive).
+- Préférez ne pas laisser Halo ouvert sur un poste inutilisé : il relit Jira et peut produire des modifications inutiles.
+- Désactiver la synchronisation laisse les données sur le poste ; le fichier `halo-synchro.json` du dossier n'est pas supprimé.
+
 ## Données, sauvegarde et mise à jour
 
-- Toutes les données sont dans le dossier **`meteo-equipe-donnees`**, créé à côté du lanceur au premier lancement. **Copiez ce dossier pour sauvegarder.**
+- Toutes les données sont dans le dossier **`meteo-equipe-donnees`**, créé à côté du lanceur au premier lancement. **Copiez ce dossier pour sauvegarder.** Il contient aussi la configuration de synchronisation propre au poste (`synchro.json`, `synchro-base.json`), à ne pas copier d'un poste à l'autre : utilisez plutôt la synchronisation entre postes ci-dessus.
 - Le jeton Jira y est chiffré pour **votre compte Windows** : sur un autre poste ou un autre compte, il faudra le ressaisir (Paramètres → Profils client → Modifier).
 - **Mettre à jour l'outil** : remplacez tous les fichiers par ceux de la nouvelle version **sauf le dossier `meteo-equipe-donnees`**. Les données sont reprises automatiquement.
 
@@ -106,6 +126,9 @@ Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Daily**, *
 | Le navigateur ne s'ouvre pas | Ouvrez vous-même `http://127.0.0.1:8787/`. Si ce port était déjà pris, l'adresse exacte est indiquée dans la fenêtre « Halo » et dans `journal.log`. |
 | « Identifiants Jira refusés » | Le jeton d'API est invalide ou expiré : créez-en un nouveau et saisissez-le dans Paramètres → Profils client → Modifier. |
 | « Jira est injoignable » | Vérifiez l'URL Jira et votre accès réseau (VPN du client si nécessaire). |
+| « Dossier de synchronisation introuvable » | OneDrive n'est pas démarré ou n'a pas encore créé le dossier sur ce poste. Démarrez OneDrive, attendez la fin de sa synchronisation, puis **Synchroniser maintenant** (Paramètres). |
+| Pastille « Conflit entre postes » | Le même champ a été modifié sur deux postes : cliquez sur la pastille pour choisir la version à garder (l'autre est gardée dans `conflits`). |
+| « Aucun jeton Jira enregistré sur ce poste » | Normal sur un poste qui vient de reprendre ses données : saisissez le jeton dans Paramètres → Profils client → Modifier. |
 | Mot de passe oublié | Arrêtez l'outil, puis dans `meteo-equipe-donnees\donnees.json` videz les valeurs de `passwordHash` et `passwordSalt` (`""`). Au lancement suivant, l'outil s'ouvre sans mot de passe ; vous pourrez en réactiver un dans les Paramètres. Les profils client, le jeton et l'historique sont conservés. |
 
 ---
@@ -120,7 +143,7 @@ Prérequis : Node.js 22.15+ (aucune dépendance npm).
 
 Variables utiles : `METEO_DATA_DIR` (dossier de données), `METEO_NO_BROWSER=1` (ne pas ouvrir le navigateur).
 
-Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js`, `jira.js`, `store.js`, `secret.js`) qui sert l'interface web (`web/`). Le serveur n'écoute que sur 127.0.0.1.
+Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js`, `jira.js`, `store.js`, `secret.js`, `synchro.js`, `suivi.js`) qui sert l'interface web (`web/`). Le serveur n'écoute que sur 127.0.0.1.
 
 ---
 

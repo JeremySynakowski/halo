@@ -14,5 +14,9 @@ lancement). Pour sauvegarder ou changer de poste, copiez-le. Le jeton Jira
 est chiffre pour votre compte Windows : il faudra le ressaisir sur un autre
 compte ou un autre poste.
 
+Plusieurs postes : Parametres > "Synchronisation entre postes" permet de
+partager vos donnees via un dossier OneDrive (voir le README). Le jeton Jira
+reste a saisir sur chaque poste.
+
 Mise a jour : remplacez tous les fichiers SAUF le dossier
 "meteo-equipe-donnees".

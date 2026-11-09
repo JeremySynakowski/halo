@@ -318,6 +318,22 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | SUI-10 | Événementielle | Quand le Scrum Master ouvre l'onglet Rétrospective, le système doit lui permettre de choisir n'importe quel sprint de l'équipe (sprints avec photos et sprints Jira passés ou en cours), et, pour un sprint sans photo, afficher les tickets terminés et non terminés, les points, la vélocité, l'objectif du sprint, les actions et les impediments, en indiquant que la météo n'est pas disponible. Un ticket terminé après la date de fin du sprint est compté non terminé pour ce sprint. |
 | SUI-11 | Tant que | Tant qu'au moins un impediment ou une action de rétrospective est ouvert, le système doit l'afficher dans une carte du tableau du Daily (impediments les plus anciens d'abord, actions par échéance), visible en mode présentation, et permettre de lever l'impediment ou de marquer l'action comme faite depuis cette carte ; sans élément ouvert, la carte n'est pas affichée. |
 
+### 4.15 Synchronisation entre postes (SYN)
+
+| ID | Type | Exigence |
+|---|---|---|
+| SYN-01 | Événementielle | Quand le Scrum Master active la synchronisation entre postes en indiquant un dossier (typiquement un dossier OneDrive), le système doit refuser un dossier relatif, situé dans le dossier de Halo ou de ses données, ou inexistant hors d'OneDrive, créer le dossier s'il est sous OneDrive, et proposer le dossier OneDrive détecté. |
+| SYN-02 | Permanente | Le système doit recopier ses données dans un fichier unique du dossier choisi, quelques secondes après chaque enregistrement, par écriture atomique et conditionnelle (refusée si un autre poste a écrit entre-temps), et vérifier toutes les 30 secondes si un autre poste a écrit. |
+| SYN-03 | Permanente | Le système doit garder propres à chaque poste, et ne jamais les écrire dans le dossier partagé ni les écraser lors d'une reprise : le jeton Jira, le mot de passe, le profil et l'équipe affichés, le sprint affiché et tout ce qui est lu dans Jira (statuts, points, vélocités, avancement des epics). |
+| SYN-04 | Si / alors | Si un autre poste a écrit une version plus récente et que ce poste n'a rien modifié depuis la dernière synchronisation, alors le système doit reprendre cette version automatiquement. |
+| SYN-05 | Si / alors | Si les deux postes ont modifié leurs données, alors le système doit fusionner automatiquement les modifications qui portent sur des éléments différents (élément par élément, historiques réunis) et envoyer le résultat. |
+| SYN-06 | Si / alors | Si les deux postes ont modifié le même champ, ou si un élément supprimé sur l'un a été modifié sur l'autre, alors le système doit afficher les différences (par catégorie), signaler le conflit par une pastille dans l'en-tête et demander au Scrum Master de choisir la version à garder, sans rien écraser avant son choix. |
+| SYN-07 | Événementielle | Quand le Scrum Master résout un conflit, le système doit copier la version écartée dans un dossier « conflits » du dossier synchronisé, et permettre de la reprendre ensuite depuis les Paramètres (la version courante étant d'abord sauvegardée). |
+| SYN-08 | Permanente | Le système doit produire les mêmes identifiants pour un même ticket Jira ou un même objectif de sprint importés sur deux postes, et ignorer pour la comparaison les horodatages de création et d'historique que chaque poste produit en important la même chose de Jira, afin d'éviter doublons et faux conflits. |
+| SYN-09 | Événementielle | Quand un poste vide démarre, le système doit proposer de reprendre les données du dossier synchronisé ; les profils repris n'ont pas de jeton sur ce poste, et le système doit l'indiquer et demander de le saisir. |
+| SYN-10 | Événementielle | Quand des données sont reprises d'un autre poste, le système doit relire Jira sans attendre la prochaine échéance, et, avant chaque synchronisation Jira, reprendre d'abord ce qu'un autre poste a déjà enregistré. |
+| SYN-11 | Si / alors | Si le dossier est introuvable (OneDrive non démarré) ou si le fichier est illisible, alors le système doit l'indiquer sans perdre de données ; un fichier illisible est mis de côté avant d'être remplacé. |
+
 ## 5. Exigences non fonctionnelles (NFR)
 
 | ID | Type | Exigence |

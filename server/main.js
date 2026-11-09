@@ -7,6 +7,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { Store } = require('./store');
 const { App, APP_SIGNATURE } = require('./api');
+const { Synchro } = require('./synchro');
 const { protect, isWindows } = require('./secret');
 
 const DEFAULT_PORT = 8787;
@@ -80,6 +81,7 @@ async function main() {
   }
 
   let app;
+  const synchro = new Synchro(store, DATA_DIR, ROOT, { log, onApplied: () => app && app.afterRemoteApplied() });
   const server = http.createServer((req, res) => app.handle(req, res));
   let port;
   try { port = await listen(server, DEFAULT_PORT); } catch (e) { port = await listen(server, 0); }
@@ -87,9 +89,11 @@ async function main() {
   const quit = () => {
     try { fs.unlinkSync(instanceFile); } catch (e) { /* déjà supprimé */ }
     log('arrêt demandé par le Scrum Master');
+    try { synchro.flush(); } catch (e) { log('dernière synchronisation entre postes impossible :', e.message); }
     logFile.end(() => process.exit(0));
   };
-  app = new App(store, port, quit);
+  app = new App(store, port, quit, synchro);
+  synchro.start();
   fs.writeFileSync(instanceFile, JSON.stringify({ port, pid: process.pid }), { mode: 0o600 });
   app.startAutoSync();
   log(`Halo démarré sur ${url} (données : ${DATA_DIR})`);
