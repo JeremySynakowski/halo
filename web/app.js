@@ -246,6 +246,7 @@ function render() {
       <button class="btn" id="presentBtn">${ico(S.presenting ? 'exitPresent' : 'present')}${S.presenting ? 'Quitter la présentation' : 'Présentation'}</button>
       <button class="btn primary" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>${ico(a.photoToday ? 'check' : 'camera')}Photo du jour</button>
       <span class="sep cfg" aria-hidden="true"></span>
+      ${postesPillHTML()}
       <button class="btn ghost cfg" id="syncBtn" title="Synchroniser avec Jira (${a.lastSync && !a.lastSync.startsWith('0001') ? 'dernière synchro à ' + new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais synchronisé'}${S.state.syncMinutes ? ', automatique toutes les ' + S.state.syncMinutes + ' min' : ', synchro automatique désactivée'})">${ico('sync')}<span class="sync-at">${a.lastSync && !a.lastSync.startsWith('0001') ? new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais'}</span></button>
       <button class="btn ghost icon cfg" id="themeBtn" title="Thème : ${THEMES[theme()].label} (cliquez pour changer ; Auto suit le système)" aria-label="Thème : ${THEMES[theme()].label}">${ico(THEMES[theme()].icon)}</button>
       <button class="btn ghost icon cfg" id="quitBtn" title="Arrêter l'outil" aria-label="Quitter">${ico('power')}</button>
@@ -270,6 +271,7 @@ function render() {
   $('#themeBtn').addEventListener('click', () => { savePref('theme', THEMES[theme()].next); applyTheme(); render(); }); // redessine : les graphiques lisent les couleurs à l'affichage
   $('#quitBtn').addEventListener('click', quitApp);
   ({ home: renderHome, board: renderBoard, team: renderTeam, objectives: renderObjectives, impediments: renderImpediments, history: renderHistory, retro: () => renderHistory('retro'), settings: renderSettings })[S.view]();
+  postesBindPill();
 }
 
 window.addEventListener('resize', () => { const t = $('header.top'); if (t) document.documentElement.style.setProperty('--top-h', t.offsetHeight + 'px'); });
@@ -353,7 +355,9 @@ function renderOnboarding() {
       '<p class="muted">Renseignez la connexion Jira du client. L\'outil testera la connexion puis vous proposera ses boards Scrum.</p>'}
     ${clientFormFields()}
     <button class="btn primary big" style="width:100%">Tester la connexion et continuer</button>
+    ${has ? '' : '<p class="muted small" style="margin:14px 0 0;text-align:center">Vous utilisez déjà Halo sur un autre poste ? <button type="button" class="btn link" id="pcStart">Reprendre mes données depuis le dossier synchronisé</button></p>'}
   </form></div>`;
+  $('#pcStart')?.addEventListener('click', postesStartBox);
   $$('[data-act]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', `/clients/${b.dataset.act}/activate`); await load(); })));
   const f = $('#cf');
   f.addEventListener('submit', e => {
@@ -2007,6 +2011,7 @@ function renderSettings() {
         <select id="stallDays">${[0, 2, 3, 4, 5, 7, 10].map(n => `<option value="${n}" ${S.state.stallDays === n ? 'selected' : ''}>${n ? n + ' jours ouvrés' : 'Ne pas signaler'}</option>`).join('')}</select></label>
       <p class="muted small">Une synchronisation a aussi lieu à l'ouverture, au changement d'équipe ou de sprint, et avant chaque photo du jour.</p>
     </div>
+    ${postesCardShell()}
     <div class="card">
       <h2 style="margin-bottom:10px">Sauvegarde et session</h2>
       <p class="muted small">Toutes les données sont dans le dossier <b>meteo-equipe-donnees</b>, à côté de l'exécutable : copiez-le pour sauvegarder ou changer de poste (le jeton Jira devra être ressaisi sur un autre compte Windows).</p>
@@ -2059,6 +2064,7 @@ function renderSettings() {
   $('#pwOn')?.addEventListener('click', passwordModal);
   $('#pwChange')?.addEventListener('click', passwordModal);
   $('#pwOff')?.addEventListener('click', disablePasswordModal);
+  fillPostes();
 }
 
 function clientModal(c) {

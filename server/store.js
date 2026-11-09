@@ -23,6 +23,7 @@ class Store {
     const tmp = this.path + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(this.d, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.path);
+    if (this.onSave) this.onSave();   // synchronisation entre postes (voir synchro.js)
   }
 
   migrate() {

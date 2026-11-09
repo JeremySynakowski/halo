@@ -10,6 +10,9 @@ const gravity = w => (WEATHERS.includes(w) ? WEATHERS.indexOf(w) : 3); // 0 = or
 const score = w => gravity(w) + 1; // barème de la météo moyenne : Soleil = 4 … Orage = 1
 
 const newID = () => crypto.randomBytes(8).toString('hex');
+// Identifiant calculé (même forme qu'un identifiant aléatoire) : deux postes qui importent le même ticket Jira ou le même
+// objectif de sprint produisent le même identifiant, ce qui évite les doublons à la synchronisation entre postes.
+const stableID = (...parts) => crypto.createHash('sha1').update(parts.join('\u0001')).digest('hex').slice(0, 16);
 
 function pad(n) { return String(n).padStart(2, '0'); }
 // Date du jour au format AAAA-MM-JJ, dans le fuseau du poste.
@@ -96,7 +99,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     let s = byKey.get(is.key);
     if (!s) {
       const target = is.dueDate || sprint.end;
-      s = { id: newID(), jiraKey: is.key, title: '', objective: '', owner: '', weather: 'soleil', weatherComment: '',
+      s = { id: stableID('sujet', t.id || '', is.key), jiraKey: is.key, title: '', objective: '', owner: '', weather: 'soleil', weatherComment: '',
         dailyObjective: '', prevDailyObjective: '', status: 'actif', targetDate: target, initialTargetDate: target,
         sprintIds: [], revisions: [], alerts: [], history: [], createdAt: now };
       t.subjects.push(s);
@@ -161,7 +164,7 @@ function importSprintGoal(t, sprint, now = nowISO()) {
   }
   for (const line of lines) {
     if (t.objectives.some(o => o.jiraSprintId === sprint.id && o.jiraGoal === line)) continue;
-    t.objectives.push({ id: newID(), title: line, weather: 'soleil', initialWeather: 'soleil', dueDate: sprint.end || '', dueAuto: true,
+    t.objectives.push({ id: stableID('objectif', t.id || '', sprint.id, line), title: line, weather: 'soleil', initialWeather: 'soleil', dueDate: sprint.end || '', dueAuto: true,
       createdAt: now, history: [], comments: [], jiraSprintId: sprint.id, jiraGoal: line });
   }
 }
@@ -474,7 +477,7 @@ function buildPhoto(c, t, now, syncWarning) {
 }
 
 module.exports = {
-  WEATHERS, validWeather, gravity, score, newID, dateStr, isWeekend, nowISO, isZeroTime,
+  WEATHERS, validWeather, gravity, score, newID, stableID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
   applySync, importSprintGoal, epicForecast, teamVelocity, burndown, epicStart, epicPace, epicDelay, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };

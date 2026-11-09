@@ -11,6 +11,7 @@ const L = require('./logic');
 const TDT = require('./tourdetable');
 const OBJ = require('./objectifs');
 const SUI = require('./suivi');
+const { SyncError } = require('./synchro');
 
 const APP_SIGNATURE = 'meteo-equipe';
 const SESSION_COOKIE = 'meteo_session';
@@ -36,8 +37,11 @@ const jiraName = who => (/@/.test(String(who || '')) ? '' : String(who || '').tr
 function tokenHint(t) { return t.length <= 4 ? '••••' : '••••' + t.slice(-4); }
 
 class App {
-  constructor(store, port, quit) {
+  // synchro : service de synchronisation entre postes (voir synchro.js)
+  constructor(store, port, quit, synchro) {
     this.st = store;
+    this.synchro = synchro;
+    this.needJiraRefresh = false;   // des données viennent d'un autre poste : relire Jira sans attendre la prochaine échéance
     this.port = port;
     this.quit = quit;
     this.sessions = new Map();
@@ -99,6 +103,14 @@ class App {
     r('POST', '/api/objectives/import', this.importObjectives);
     r('PUT', '/api/objectives/{id}', this.updateObjective);
     r('DELETE', '/api/objectives/{id}', this.deleteObjective);
+    r('GET', '/api/postes', () => this.synchro.status());
+    r('POST', '/api/postes/config', ({ body }) => this.synchro.configure(body.folder, body.deviceName));
+    r('POST', '/api/postes/rename', ({ body }) => this.synchro.rename(body.name));
+    r('POST', '/api/postes/now', () => this.synchro.check(true));
+    r('POST', '/api/postes/resolve', ({ body }) => this.synchro.resolve(body.side));
+    r('POST', '/api/postes/off', () => this.synchro.disable());
+    r('GET', '/api/postes/copies', () => this.synchro.listCopies());
+    r('POST', '/api/postes/restore', ({ body }) => this.synchro.restore(body.name));
     r('POST', '/api/actions', this.createAction);
     r('PUT', '/api/actions/{id}', this.updateAction);
     r('DELETE', '/api/actions/{id}', this.deleteAction);
@@ -141,7 +153,7 @@ class App {
       this.json(res, 200, out);
     } catch (e) {
       if (e instanceof HttpError) return this.json(res, e.status, { error: e.message });
-      if (e instanceof SUI.InvalidInput) return this.json(res, 400, { error: e.message });
+      if (e instanceof SUI.InvalidInput || e instanceof SyncError) return this.json(res, 400, { error: e.message });
       console.error(e);
       this.json(res, 500, { error: 'Erreur interne : ' + e.message });
     }
@@ -279,7 +291,7 @@ class App {
     const now = new Date();
     this.st.d.todo = cleanTodo(this.st.d.todo, now);
     const today = L.dateStr(now);
-    const out = { passwordEnabled: this.authRequired(), today, weekend: L.isWeekend(now), syncMinutes: this.st.d.syncMinutes, stallDays: this.st.d.stallDays, clients: this.st.d.clients.map(c => this.summarize(c)), todo: this.st.d.todo };
+    const out = { sync: this.synchro.brief(), passwordEnabled: this.authRequired(), today, weekend: L.isWeekend(now), syncMinutes: this.st.d.syncMinutes, stallDays: this.st.d.stallDays, clients: this.st.d.clients.map(c => this.summarize(c)), todo: this.st.d.todo };
     const c = this.activeClient();
     if (!c) return out;
     out.client = this.summarize(c);
@@ -295,6 +307,7 @@ class App {
     if (!t) { out.warnings = warnings; return out; }
     if (L.rollover(t, now)) this.save();
     if (t.lastSyncError) warnings.push(t.lastSyncError);
+    if (!c.archived && !c.tokenEnc) warnings.push(`Aucun jeton Jira enregistré sur ce poste pour « ${c.name} » (profil repris d'un autre poste) : saisissez-le dans Paramètres → Profils client → Modifier.`);
 
     const photos = (t.photos || []).map(p => ({ id: p.id, date: p.date, sprintId: p.sprintId, sprintName: p.sprintName, replaced: !!p.replaced, avg: p.team && p.team.avg != null ? p.team.avg : null }))
       .sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -347,7 +360,8 @@ class App {
   credentials(id) {
     const c = this.st.client(id);
     if (!c) throw bad('Profil client introuvable.');
-    if (c.archived || !c.tokenEnc) throw bad('Ce profil est archivé : aucun jeton enregistré.');
+    if (c.archived) throw bad('Ce profil est archivé : aucun jeton enregistré.');
+    if (!c.tokenEnc) throw bad('Aucun jeton Jira enregistré sur ce poste pour ce profil : saisissez-le dans Paramètres → Profils client → Modifier.');
     let tok = this.tokens.get(id);
     if (!tok) {
       try { tok = unprotect(c.tokenEnc); } catch (e) {
@@ -531,7 +545,13 @@ class App {
   // ---------- synchronisation Jira ----------
 
   // runSync synchronise l'équipe active : le sprint choisi, ou le sprint actif du board en mode automatique.
+  // Des données viennent d'être reprises d'un autre poste (appelé par le service de synchronisation).
+  afterRemoteApplied() { this.needJiraRefresh = true; }
+
   async runSync(signal) {
+    // Avant de relire Jira : reprendre ce qu'un autre poste a déjà enregistré, pour ne pas importer deux fois les mêmes choses.
+    this.synchro.check();
+    this.needJiraRefresh = false;
     const { c, t } = this.ctx();
     const j = this.credentials(c.id);
     const cid = c.id, tid = t.id;
@@ -616,11 +636,16 @@ class App {
     setInterval(async () => {
       const minutes = this.st.d.syncMinutes;
       const c = this.activeClient();
-      const t = c && !c.archived ? team(c, c.activeTeam) : null;
-      if (!t || !minutes || running) return;
-      const period = minutes * 60000;
-      const last = L.isZeroTime(t.lastSync) ? 0 : new Date(t.lastSync).getTime();
-      if (Date.now() - last < period || Date.now() - lastAttempt < period) return;
+      const t = c && !c.archived && c.tokenEnc ? team(c, c.activeTeam) : null;
+      if (!t || running) return;
+      // Données reprises d'un autre poste : les tickets sont relus tout de suite (leurs statuts Jira ne voyagent pas).
+      const urgent = this.needJiraRefresh && Date.now() - lastAttempt > 20000;
+      if (!urgent) {
+        if (!minutes) return;
+        const period = minutes * 60000;
+        const last = L.isZeroTime(t.lastSync) ? 0 : new Date(t.lastSync).getTime();
+        if (Date.now() - last < period || Date.now() - lastAttempt < period) return;
+      }
       lastAttempt = Date.now();
       running = true;
       try { await this.runSync(AbortSignal.timeout(60000)); } catch (e) { console.error('synchronisation automatique en échec :', e.message); }
