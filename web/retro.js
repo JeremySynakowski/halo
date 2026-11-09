@@ -1,0 +1,415 @@
+'use strict';
+// Animation de rétrospective : le Scrum Master compose un déroulé minuté (étapes de texte, diapos de données du sprint,
+// collectes de post-its avec vote, décision des actions), puis l'anime en plein écran (partage d'écran Teams).
+//  - Déroulés : formats prédéfinis + modèles de l'équipe, réutilisables d'un sprint à l'autre.
+//  - Séance : copie du déroulé pour un sprint ; ses post-its sont saisis en direct par le Scrum Master.
+// Les règles (validation, votes, colonnes) sont côté serveur (server/retro.js) ; ici, affichage et saisies.
+// Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
+
+const RS_KINDS = { text: 'Texte', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions' };
+const RS_SLIDES = {
+  goal: 'Objectif du sprint', stats: 'Le sprint en chiffres', trend: 'Météo de l’équipe, jour après jour', journeys: 'Sujets passés par le brouillard ou l’orage',
+  unfinished: 'Tickets non terminés', impediments: 'Impediments', lastActions: 'Actions des rétros précédentes',
+};
+const RS_NEW = {
+  text: { kind: 'text', title: 'Nouvelle étape', minutes: 5, text: '' },
+  data: { kind: 'data', title: 'Données du sprint', minutes: 5, text: '', slide: 'stats' },
+  postits: { kind: 'postits', title: 'Collecte', minutes: 10, text: '', vote: true, votes: 3, columns: [{ id: '', emoji: '👍', label: 'Ce qui va bien' }, { id: '', emoji: '👎', label: 'À améliorer' }] },
+  actions: { kind: 'actions', title: 'Décider des actions', minutes: 10, text: 'Retenez peu d’actions, concrètes, avec un responsable et une échéance.' },
+};
+const rsMinutes = steps => steps.reduce((n, s) => n + (s.minutes || 0), 0);
+const rsBr = t => esc(t).replace(/\n/g, '<br>');
+const rsColLine = c => `${c.emoji ? c.emoji + ' ' : ''}${c.label}`;
+// « 🟢 Start » → emoji + libellé ; l'identifiant de la colonne de même rang est conservé (les post-its y restent).
+function rsParseCols(text, prev) {
+  return text.split('\n').map(l => l.trim()).filter(Boolean).map((l, j) => {
+    const m = /^(\S+)\s+(.+)$/u.exec(l);
+    const emoji = m && !/[\p{L}\p{N}]/u.test(m[1]) ? m[1] : '';
+    return { id: (prev[j] && prev[j].id) || '', emoji, label: emoji ? m[2] : l };
+  });
+}
+
+/* ----------------------------- Carte « Animer la rétrospective » (page Rétrospective) ----------------------------- */
+
+// Contexte du sprint affiché, posé par renderHistory : de quoi construire les diapos de données.
+function retroAnimHTML(cur) {
+  return `<div class="card" style="margin-bottom:12px" id="retroAnim" ${NO_PDF}><h3>${ico('present')} Animer la rétrospective</h3>
+    <p class="muted small" style="margin:2px 0 8px">Composez un déroulé minuté, puis animez-le en plein écran (partage d’écran Teams) : vous saisissez les post-its de l’équipe en direct.</p>
+    <div id="retroAnimBody"><p class="muted small">⏳ Chargement…</p></div></div><div id="retroReport"></div>`;
+}
+
+async function retroAnimFill(cur) {
+  const body = $('#retroAnimBody');
+  if (!body) return;
+  let sessions;
+  try { sessions = (await api('GET', `/retro/sessions?sprintId=${cur.id || 0}`)).filter(s => s.sprintId === (cur.id || 0)); } catch (e) { body.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; return; }
+  if (!$('#retroAnimBody')) return;   // l'utilisateur a changé de sprint pendant le chargement
+  const row = s => `<li class="rs-session" data-s="${esc(s.id)}"><div class="rs-session-main"><b>${esc(s.name)}</b>
+      <span class="muted small">${esc(s.templateName)} · ${plural(s.steps.length, 'étape')} · ${rsMinutes(s.steps)} min · ${plural(s.notes.length, 'post-it')} · ${fmtDate(s.createdAt.slice(0, 10))}</span></div>
+    <span class="rs-session-btns"><button class="btn primary small" data-do="play">${ico('present')}Animer</button><button class="btn small" data-do="edit">Modifier le déroulé</button>
+    <button class="btn link" data-do="del" title="Supprimer la séance" aria-label="Supprimer la séance">${ico('x')}</button></span></li>`;
+  body.innerHTML = `${sessions.length ? `<ul class="rs-sessions">${sessions.map(row).join('')}</ul>` : '<p class="muted small">Aucune séance préparée pour ce sprint.</p>'}
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="rsNew">${ico('plus')}Nouvelle séance</button><button class="btn" id="rsTemplates">Mes déroulés</button></div>`;
+  $('#rsNew').addEventListener('click', () => retroNewSession(cur));
+  $('#rsTemplates').addEventListener('click', () => retroTemplatesModal());
+  $$('li[data-s]', body).forEach(li => {
+    const s = sessions.find(x => x.id === li.dataset.s);
+    $('[data-do="play"]', li).addEventListener('click', () => retroStage(s, cur));
+    $('[data-do="edit"]', li).addEventListener('click', () => retroEditor({
+      title: 'Déroulé de la séance', name: s.name, steps: s.steps, mode: 'session',
+      onSave: async (name, steps, asTemplate) => {
+        await api('PUT', `/retro/sessions/${s.id}`, { name, steps });
+        if (asTemplate) await api('POST', '/retro/templates', { name: asTemplate, steps });
+        toast('Séance enregistrée.'); retroAnimFill(cur); retroReportFill(cur);
+      },
+    }));
+    $('[data-do="del"]', li).addEventListener('click', async () => {
+      if (await confirmBox('Supprimer la séance', `« ${esc(s.name)} » et ses ${plural(s.notes.length, 'post-it')} seront supprimés.`, 'Supprimer', true)) {
+        run(async () => { await api('DELETE', `/retro/sessions/${s.id}`); retroAnimFill(cur); retroReportFill(cur); });
+      }
+    });
+  });
+  retroReportFill(cur, sessions);
+}
+
+// Résultats des ateliers du sprint (post-its par colonne, les plus votés d'abord) : fait partie du PDF de la rétrospective.
+async function retroReportFill(cur, sessions) {
+  const box = $('#retroReport');
+  if (!box) return;
+  if (!sessions) { try { sessions = (await api('GET', `/retro/sessions?sprintId=${cur.id || 0}`)).filter(s => s.sprintId === (cur.id || 0)); } catch (e) { return; } }
+  if (!$('#retroReport')) return;
+  const withNotes = sessions.filter(s => s.notes.length);
+  box.innerHTML = withNotes.map(s => `<div class="card" style="margin-bottom:12px"><h3>${ico('idea')} Atelier : ${esc(s.name)}</h3>
+    ${s.steps.filter(st => st.kind === 'postits').map(st => {
+      const notes = s.notes.filter(n => n.stepId === st.id);
+      return `<h4 class="act-sub">${esc(st.title)}</h4><div class="rs-report-cols">${st.columns.map(c => {
+        const list = notes.filter(n => n.col === c.id).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1));
+        return `<div><b>${c.emoji ? esc(c.emoji) + ' ' : ''}${esc(c.label)}</b> <span class="muted small">(${list.length})</span>
+          ${list.length ? `<ul class="retro-list">${list.map(n => `<li>${esc(n.text)}${st.vote && n.votes ? ` <span class="chip">${n.votes} vote${n.votes > 1 ? 's' : ''}</span>` : ''}${n.author ? ` <span class="muted small">· ${esc(n.author)}</span>` : ''}${n.actionId ? ' <span class="chip done">→ action</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted small">Aucun post-it.</p>'}</div>`;
+      }).join('')}</div>`;
+    }).join('')}</div>`).join('');
+}
+
+/* ----------------------------- Nouvelle séance, déroulés ----------------------------- */
+
+const rsTplSummary = t => `${plural(t.steps.length, 'étape')} · ${rsMinutes(t.steps)} min`;
+
+async function retroNewSession(cur) {
+  let tpl;
+  try { tpl = await api('GET', '/retro/templates'); } catch (e) { return toast(e.message, true); }
+  const all = [...tpl.custom.map(t => ({ ...t, description: 'Votre déroulé' })), ...tpl.builtin];
+  const m = modal(`<h2>${ico('present')} Nouvelle séance de rétrospective</h2>
+    <label class="field"><span>Nom de la séance</span><input type="text" id="rsName" maxlength="100" value="Rétro ${esc(cur.name)}"></label>
+    <div class="rs-tpls" role="radiogroup" aria-label="Déroulé">${all.map((t, i) => `<label class="rs-tpl"><input type="radio" name="tpl" value="${esc(t.id)}" ${i === 0 ? 'checked' : ''}>
+      <span><b>${esc(t.name)}</b> <span class="muted small">· ${rsTplSummary(t)}</span><br><span class="muted small">${esc(t.description || '')}</span></span></label>`).join('')}</div>
+    <p class="muted small">Vous pourrez ajuster le déroulé de la séance (étapes, durées, colonnes) sans changer le modèle.</p>
+    <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="rsCreate">Créer la séance</button></div>`);
+  $('#rsCreate', m.el).addEventListener('click', () => run(async () => {
+    const templateId = $('input[name="tpl"]:checked', m.el).value;
+    const s = await api('POST', '/retro/sessions', { templateId, name: $('#rsName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name });
+    m.close();
+    await retroAnimFill(cur);
+    retroStage(s, cur);
+  }));
+}
+
+async function retroTemplatesModal() {
+  let tpl;
+  try { tpl = await api('GET', '/retro/templates'); } catch (e) { return toast(e.message, true); }
+  const row = (t, builtin) => `<li data-t="${esc(t.id)}"><div class="rs-session-main"><b>${esc(t.name)}</b> <span class="muted small">· ${rsTplSummary(t)}</span>${builtin ? `<br><span class="muted small">${esc(t.description)}</span>` : ''}</div>
+    <span class="rs-session-btns">${builtin ? '<button class="btn small" data-do="perso">Personnaliser</button>'
+      : '<button class="btn small" data-do="edit">Modifier</button><button class="btn link" data-do="del" aria-label="Supprimer le déroulé" title="Supprimer le déroulé">' + ico('x') + '</button>'}</span></li>`;
+  const m = modal(`<h2>Mes déroulés</h2>
+    <p class="muted small">Les déroulés enregistrés ici se réutilisent à chaque rétrospective de l’équipe. « Personnaliser » crée votre copie d’un format prédéfini.</p>
+    <h4 class="act-sub">Vos déroulés <span class="muted">(${tpl.custom.length})</span></h4>
+    ${tpl.custom.length ? `<ul class="rs-sessions">${tpl.custom.map(t => row(t, false)).join('')}</ul>` : '<p class="muted small">Aucun pour l’instant.</p>'}
+    <h4 class="act-sub">Formats prédéfinis</h4><ul class="rs-sessions">${tpl.builtin.map(t => row(t, true)).join('')}</ul>
+    <div class="actions"><button class="btn" id="rsTplNew">${ico('plus')}Nouveau déroulé</button><button class="btn primary" data-close>Fermer</button></div>`, { wide: true });
+  const save = (id) => async (name, steps) => {
+    if (id) await api('PUT', `/retro/templates/${id}`, { name, steps }); else await api('POST', '/retro/templates', { name, steps });
+    toast('Déroulé enregistré.'); retroTemplatesModal();
+  };
+  $('#rsTplNew', m.el).addEventListener('click', () => { m.close(); retroEditor({ title: 'Nouveau déroulé', name: '', steps: tpl.builtin[0].steps, mode: 'template', onSave: save(null) }); });
+  $$('li[data-t]', m.el).forEach(li => {
+    const id = li.dataset.t, mine = tpl.custom.find(t => t.id === id), b = tpl.builtin.find(t => t.id === id);
+    $('[data-do="edit"]', li)?.addEventListener('click', () => { m.close(); retroEditor({ title: 'Modifier le déroulé', name: mine.name, steps: mine.steps, mode: 'template', onSave: save(id) }); });
+    $('[data-do="perso"]', li)?.addEventListener('click', () => { m.close(); retroEditor({ title: 'Personnaliser le format', name: `${b.name} (perso)`, steps: b.steps, mode: 'template', onSave: save(null) }); });
+    $('[data-do="del"]', li)?.addEventListener('click', async () => {
+      if (await confirmBox('Supprimer le déroulé', `« ${esc(mine.name)} » sera supprimé. Les séances déjà créées ne changent pas.`, 'Supprimer', true)) {
+        run(async () => { await api('DELETE', `/retro/templates/${id}`); m.close(); retroTemplatesModal(); });
+      }
+    });
+  });
+}
+
+/* ----------------------------- Éditeur de déroulé ----------------------------- */
+
+// mode : 'template' (nom + étapes) ou 'session' (idem, avec option d'enregistrer aussi comme modèle).
+function retroEditor({ title, name, steps, mode, onSave }) {
+  const work = JSON.parse(JSON.stringify(steps));
+  let m;
+  const stepHTML = (s, i) => `<div class="rs-ed-step" data-i="${i}">
+    <div class="rs-ed-head"><span class="chip">${i + 1}. ${RS_KINDS[s.kind]}</span>
+      <input type="text" data-f="title" value="${esc(s.title)}" maxlength="100" placeholder="Titre de l’étape" aria-label="Titre de l’étape">
+      <label class="rs-min"><input type="number" data-f="minutes" min="0" max="180" value="${s.minutes}" aria-label="Durée en minutes"> min</label>
+      <span class="rs-ed-btns"><button class="btn small" data-do="up" ${i === 0 ? 'disabled' : ''} aria-label="Monter" title="Monter">↑</button><button class="btn small" data-do="down" ${i === work.length - 1 ? 'disabled' : ''} aria-label="Descendre" title="Descendre">↓</button>
+      <button class="btn link" data-do="del" aria-label="Supprimer l’étape" title="Supprimer l’étape">${ico('x')}</button></span></div>
+    <div class="rs-ed-body">
+      ${s.kind === 'data' ? `<label class="field"><span>Diapo affichée</span><select data-f="slide">${Object.entries(RS_SLIDES).map(([k, l]) => `<option value="${k}" ${s.slide === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+      ${s.kind === 'postits' ? `<label class="field"><span>Colonnes (une par ligne, émoji facultatif devant)</span><textarea data-f="cols" rows="${Math.max(2, s.columns.length)}">${esc(s.columns.map(rsColLine).join('\n'))}</textarea></label>
+        <div class="row"><label class="row small" style="gap:4px"><input type="checkbox" data-f="vote" ${s.vote ? 'checked' : ''}> Vote par points</label>
+        <label class="row small" style="gap:4px">Votes par personne <input type="number" data-f="votes" min="1" max="10" value="${s.votes || 3}" style="width:64px"></label></div>` : ''}
+      <label class="field"><span>${s.kind === 'text' ? 'Texte affiché' : 'Consigne affichée (facultative)'}</span><textarea data-f="text" rows="2" maxlength="2000">${esc(s.text)}</textarea></label>
+    </div></div>`;
+  // Reporte les saisies de la fenêtre dans `work` (avant de modifier la structure ou d'enregistrer).
+  const read = () => $$('.rs-ed-step', m.el).forEach(el => {
+    const s = work[Number(el.dataset.i)], f = k => $(`[data-f="${k}"]`, el);
+    s.title = f('title').value; s.minutes = Number(f('minutes').value) || 0; s.text = f('text').value;
+    if (s.kind === 'data') s.slide = f('slide').value;
+    if (s.kind === 'postits') { s.columns = rsParseCols(f('cols').value, s.columns); s.vote = f('vote').checked; s.votes = Number(f('votes').value) || 3; }
+  });
+  const draw = () => {
+    $('#rsSteps', m.el).innerHTML = work.map(stepHTML).join('');
+    $('#rsTotal', m.el).textContent = `${plural(work.length, 'étape')} · ${rsMinutes(work)} min`;
+    $$('.rs-ed-step', m.el).forEach(el => {
+      const i = Number(el.dataset.i);
+      $$('[data-do]', el).forEach(b => b.addEventListener('click', () => {
+        read();
+        if (b.dataset.do === 'del') work.splice(i, 1);
+        else { const j = i + (b.dataset.do === 'up' ? -1 : 1); [work[i], work[j]] = [work[j], work[i]]; }
+        draw();
+      }));
+      $$('[data-f="minutes"]', el).forEach(inp => inp.addEventListener('input', () => { read(); $('#rsTotal', m.el).textContent = `${plural(work.length, 'étape')} · ${rsMinutes(work)} min`; }));
+    });
+  };
+  m = modal(`<h2>${esc(title)}</h2>
+    <label class="field"><span>${mode === 'session' ? 'Nom de la séance' : 'Nom du déroulé'}</span><input type="text" id="rsEdName" maxlength="100" value="${esc(name)}"></label>
+    <div class="row" style="margin:4px 0 8px"><b id="rsTotal"></b><span class="spacer"></span>
+      <select id="rsAddKind" aria-label="Type d’étape">${Object.entries(RS_KINDS).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+      <button class="btn" id="rsAdd">${ico('plus')}Ajouter une étape</button></div>
+    <div id="rsSteps" class="rs-ed-steps"></div>
+    ${mode === 'session' ? `<label class="field"><span>Enregistrer aussi ce déroulé comme modèle sous le nom (facultatif)</span><input type="text" id="rsAsTpl" maxlength="80" placeholder="Ex. : Ma rétro Voilier"></label>` : ''}
+    <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="rsEdSave">Enregistrer</button></div>`, { wide: true });
+  draw();
+  $('#rsAdd', m.el).addEventListener('click', () => { read(); work.push(JSON.parse(JSON.stringify(RS_NEW[$('#rsAddKind', m.el).value]))); draw(); $$('.rs-ed-step', m.el).pop().scrollIntoView({ block: 'nearest' }); });
+  $('#rsEdSave', m.el).addEventListener('click', () => run(async () => {
+    read();
+    await onSave($('#rsEdName', m.el).value, work, mode === 'session' ? $('#rsAsTpl', m.el).value.trim() : '');
+    m.close();
+  }));
+}
+
+/* ----------------------------- Diaporama d'animation ----------------------------- */
+
+const RS = { s: null, cur: null, ctx: null, i: 0, secs: 0, running: false, tick: null, sort: false, author: '', touched: false, el: null, focus: '' };
+
+function retroStage(session, cur) {
+  if (RS.el) return;
+  Object.assign(RS, { s: session, cur, ctx: S.retroCtx || { cur, ps: [], rows: [], objRows: [], isCurrentSprint: false, goal: '' }, i: 0, running: false, sort: false, touched: false, focus: '' });
+  RS.secs = (session.steps[0].minutes || 0) * 60;
+  RS.el = document.createElement('div');
+  RS.el.className = 'rs';
+  RS.el.setAttribute('role', 'dialog');
+  RS.el.setAttribute('aria-label', 'Animation de la rétrospective');
+  document.body.appendChild(RS.el);
+  document.body.classList.add('rs-open');
+  document.addEventListener('keydown', rsKey);
+  RS.tick = setInterval(() => { if (RS.running) { RS.secs--; rsTimerText(); } }, 1000);
+  if (RS.el.requestFullscreen) RS.el.requestFullscreen().catch(() => {});
+  rsRender();
+}
+
+async function retroStageClose() {
+  if (!RS.el) return;
+  clearInterval(RS.tick);
+  document.removeEventListener('keydown', rsKey);
+  RS.el.remove(); RS.el = null;
+  document.body.classList.remove('rs-open');
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (RS.touched) await load();   // des actions ont été créées : le reste de l'outil les relit
+  else { retroAnimFill(RS.cur); }
+}
+// Sortie du plein écran par Échap : l'animation reste ouverte (le bouton « Terminer » la ferme).
+
+function rsKey(e) {
+  if (!RS.el) return;
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName);
+  if (e.key === 'Escape' && !typing && !document.querySelector('.overlay')) return void retroStageClose();
+  if (typing || document.querySelector('.overlay')) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown') rsGo(1);
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') rsGo(-1);
+  else if (e.key === ' ') { e.preventDefault(); rsToggleTimer(); }
+}
+
+function rsGo(d) {
+  const j = RS.i + d;
+  if (j < 0 || j >= RS.s.steps.length) return;
+  RS.i = j; RS.running = false; RS.secs = (RS.s.steps[j].minutes || 0) * 60;
+  rsRender();
+}
+function rsToggleTimer() { RS.running = !RS.running; const b = $('#rsPlay', RS.el); if (b) b.textContent = RS.running ? '⏸' : '▶'; }
+function rsTimerText() {
+  const t = $('#rsTime', RS.el);
+  if (!t) return;
+  const a = Math.abs(RS.secs);
+  t.textContent = `${RS.secs < 0 ? '+' : ''}${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`;
+  t.classList.toggle('over', RS.secs < 0);
+}
+
+// Données du sprint affichées dans une diapo « données ».
+function rsSlide(kind) {
+  const { cur, ps, rows, objRows, isCurrentSprint, goal } = RS.ctx;
+  const none = t => `<p class="muted">${t}</p>`;
+  const noPhoto = '<p class="muted">Pas de photo du jour pendant ce sprint : cette donnée n’est pas disponible.</p>';
+  const tile = (title, big, sub) => `<div class="card"><h3>${title}</h3><div class="big">${big}</div><div class="muted small">${sub}</div></div>`;
+  if (kind === 'goal') {
+    const norm = t => String(t || '').trim().toLowerCase();
+    const lines = String(goal || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•–]|\d+[.)])\s*/, '').trim()).filter(Boolean);
+    if (!lines.length) return none('Aucun objectif saisi dans Jira pour ce sprint.');
+    return `<ul class="retro-list rs-big-list">${lines.map(l => { const o = objRows.find(x => norm(x.title) === norm(l)); return `<li>${esc(l)} ${o ? achievedChip(o) || '<span class="muted small">en cours</span>' : ''}</li>`; }).join('')}</ul>`;
+  }
+  if (kind === 'stats') {
+    if (ps.length) {
+      const st = sprintStats(ps, rows), delta = st.avgs.length > 1 ? st.avgs[st.avgs.length - 1].avg - st.avgs[0].avg : null;
+      return `<div class="summary retro-tiles">
+        ${tile('Météo de l’équipe', st.mean == null ? '—' : `${W[avgWeather(st.mean)].i} ${fmtAvg(st.mean)} <span class="muted small">/ 4</span>`, st.mean == null ? 'Aucune météo personnelle saisie.' : `moyenne du sprint${delta != null ? ` · ${delta > 0 ? '↗ +' : delta < 0 ? '↘ ' : '→ '}${fmtAvg(delta)}` : ''}`)}
+        ${tile('Sujets terminés', `${st.done} <span class="muted small">/ ${st.tracked}</span>`, `${st.tracked ? Math.round((100 * st.done) / st.tracked) : 0} % des sujets suivis`)}
+        ${tile('Dates cibles révisées', st.revised, st.revised ? `décalage cumulé : ${st.shift > 0 ? '+' : ''}${st.shift} jour(s)` : 'aucune révision')}
+        ${tile('Alertes levées', st.alerts, `sur ${st.photos} photo(s)`)}</div>`;
+    }
+    const done = rows.filter(s => s.done).length;
+    return rows.length ? `<div class="summary retro-tiles">${tile('Tickets terminés', `${done} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done) / rows.length)} % des tickets du sprint`)}
+      ${RS.ctx.velocity != null ? tile('Vélocité', `${String(RS.ctx.velocity).replace('.', ',')} <span class="muted small">pts</span>`, 'points terminés') : ''}</div>` : none('Aucun ticket enregistré pour ce sprint.');
+  }
+  if (kind === 'trend') return ps.length ? teamTrendSVG(sprintStats(ps).avgs) : noPhoto;
+  if (kind === 'journeys') {
+    if (!ps.length) return noPhoto;
+    const js = subjectJourneys(ps).slice(0, 8);
+    return js.length ? `<ul class="retro-list rs-big-list">${js.map(j => `<li>${j.s.jiraKey ? keyBadge(j.s.jiraKey, j.s.jiraType) + ' ' : ''}${esc(j.s.title)}
+      <div class="small">${j.path.map(w => `<span title="${W[w].l}">${W[w].i}</span>`).join(' → ')}${j.done ? ' → ✅' : ''} <span class="muted">· ${j.bad} jour(s) en brouillard ou orage</span></div></li>`).join('')}</ul>` : none('Aucun sujet n’est passé par le brouillard ou l’orage. 🎉');
+  }
+  if (kind === 'unfinished') {
+    const open = rows.filter(s => !s.done);
+    return open.length ? `<ul class="retro-list rs-big-list">${open.map(s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) + ' ' : ''}${esc(s.title)}${s.points != null ? ` <span class="muted small">· ${s.points} pt${s.points > 1 ? 's' : ''}</span>` : ''}</li>`).join('')}</ul>` : none('Tous les tickets ont été terminés. 🎉');
+  }
+  if (kind === 'impediments') return retroImpedimentsHTML(cur, isCurrentSprint);
+  if (kind === 'lastActions') {
+    const today = S.state.today, all = (active().actions || []).filter(x => !cur.id || !x.sprintId || x.sprintId < cur.id);
+    const open = all.filter(x => x.status === 'open').sort((p, q) => (p.due || '9999').localeCompare(q.due || '9999'));
+    const made = all.filter(x => x.status === 'done').length, dropped = all.filter(x => x.status === 'dropped').length;
+    if (!all.length) return none('Aucune action décidée aux rétrospectives précédentes.');
+    return `${open.length ? `<ul class="retro-list rs-big-list">${open.map(x => `<li>${esc(x.text)}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}
+      ${x.due ? (x.due < today ? `<span class="chip late">${ico('warn')}échéance ${fmtShort(x.due)}</span>` : `<span class="muted small">· pour le ${fmtShort(x.due)}</span>`) : ''}</li>`).join('')}</ul>` : none('Plus aucune action en cours. 🎉')}
+      <p class="muted">${plural(made, 'action réalisée')}${dropped ? ` · ${plural(dropped, 'abandonnée')}` : ''}.</p>`;
+  }
+  return '';
+}
+
+function rsNoteHTML(n, st) {
+  return `<div class="rs-note" data-note="${esc(n.id)}"><div class="rs-note-text">${esc(n.text)}</div>
+    <div class="rs-note-meta">${n.author ? `<span class="muted small">${esc(n.author)}</span>` : ''}<span class="spacer"></span>
+      ${st.vote ? `<span class="rs-votes"><button class="btn small" data-do="unvote" aria-label="Retirer un vote">−</button><b>${n.votes}</b><button class="btn small" data-do="vote" aria-label="Ajouter un vote">+</button></span>` : ''}
+      ${st.columns.length > 1 ? '<button class="btn link small" data-do="move" title="Déplacer dans la colonne suivante" aria-label="Déplacer dans la colonne suivante">⇥</button>' : ''}
+      <button class="btn link small" data-do="del" title="Supprimer le post-it" aria-label="Supprimer le post-it">${ico('x')}</button></div></div>`;
+}
+
+function rsPostitsHTML(st) {
+  const notes = RS.s.notes.filter(n => n.stepId === st.id);
+  const sorted = list => RS.sort ? [...list].sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)) : list;
+  return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
+    <div class="rs-tools"><span class="muted">${plural(notes.length, 'post-it')}${st.vote ? ` · ${plural(st.votes, 'vote')} par personne` : ''}</span>
+      ${st.vote ? `<label class="row small" style="gap:6px"><input type="checkbox" id="rsSort" ${RS.sort ? 'checked' : ''}> Trier par votes</label>` : ''}</div>
+    <div class="rs-cols" style="--n:${st.columns.length}">${st.columns.map(c => `<section class="rs-col" data-col="${esc(c.id)}">
+      <h3>${c.emoji ? `<span class="rs-emoji">${esc(c.emoji)}</span> ` : ''}${esc(c.label)} <span class="muted small">${notes.filter(n => n.col === c.id).length}</span></h3>
+      <div class="rs-notes">${sorted(notes.filter(n => n.col === c.id)).map(n => rsNoteHTML(n, st)).join('')}</div>
+      <form class="rs-add" data-col="${esc(c.id)}"><input type="text" name="text" maxlength="300" placeholder="Nouveau post-it…" autocomplete="off" aria-label="Nouveau post-it, colonne ${esc(c.label)}" data-col-input="${esc(c.id)}">
+        <input type="text" name="author" maxlength="60" placeholder="Qui ? (facultatif)" value="${esc(RS.author)}" aria-label="Auteur du post-it" class="rs-author"><button class="btn primary">${ico('plus')}</button></form></section>`).join('')}</div>`;
+}
+
+function rsActionsHTML(st) {
+  const ideas = RS.s.notes.filter(n => !n.actionId).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)).slice(0, 8);
+  const colOf = n => { const sp = RS.s.steps.find(x => x.id === n.stepId); const c = sp && sp.columns.find(x => x.id === n.col); return c ? `${c.emoji || ''} ${c.label}`.trim() : ''; };
+  const mine = (active().actions || []).filter(x => x.sprintId === (RS.cur.id || 0) && x.createdAt >= RS.s.createdAt).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
+    <div class="rs-actions">
+      <section><h3>Idées de l’atelier <span class="muted small">(les plus votées d’abord)</span></h3>
+        ${ideas.length ? `<ul class="rs-ideas">${ideas.map(n => `<li data-note="${esc(n.id)}"><span>${esc(n.text)} <span class="muted small">· ${esc(colOf(n))}${n.votes ? ` · ${n.votes} vote${n.votes > 1 ? 's' : ''}` : ''}</span></span>
+          <button class="btn small" data-do="toaction">En faire une action</button></li>`).join('')}</ul>` : '<p class="muted">Aucune idée en attente : saisissez directement l’action ci-contre.</p>'}</section>
+      <section><h3>Actions décidées</h3>
+        <form id="rsAction" class="rs-action-form"><input type="text" name="text" required maxlength="300" placeholder="Nouvelle action…" aria-label="Libellé de l’action">
+          <input type="text" name="owner" maxlength="80" placeholder="Qui ?" aria-label="Responsable"><input type="date" name="due" min="${S.state.today}" aria-label="Échéance"><input type="hidden" name="note">
+          <button class="btn primary">${ico('plus')}Ajouter</button></form>
+        ${mine.length ? `<ul class="rs-ideas">${mine.map(x => `<li><span>${esc(x.text)}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}${x.due ? ` <span class="muted small">· pour le ${fmtShort(x.due)}</span>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Aucune action décidée pendant cette séance.</p>'}</section></div>`;
+}
+
+function rsRender() {
+  const s = RS.s, st = s.steps[RS.i], n = s.steps.length;
+  const body = st.kind === 'text' ? `<div class="rs-text"><h1>${esc(st.title)}</h1><p>${rsBr(st.text)}</p></div>`
+    : st.kind === 'data' ? `<h1 class="rs-h1">${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<div class="rs-data">${rsSlide(st.slide)}</div>`
+    : st.kind === 'postits' ? rsPostitsHTML(st) : rsActionsHTML(st);
+  RS.el.innerHTML = `<header class="rs-top">
+      <div class="rs-title"><span class="muted">${RS.i + 1} / ${n}</span> <b>${esc(st.kind === 'text' ? s.name : st.title)}</b></div>
+      <nav class="rs-dots" aria-label="Étapes">${s.steps.map((x, j) => `<button class="${j === RS.i ? 'on' : j < RS.i ? 'past' : ''}" data-go="${j}" title="${esc(x.title)}" aria-label="Étape ${j + 1} : ${esc(x.title)}"></button>`).join('')}</nav>
+      <div class="rs-timer ${st.minutes ? '' : 'off'}" aria-label="Minuteur"><span id="rsTime">0:00</span>
+        <button class="btn small" id="rsPlay" aria-label="Démarrer ou mettre en pause">${RS.running ? '⏸' : '▶'}</button><button class="btn small" id="rsReset" title="Remettre la durée prévue" aria-label="Remettre la durée prévue">↺</button><button class="btn small" id="rsPlus" title="Ajouter une minute" aria-label="Ajouter une minute">+1</button></div>
+      <button class="btn" id="rsExit">Terminer</button></header>
+    <main class="rs-body">${body}</main>
+    <footer class="rs-nav"><button class="btn" id="rsPrev" ${RS.i === 0 ? 'disabled' : ''}>← Précédent</button><span class="muted small">Flèches ← → pour naviguer · Espace : minuteur · Échap : terminer</span>
+      <button class="btn primary" id="rsNext" ${RS.i === n - 1 ? 'disabled' : ''}>Suivant →</button></footer>`;
+  rsTimerText();
+  rsBind(st);
+  if (RS.focus) { const f = $(`[data-col-input="${RS.focus}"]`, RS.el); if (f) f.focus(); RS.focus = ''; }
+}
+
+function rsBind(st) {
+  const el = RS.el;
+  $('#rsExit', el).addEventListener('click', retroStageClose);
+  $('#rsPrev', el).addEventListener('click', () => rsGo(-1));
+  $('#rsNext', el).addEventListener('click', () => rsGo(1));
+  $$('[data-go]', el).forEach(b => b.addEventListener('click', () => rsGo(Number(b.dataset.go) - RS.i)));
+  $('#rsPlay', el).addEventListener('click', rsToggleTimer);
+  $('#rsReset', el).addEventListener('click', () => { RS.secs = (st.minutes || 0) * 60; rsTimerText(); });
+  $('#rsPlus', el).addEventListener('click', () => { RS.secs += 60; rsTimerText(); });
+  const sid = RS.s.id, api2 = (m, p, b) => api(m, `/retro/sessions/${sid}${p}`, b);
+  if (st.kind === 'postits') {
+    $('#rsSort', el)?.addEventListener('change', e => { RS.sort = e.target.checked; rsRender(); });
+    $$('form.rs-add', el).forEach(f => f.addEventListener('submit', e => {
+      e.preventDefault();
+      const text = f.elements.text.value.trim(), col = f.dataset.col;
+      RS.author = f.elements.author.value;
+      if (!text) return;
+      run(async () => { RS.s.notes.push(await api2('POST', '/notes', { stepId: st.id, col, text, author: RS.author })); RS.focus = col; rsRender(); });
+    }));
+    $$('.rs-note', el).forEach(div => {
+      const id = div.dataset.note, note = RS.s.notes.find(x => x.id === id);
+      $$('[data-do]', div).forEach(b => b.addEventListener('click', () => run(async () => {
+        const k = b.dataset.do;
+        if (k === 'del') { await api2('DELETE', `/notes/${id}`); RS.s.notes = RS.s.notes.filter(x => x.id !== id); }
+        else {
+          const body = k === 'vote' ? { vote: 1 } : k === 'unvote' ? { vote: -1 } : { col: st.columns[(st.columns.findIndex(c => c.id === note.col) + 1) % st.columns.length].id };
+          Object.assign(note, await api2('PUT', `/notes/${id}`, body));
+        }
+        rsRender();
+      })));
+    });
+  }
+  if (st.kind === 'actions') {
+    const f = $('#rsAction', el);
+    $$('[data-do="toaction"]', el).forEach(b => b.addEventListener('click', () => {
+      const id = b.closest('li').dataset.note, note = RS.s.notes.find(x => x.id === id);
+      f.elements.text.value = note.text; f.elements.note.value = id; f.elements.text.focus();
+    }));
+    f.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = f.elements;
+      run(async () => {
+        const a = await api('POST', '/actions', { text: v.text.value, owner: v.owner.value, due: v.due.value, sprintId: RS.cur.id || 0, sprintName: RS.cur.name });
+        if (v.note.value) { const note = RS.s.notes.find(x => x.id === v.note.value); if (note) Object.assign(note, await api2('PUT', `/notes/${note.id}`, { actionId: a.id })); }
+        S.state = await api('GET', '/state');   // relu sans redessiner la page derrière le diaporama
+        RS.touched = true;
+        rsRender();
+        toast('Action ajoutée.');
+      });
+    });
+  }
+}

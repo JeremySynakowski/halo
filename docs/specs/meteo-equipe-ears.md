@@ -334,6 +334,19 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | SYN-10 | Événementielle | Quand des données sont reprises d'un autre poste, le système doit relire Jira sans attendre la prochaine échéance, et, avant chaque synchronisation Jira, reprendre d'abord ce qu'un autre poste a déjà enregistré. |
 | SYN-11 | Si / alors | Si le dossier est introuvable (OneDrive non démarré) ou si le fichier est illisible, alors le système doit l'indiquer sans perdre de données ; un fichier illisible est mis de côté avant d'être remplacé. |
 
+### 4.16 Animation de rétrospective (ANI)
+
+| ID | Type | Exigence |
+|---|---|---|
+| ANI-01 | Permanente | Le système doit proposer, dans l'onglet Rétrospective, une carte « Animer la rétrospective » listant les séances préparées pour le sprint affiché (nom, déroulé d'origine, nombre d'étapes, durée prévue, nombre de post-its) et permettant d'en créer, d'en animer, d'en modifier le déroulé et d'en supprimer. |
+| ANI-02 | Événementielle | Quand le Scrum Master crée une séance, le système doit lui faire choisir un déroulé parmi les formats prédéfinis (Start / Stop / Continue, Mad / Sad / Glad, 4L, Voilier, Météo) et ses propres déroulés, puis copier les étapes dans la séance : modifier la séance ne change pas le modèle, et inversement. |
+| ANI-03 | Permanente | Le système doit représenter un déroulé comme une suite d'au plus 30 étapes minutées (0 à 180 minutes) de quatre types : texte (consigne, brise-glace), données du sprint (objectif, chiffres, courbe météo, sujets en brouillard ou orage, tickets non terminés, impediments, actions des rétros précédentes), collecte de post-its (1 à 6 colonnes, vote par points facultatif) et décision des actions. |
+| ANI-04 | Événementielle | Quand le Scrum Master modifie un déroulé, le système doit lui permettre d'ajouter, de réordonner et de supprimer des étapes, de régler titre, durée, consigne, diapo ou colonnes, et d'enregistrer le résultat comme déroulé réutilisable de l'équipe. Le Scrum Master peut aussi personnaliser une copie d'un format prédéfini, modifier ou supprimer ses déroulés ; les séances déjà créées ne changent pas. |
+| ANI-05 | Événementielle | Quand le Scrum Master anime une séance, le système doit l'afficher en plein écran, une étape par diapo, avec navigation aux flèches du clavier ou aux boutons, repères d'avancement et minuteur de l'étape (démarrer, pause, remise à zéro, plus une minute ; le dépassement est affiché en rouge). |
+| ANI-06 | Événementielle | Quand le Scrum Master saisit un post-it dans une colonne, le système doit l'enregistrer immédiatement avec un auteur facultatif ; il doit permettre de le déplacer d'une colonne, de le supprimer, et, si le vote est activé, d'ajouter ou retirer des votes (jamais sous zéro) et de trier les post-its par votes. |
+| ANI-07 | Événementielle | Quand le Scrum Master anime l'étape de décision, le système doit présenter les idées de l'atelier, les plus votées d'abord, et lui permettre d'en faire des actions de rétrospective (libellé, responsable, échéance) rattachées au sprint, en gardant le lien entre le post-it et l'action. |
+| ANI-08 | Permanente | Le système doit inclure dans le PDF de la rétrospective les résultats des ateliers du sprint (post-its par colonne, les plus votés d'abord), sans les commandes d'animation, et enregistrer déroulés et séances par équipe, dans l'export JSON et la synchronisation entre postes. |
+
 ## 5. Exigences non fonctionnelles (NFR)
 
 | ID | Type | Exigence |
