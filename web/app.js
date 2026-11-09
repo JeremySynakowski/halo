@@ -47,8 +47,8 @@ const ICONS = {
 const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'} focusable="false">${ICONS[n] || ''}</svg>`;
 
 // Sous-onglets de l'onglet « Daily » : ce qui sert pendant le daily (et seul visible en mode présentation).
-const DAILY_VIEWS = [{ k: 'board', label: 'Tableau' }, { k: 'objectives', label: 'Objectifs' }, { k: 'team', label: 'Météo équipe' }];
-const S = { state: null, view: 'home', lastDaily: ['board', 'objectives', 'team'].includes(pref('dailyView', 'board')) ? pref('dailyView', 'board') : 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
+const DAILY_VIEWS = [{ k: 'board', label: 'Tableau' }, { k: 'objectives', label: 'Objectifs' }, { k: 'impediments', label: 'Impediments' }, { k: 'team', label: 'Météo équipe' }];
+const S = { state: null, view: 'home', lastDaily: ['board', 'objectives', 'impediments', 'team'].includes(pref('dailyView', 'board')) ? pref('dailyView', 'board') : 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -220,6 +220,7 @@ async function refresh() { await run(load); }
 
 // ---------- Structure générale ----------
 function active() { return S.state && S.state.active; }
+const openImpediments = a => (a.impediments || []).filter(x => !x.resolvedAt).length;
 
 function render() {
   if (!S.state.client) return renderOnboarding();
@@ -250,7 +251,7 @@ function render() {
       <button class="btn ghost icon cfg" id="quitBtn" title="Arrêter l'outil" aria-label="Quitter">${ico('power')}</button>
     </div>
   </header>
-  ${DAILY_VIEWS.some(v => v.k === S.view) ? `<nav class="subtabs" aria-label="Daily">${DAILY_VIEWS.map(v => `<button data-sv="${v.k}">${v.label}</button>`).join('')}</nav>` : ''}
+  ${DAILY_VIEWS.some(v => v.k === S.view) ? `<nav class="subtabs" aria-label="Daily">${DAILY_VIEWS.map(v => `<button data-sv="${v.k}">${v.label}${v.k === 'impediments' && openImpediments(a) ? ` <span class="count">${openImpediments(a)}</span>` : ''}</button>`).join('')}</nav>` : ''}
   <main id="main"></main>`;
   const topEl = $('header.top'); if (topEl) document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px'); // en-tête des colonnes collé sous l'en-tête
   if (S.presenting && !DAILY_VIEWS.some(v => v.k === S.view)) S.view = S.lastDaily;
@@ -268,7 +269,7 @@ function render() {
   $('#photoBtn').addEventListener('click', takePhoto);
   $('#themeBtn').addEventListener('click', () => { savePref('theme', THEMES[theme()].next); applyTheme(); render(); }); // redessine : les graphiques lisent les couleurs à l'affichage
   $('#quitBtn').addEventListener('click', quitApp);
-  ({ home: renderHome, board: renderBoard, team: renderTeam, objectives: renderObjectives, history: renderHistory, retro: () => renderHistory('retro'), settings: renderSettings })[S.view]();
+  ({ home: renderHome, board: renderBoard, team: renderTeam, objectives: renderObjectives, impediments: renderImpediments, history: renderHistory, retro: () => renderHistory('retro'), settings: renderSettings })[S.view]();
 }
 
 window.addEventListener('resize', () => { const t = $('header.top'); if (t) document.documentElement.style.setProperty('--top-h', t.offsetHeight + 'px'); });
@@ -1670,6 +1671,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
   return `<div class="card" style="margin-top:16px" id="retro">
     <div class="row" style="margin-bottom:12px"><h2>${ico('sprint')} Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}</span>
       <span class="spacer"></span><button class="btn" id="retroPdf">${ico('download')}PDF</button></div>
+    ${retroPrevActionsHTML(cur)}
     <div class="card" style="margin-bottom:12px"><h3>🎯 Objectif du sprint</h3>
       ${goalLinesList.length ? `<ul class="retro-list">${goalLinesList.map(l => { const o = goalObj(l); return `<li>${esc(l)} ${o ? achievedChip(o) || '<span class="muted small">en cours</span>' : ''}</li>`; }).join('')}</ul>` : '<p class="muted small">Aucun objectif saisi dans Jira pour ce sprint.</p>'}
       ${otherObjs.length ? `<h3 style="margin-top:12px">Autres objectifs de l'équipe</h3><ul class="retro-list">${otherObjs.map(o => `<li>${esc(o.title)} ${achievedChip(o) || '<span class="muted small">en cours</span>'}</li>`).join('')}</ul>` : ''}</div>
@@ -1691,6 +1693,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
           <span class="muted">· ${j.bad} jour(s) en brouillard ou orage${j.s.revisionCount ? ` · 📅 révisée ${j.s.revisionCount}×` : ''}</span></div></li>`).join('')}</ul>`
           : '<p class="muted small">Aucun sujet n\'est passé par le brouillard ou l\'orage.</p>'}</div>
       ${epicRetroHTML(rows, ps, isCurrentSprint)}
+      ${retroImpedimentsHTML(cur, isCurrentSprint)}
       <div><h3>${isCurrentSprint ? 'Comparaison avec les sprints précédents' : 'Sujets non terminés à la fin du sprint'}</h3>
         ${isCurrentSprint ? '' : open.length ? `<ul class="retro-list">${open.map(s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${s.out ? ' ' + OUT_TAG : ''}</li>`).join('')}</ul>` : '<p class="muted small">Tous les sujets suivis ont été terminés. 🎉</p>'}
         ${!isCurrentSprint ? '<h3 style="margin-top:20px">Comparaison avec les autres sprints</h3>' : ''}
@@ -1699,6 +1702,8 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
           <td>${x.mean == null ? '—' : `${W[avgWeather(x.mean)].i} ${fmtAvg(x.mean)}`}</td>
           <td>${x.done} / ${x.tracked}</td><td>${velocityCell(sp)}</td><td>${x.revised}</td><td>${x.alerts}</td></tr>`).join('')}</tbody></table></div></div>
     </div>
+    ${retroNewActionsHTML(cur)}
+    ${retroDoneActionsHTML()}
   </div>`;
 }
 
@@ -1779,6 +1784,7 @@ async function renderHistory(mode = 'history') {
   if (isRetro) {
     $('#main').innerHTML = `<div class="row" style="margin-bottom:4px"><select id="hs" style="width:auto" aria-label="Sprint">${sprints.map(s => `<option value="${esc(s.k)}" ${s.k === cur.k ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>${retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows)}`;
     $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
+    bindRetroActions(cur);
     $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
     return;
   }

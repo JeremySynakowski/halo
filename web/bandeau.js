@@ -86,13 +86,30 @@ const BD_RULES = [
     const n = c.a.subjects.filter(s => s.status === 'actif' && !isDone(s) && (s.alerts || []).some(x => !x.resolvedAt)).length;
     return n ? bdRem('alerts', c.sprintId, { text: `${plural(n, 'alerte')} ouverte${n > 1 ? 's' : ''} à suivre`, sub: 'Sujets en cours avec une alerte non résolue.', go: bdGo('alerts', 'Voir') }) : null;
   } },
+  // Impediments ouverts : ceux qui durent (3 jours ouvrés ou plus) remontent en tête de la liste
+  { id: 'impediments', test: c => {
+    const open = (c.a.impediments || []).filter(x => !x.resolvedAt);
+    if (!open.length) return null;
+    const old = open[0], stale = open.filter(x => x.stale).length;   // triés du plus ancien au plus récent par le serveur
+    return bdRem('impediments', c.sprintId, { text: `${plural(open.length, 'impediment')} ouvert${open.length > 1 ? 's' : ''}${stale ? `, dont ${stale} depuis plus de ${STALE_DAYS_UI} jours` : ''}`,
+      sub: `Le plus ancien : « ${esc(old.text)} » (${ageLabel(old.ageDays)}).`, due: stale ? c.t : '', go: bdGo('impediments', 'Voir') });
+  } },
+  // Actions de rétrospective encore ouvertes (échéance dépassée : en retard)
+  { id: 'actions', test: c => {
+    const open = (c.a.actions || []).filter(x => x.status === 'open');
+    if (!open.length) return null;
+    const dues = open.filter(x => x.due).map(x => x.due).sort(), late = open.filter(x => x.due && x.due < c.t).length;
+    return bdRem('actions', c.sprintId, { text: `${plural(open.length, 'action')} de rétrospective à suivre${late ? `, dont ${late} en retard` : ''}`,
+      sub: dues.length ? `Prochaine échéance : ${bdShort(dues[0])}.` : 'Aucune échéance fixée.', due: dues[0] || '', go: bdGo('retro', 'Voir') });
+  } },
   // Préparer la rétrospective : de 3 jours ouvrés avant la rétro (dernier jour du sprint) jusqu'à la rétro
   { id: 'retro', test: c => {
     const sp = c.a.sprint;
     if (!sp || !sp.end || sp.state === 'closed') return null;
     const retro = bdRetroDate(sp.end);
     if (c.t > retro || c.t < bdWorkdaysBefore(retro, 3)) return null;
-    return bdRem('retro', sp.id, { text: 'Préparer la rétrospective', sub: `Rétrospective le ${bdShort(retro)}, dernier jour du ${esc(sp.name)}.`, due: retro });
+    const n = (c.a.actions || []).filter(x => x.status === 'open').length;
+    return bdRem('retro', sp.id, { text: 'Préparer la rétrospective', sub: `Rétrospective le ${bdShort(retro)}, dernier jour du ${esc(sp.name)}${n ? ` · ${plural(n, 'action')} précédente${n > 1 ? 's' : ''} à relire` : ''}.`, due: retro });
   } },
   // Fin du sprint : le dernier jour ouvré et la veille
   { id: 'end', test: c => {
@@ -207,6 +224,8 @@ async function bdReload(a, msg, focus) {
 function bdGoto(act) {
   if (act === 'photo') return $('#photoBtn').click();
   if (act === 'team') { S.view = 'team'; return render(); }
+  if (act === 'impediments') { S.view = 'impediments'; return render(); }
+  if (act === 'retro') { S.view = 'retro'; return render(); }
   if (act === 'alerts') { S.view = 'board'; S.filter = 'alerte'; return render(); }
   if (act === 'suggest') { S.view = 'board'; render(); const el = $('.banner.suggest'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 }

@@ -302,6 +302,20 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | JIR-22 | Si / alors | Si la fin estimée d'une epic du sprint dépasse sa date d'échéance Jira, ou si cette échéance est passée alors que l'epic n'est pas terminée, alors le système doit le signaler sur la ligne de l'epic au tableau, dans le bandeau « À évoquer au daily » (signalement qui peut être ignoré pour la journée), dans la synthèse du jour et dans la rétrospective. |
 | JIR-23 | Permanente | Le système doit afficher l'évolution du périmètre de chaque epic (nombre d'US, bugs et enablers) depuis la première photo du sprint : au survol de sa barre d'avancement et dans la rétrospective. |
 
+### 4.14 Suivi entre les sprints : actions de rétrospective et impediments (SUI)
+
+| ID | Type | Exigence |
+|---|---|---|
+| SUI-01 | Événementielle | Quand le Scrum Master ajoute une action dans la rétrospective d'un sprint, le système doit l'enregistrer avec son libellé (obligatoire), un responsable, une échéance facultative et le sprint d'origine. |
+| SUI-02 | Tant que | Tant qu'une action n'est ni faite ni abandonnée, le système doit la conserver ouverte d'un sprint à l'autre et la signaler en retard une fois son échéance dépassée. |
+| SUI-03 | Événementielle | Quand le Scrum Master ouvre la rétrospective d'un sprint, le système doit afficher en tête les actions décidées aux rétrospectives précédentes, les ouvertes d'abord, avec leur état et le nombre d'actions encore ouvertes. |
+| SUI-04 | Événementielle | Quand le Scrum Master marque une action comme faite ou abandonnée, le système doit enregistrer la date de clôture ; quand il la rouvre, le système doit effacer cette date. |
+| SUI-05 | Permanente | Le système doit rappeler dans le bandeau « À faire » les actions de rétrospective ouvertes, afficher leur échéance parmi les prochaines échéances de l'Accueil, et indiquer, dans le rappel « Préparer la rétrospective », combien d'actions précédentes sont à relire. |
+| SUI-06 | Événementielle | Quand le Scrum Master enregistre un impediment, le système doit exiger un libellé et enregistrer un responsable, un ticket Jira facultatif (de la forme PAY-12) et une date d'ouverture (aujourd'hui par défaut, jamais dans le futur). |
+| SUI-07 | Tant que | Tant qu'un impediment n'est pas levé, le système doit afficher son âge en jours ouvrés et le signaler dès 3 jours ouvrés ; à sa levée, l'âge est figé et le Scrum Master peut noter comment il a été levé. |
+| SUI-08 | Permanente | Le système doit présenter les impediments dans un sous-onglet « Impediments » du Daily (visible en mode présentation, avec le nombre d'impediments ouverts), dans une carte de l'Accueil, dans le bandeau « À faire » et dans la rétrospective du sprint. |
+| SUI-09 | Permanente | Le système doit exclure du PDF de la rétrospective les formulaires et boutons de saisie des actions, et inclure les actions et impediments dans la sauvegarde JSON de l'équipe. |
+
 ## 5. Exigences non fonctionnelles (NFR)
 
 | ID | Type | Exigence |

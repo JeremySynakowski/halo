@@ -10,6 +10,7 @@ const { team, cleanTodo } = require('./store');
 const L = require('./logic');
 const TDT = require('./tourdetable');
 const OBJ = require('./objectifs');
+const SUI = require('./suivi');
 
 const APP_SIGNATURE = 'meteo-equipe';
 const SESSION_COOKIE = 'meteo_session';
@@ -98,6 +99,12 @@ class App {
     r('POST', '/api/objectives/import', this.importObjectives);
     r('PUT', '/api/objectives/{id}', this.updateObjective);
     r('DELETE', '/api/objectives/{id}', this.deleteObjective);
+    r('POST', '/api/actions', this.createAction);
+    r('PUT', '/api/actions/{id}', this.updateAction);
+    r('DELETE', '/api/actions/{id}', this.deleteAction);
+    r('POST', '/api/impediments', this.createImpediment);
+    r('PUT', '/api/impediments/{id}', this.updateImpediment);
+    r('DELETE', '/api/impediments/{id}', this.deleteImpediment);
     r('POST', '/api/import/tour-de-table', this.importTourDeTable);
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
@@ -133,6 +140,7 @@ class App {
       this.json(res, 200, out);
     } catch (e) {
       if (e instanceof HttpError) return this.json(res, e.status, { error: e.message });
+      if (e instanceof SUI.InvalidInput) return this.json(res, 400, { error: e.message });
       console.error(e);
       this.json(res, 500, { error: 'Erreur interne : ' + e.message });
     }
@@ -313,7 +321,7 @@ class App {
     out.active = {
       prevWeather, moveRef, velocity: t.velocity || null, sprintVelocities: t.sprintVelocities || {}, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
-      members: t.members || [], objectives: this.objectivesView(t, prev), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
+      members: t.members || [], objectives: this.objectivesView(t, prev), actions: t.actions || [], impediments: this.impedimentsView(t, today), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };
     return out;
   }
@@ -873,6 +881,71 @@ class App {
     const { t } = this.ctx();
     this.objective(t, params.id);
     t.objectives = t.objectives.filter(o => o.id !== params.id);
+    this.save();
+    return { ok: true };
+  }
+
+  // ---------- actions de rétrospective et impediments ----------
+
+  // Impediments triés (ouverts d'abord, les plus anciens en tête), avec leur âge en jours ouvrés.
+  impedimentsView(t, today) {
+    return SUI.sortImpediments(t.impediments || []).map(x => ({ ...x, ageDays: SUI.impedimentAge(x, today), stale: SUI.isStaleImpediment(x, today) }));
+  }
+
+  actionItem(t, id) {
+    const x = (t.actions || []).find(y => y.id === id);
+    if (!x) throw notFound('Action introuvable.');
+    return x;
+  }
+
+  impedimentItem(t, id) {
+    const x = (t.impediments || []).find(y => y.id === id);
+    if (!x) throw notFound('Impediment introuvable.');
+    return x;
+  }
+
+  createAction({ body }) {
+    const { t } = this.ctx();
+    const a = SUI.createAction(body, L.dateStr(new Date()));
+    (t.actions = t.actions || []).push(a);
+    this.save();
+    return a;
+  }
+
+  updateAction({ params, body }) {
+    const { t } = this.ctx();
+    const a = SUI.updateAction(this.actionItem(t, params.id), body, L.dateStr(new Date()));
+    this.save();
+    return a;
+  }
+
+  deleteAction({ params }) {
+    const { t } = this.ctx();
+    this.actionItem(t, params.id);
+    t.actions = t.actions.filter(a => a.id !== params.id);
+    this.save();
+    return { ok: true };
+  }
+
+  createImpediment({ body }) {
+    const { t } = this.ctx();
+    const x = SUI.createImpediment({ sprintId: t.sprint && t.sprint.id, sprintName: t.sprint && t.sprint.name, ...body }, L.dateStr(new Date()));
+    (t.impediments = t.impediments || []).push(x);
+    this.save();
+    return x;
+  }
+
+  updateImpediment({ params, body }) {
+    const { t } = this.ctx();
+    const x = SUI.updateImpediment(this.impedimentItem(t, params.id), body, L.dateStr(new Date()));
+    this.save();
+    return x;
+  }
+
+  deleteImpediment({ params }) {
+    const { t } = this.ctx();
+    this.impedimentItem(t, params.id);
+    t.impediments = t.impediments.filter(x => x.id !== params.id);
     this.save();
     return { ok: true };
   }
