@@ -574,6 +574,7 @@ function renderBoard() {
         : `<p class="muted" style="margin:8px 0 0">${S.state.weekend ? 'Pas de photo le week-end.' : 'Pas encore prise : cliquez sur « Photo du jour » à la fin du daily.'}</p>`}</div>
     </div>
     ${a.burndown ? `<div class="card" style="margin-bottom:16px"><h3>Burndown du sprint</h3>${burndownHTML(a.burndown, a.velocity)}</div>` : ''}
+    ${boardFollowHTML(a, today)}
     <div class="card">
       <div class="row" style="margin-bottom:10px">
         <h2>Sujets du sprint</h2><span class="muted small">(${list.length})</span>
@@ -650,6 +651,7 @@ function renderBoard() {
   $('#emptySync')?.addEventListener('click', () => doSync(false));
   $('#emptyAdd')?.addEventListener('click', () => $('#addSubject').click());
   $('#typesBtn3')?.addEventListener('click', chooseTypes);
+  bindBoardFollow();
   let kpTimer;
   $('#kp').addEventListener('input', e => {
     clearTimeout(kpTimer);
@@ -1684,6 +1686,61 @@ function velocityCell(sp) {
   return v == null ? '—' : `${String(v).replace('.', ',')} pt${v > 1 ? 's' : ''}`;
 }
 
+// Sprints Jira de l'équipe (sauf ceux à venir), pour pouvoir ouvrir la rétrospective d'un sprint sans photo.
+async function retroJiraSprints() {
+  const id = active().teamInfo.id;
+  let list = S.sprints[id];
+  if (!list) { try { list = S.sprints[id] = await api('GET', '/sprints'); } catch (e) { return []; } }   // Jira injoignable : sprints avec photos seulement
+  return list.filter(x => x.state !== 'future');
+}
+// Sprints avec photos + sprints Jira sans photo, du plus récent au plus ancien (les identifiants Jira croissent avec le temps).
+function mergeRetroSprints(photoSprints, jira) {
+  const out = photoSprints.map(s => ({ ...s }));
+  for (const j of jira) if (!out.some(s => s.id === j.id)) out.push({ k: `${j.id}|${j.name}`, id: j.id, name: j.name, jira: j });
+  return out.sort((a, b) => (b.id || 0) - (a.id || 0));
+}
+const retroSprintSelect = (sprints, cur) => `<select id="hs" style="width:auto" aria-label="Sprint">${sprints.map(s => `<option value="${esc(s.k)}" ${s.k === cur.k ? 'selected' : ''}>${esc(s.name)}${s.jira ? ' — sans photo' : ''}</option>`).join('')}</select>`;
+
+// Rétrospective d'un sprint sans photo du jour : pas de météo, mais ce que Jira a permis d'enregistrer
+// (tickets terminés ou non, points, vélocité) et le suivi de Halo (actions, impediments).
+async function renderRetroSansPhoto(cur, sprints) {
+  const a = active(), isCurrent = !!(a.sprint && a.sprint.id === cur.id);
+  const meta = cur.jira || (S.sprints[a.teamInfo.id] || []).find(x => x.id === cur.id) || (isCurrent ? a.sprint : {}) || {};
+  let data;
+  try { data = await api('GET', `/sprint-subjects?id=${cur.id}`); } catch (e) { return toast(e.message, true); }
+  // Un ticket fini après la fin de ce sprint (reporté, puis terminé au sprint suivant) n'était pas terminé à son terme.
+  const rows = data.subjects.map(s => ({ ...s, done: s.done && (!s.closedAt || !meta.end || s.closedAt <= meta.end) }));
+  const done = rows.filter(s => s.done), open = rows.filter(s => !s.done);
+  const pts = list => list.reduce((n, s) => n + (Number(s.points) || 0), 0);
+  const tile = (title, big, sub) => `<div class="card"><h3>${title}</h3><div class="big">${big}</div><div class="muted small">${sub}</div></div>`;
+  const state = { active: 'sprint en cours', closed: 'sprint terminé' }[meta.state] || '';
+  const goalLines = String(meta.goal || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•–]|\d+[.)])\s*/, '').trim()).filter(Boolean);
+  const line = s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) + ' ' : ''}${esc(s.title)}${s.points != null ? ` <span class="muted small">· ${s.points} pt${s.points > 1 ? 's' : ''}</span>` : ''}${!s.done && s.jiraStatus ? ` <span class="muted small">· ${esc(s.jiraStatus)}</span>` : ''}</li>`;
+  const velocity = data.points != null ? data.points : (done.length ? pts(done) : null);
+  $('#main').innerHTML = `<div class="row" style="margin-bottom:4px">${retroSprintSelect(sprints, cur)}</div>
+  <div class="card" style="margin-top:16px" id="retro">
+    <div class="row" style="margin-bottom:12px"><h2>${ico('sprint')} Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${state ? ' · ' + state : ''}${meta.start ? ` · ${fmtShort(meta.start)} → ${fmtShort(meta.end)}` : ''}</span>
+      <span class="spacer"></span><button class="btn" id="retroPdf">${ico('download')}PDF</button></div>
+    <div class="banner" style="margin-bottom:12px">Aucune photo du jour n'a été prise pendant ce sprint : la météo de l'équipe et des sujets n'est pas disponible. Les tickets ci-dessous viennent de Jira, tels qu'ils étaient à la dernière synchronisation.</div>
+    ${retroActionsHTML(cur)}
+    ${goalLines.length ? `<div class="card" style="margin-bottom:12px"><h3>🎯 Objectif du sprint</h3><ul class="retro-list">${goalLines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
+    ${rows.length ? `<div class="summary retro-tiles">
+      ${tile('Sujets terminés', `${done.length} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done.length) / rows.length)} % des tickets du sprint`)}
+      ${tile('Vélocité', velocity == null ? '—' : `${String(velocity).replace('.', ',')} <span class="muted small">pt${velocity > 1 ? 's' : ''}</span>`, data.points != null ? 'points terminés (Jira)' : 'points des tickets terminés')}
+      </div>
+      <div class="retro-sections">
+        <div><h3>Tickets terminés <span class="muted">(${done.length})</span></h3>${done.length ? `<ul class="retro-list">${done.map(line).join('')}</ul>` : '<p class="muted small">Aucun ticket terminé.</p>'}</div>
+        <div><h3>Tickets non terminés <span class="muted">(${open.length})</span></h3>${open.length ? `<ul class="retro-list">${open.map(line).join('')}</ul>` : '<p class="muted small">Tous les tickets ont été terminés. 🎉</p>'}</div>
+        ${retroImpedimentsHTML(cur, isCurrent)}
+      </div>`
+      : `<p class="muted">Aucun ticket de ce sprint n'est enregistré dans Halo : il n'a jamais été chargé. Choisissez-le dans les Paramètres (Sprint affiché) pour le synchroniser, puis revenez ici.</p>
+      <div class="retro-sections">${retroImpedimentsHTML(cur, isCurrent)}</div>`}
+  </div>`;
+  $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
+  bindRetroActions(cur);
+  $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
+}
+
 function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []) {
   const goal = isCurrentSprint ? (active().sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean);
   const norm = t => String(t || '').trim().toLowerCase();
@@ -1767,13 +1824,18 @@ async function renderHistory(mode = 'history') {
   $('#main').innerHTML = `<p class="muted">⏳ Chargement ${isRetro ? 'de la rétrospective' : 'de l\'historique'}…</p>`;
   let photos;
   try { photos = await api('GET', '/photos'); } catch (e) { return toast(e.message, true); }
-  if (!photos.length) { $('#main').innerHTML = `<div class="card"><h2>${isRetro ? 'Rétrospective' : 'Historique'}</h2>${emptyHTML('Aucune photo pour l\'instant : prenez la première à la fin du prochain daily.', '<button class="btn" id="emptyBoard">Aller au tableau</button>')}</div>`; $('#emptyBoard').addEventListener('click', () => { S.view = S.lastDaily; render(); }); return; }
-  const sprints = [];
-  photos.forEach(p => { const k = `${p.sprintId}|${p.sprintName}`; if (!sprints.find(s => s.k === k)) sprints.push({ k, id: p.sprintId, name: p.sprintName }); });
-  sprints.reverse();
-  if (!S.historySprint || !sprints.find(s => s.k === S.historySprint)) S.historySprint = sprints[0].k;
+  // La rétrospective propose aussi les sprints Jira de l'équipe qui n'ont pas de photo (voir renderRetroSansPhoto).
+  const jiraSprints = isRetro ? await retroJiraSprints() : [];
+  if (!photos.length && !jiraSprints.length) { $('#main').innerHTML = `<div class="card"><h2>${isRetro ? 'Rétrospective' : 'Historique'}</h2>${emptyHTML('Aucune photo pour l\'instant : prenez la première à la fin du prochain daily.', '<button class="btn" id="emptyBoard">Aller au tableau</button>')}</div>`; $('#emptyBoard').addEventListener('click', () => { S.view = S.lastDaily; render(); }); return; }
+  const photoSprints = [];
+  photos.forEach(p => { const k = `${p.sprintId}|${p.sprintName}`; if (!photoSprints.find(s => s.k === k)) photoSprints.push({ k, id: p.sprintId, name: p.sprintName }); });
+  photoSprints.reverse();
+  const sprints = isRetro ? mergeRetroSprints(photoSprints, jiraSprints) : photoSprints;
+  // Par défaut : le sprint avec photos le plus récent (sinon le plus récent tout court).
+  if (!S.historySprint || !sprints.find(s => s.k === S.historySprint)) S.historySprint = (photoSprints[0] || sprints[0]).k;
   const cur = sprints.find(s => s.k === S.historySprint);
   const ps = photos.filter(p => `${p.sprintId}|${p.sprintName}` === cur.k);
+  if (isRetro && !ps.length) return renderRetroSansPhoto(cur, sprints);
   const byDate = Object.fromEntries(ps.map(p => [p.date, p]));
   let dates = ps.map(p => p.date);
   if (a.sprint && a.sprint.id === cur.id && a.sprint.start) {
@@ -1811,7 +1873,7 @@ async function renderHistory(mode = 'history') {
   const objRows = [...objMap.values()];
   const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
   if (isRetro) {
-    $('#main').innerHTML = `<div class="row" style="margin-bottom:4px"><select id="hs" style="width:auto" aria-label="Sprint">${sprints.map(s => `<option value="${esc(s.k)}" ${s.k === cur.k ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>${retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows)}`;
+    $('#main').innerHTML = `<div class="row" style="margin-bottom:4px">${retroSprintSelect(sprints, cur)}</div>${retroHTML(cur, ps, rows, photos, photoSprints, isCurrentSprint, objRows)}`;
     $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
     bindRetroActions(cur);
     $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));

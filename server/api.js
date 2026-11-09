@@ -108,6 +108,7 @@ class App {
     r('POST', '/api/import/tour-de-table', this.importTourDeTable);
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
+    r('GET', '/api/sprint-subjects', this.sprintSubjects);
     r('GET', '/api/export.json', this.exportJSON);
     r('GET', '/api/export.csv', this.exportCSV);
   }
@@ -985,6 +986,22 @@ class App {
     // (l'export de sauvegarde garde les données brutes).
     return (t.photos || []).filter(p => !p.replaced && (!id || p.id === id)).sort((a, b) => (a.date < b.date ? -1 : 1))
       .map(p => ({ ...p, subjects: (p.subjects || []).filter(s => !L.isSubtaskType(s.jiraType)) }));
+  }
+
+  // Tickets enregistrés pour un sprint donné (rétrospective d'un sprint sans photo) : ceux que la synchronisation a
+  // rattachés à ce sprint, avec leur état à la dernière synchronisation, et sa vélocité si elle est connue.
+  sprintSubjects({ query }) {
+    const { t } = this.ctx();
+    const id = Number(query.get('id'));
+    if (!id) throw bad('Sprint inconnu.');
+    const subjects = (t.subjects || [])
+      .filter(s => (s.sprintIds || []).includes(id) && s.status !== 'archive' && L.shownType(s, t) && !L.isSubtaskType(s.jiraType))
+      .sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9))
+      .map(s => ({ id: s.id, jiraKey: s.jiraKey || '', jiraType: s.jiraType || '', jiraUrl: s.jiraUrl || '', title: s.title, jiraStatus: s.jiraStatus || '',
+        points: s.jiraPoints ?? null, done: L.isDone(s), closedAt: (s.jiraDone && s.jiraClosedAt) || s.closedAt || '',
+        epic: s.jiraEpic ? { key: s.jiraEpic.key, summary: s.jiraEpic.summary || '' } : null }));
+    const v = (t.sprintVelocities || {})[id];
+    return { subjects, points: v == null ? null : v };
   }
 
   // ---------- export (sauvegarde du Scrum Master) ----------

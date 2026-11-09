@@ -74,7 +74,7 @@ function renderImpediments() {
     $$('[data-f]', tr).forEach(el => el.addEventListener('change', e => put({ [el.dataset.f]: e.target.value })));
     $('[data-do="resolve"]', tr)?.addEventListener('click', () => resolveImpediment(x, put));
     $('[data-do="reopen"]', tr)?.addEventListener('click', () => put({ resolved: false }));
-    $('[data-do="del"]', tr).addEventListener('click', async () => {
+    $('[data-do="del"]', tr)?.addEventListener('click', async () => {
       if (await confirmBox('Supprimer l’impediment', `« ${esc(x.text)} » sera retiré du registre.`, 'Supprimer', true)) {
         run(async () => { await api('DELETE', `/impediments/${id}`); await load(); });
       }
@@ -122,11 +122,12 @@ function actionList(list, today, empty) {
   return list.length ? `<ul class="act-list">${list.map(x => actionRow(x, today)).join('')}</ul>` : `<p class="muted small">${empty}</p>`;
 }
 
-// Une seule carte pour toutes les actions : en cours (de tous les sprints, les plus urgentes d'abord), formulaire
+// Une seule carte pour toutes les actions : en cours (celles décidées jusqu'à ce sprint, les plus urgentes d'abord), formulaire
 // d'ajout pour ce sprint, puis réalisées (figées). Placée en tête de la rétrospective : on y relit ce qui avait été
 // décidé, puis on y ajoute les nouvelles actions.
 function retroActionsHTML(cur) {
-  const today = S.state.today, all = active().actions || [];
+  // Rétro d'un sprint passé : seulement ce qui a été décidé à cette rétro ou avant (pas les actions décidées aux rétros suivantes).
+  const today = S.state.today, all = (active().actions || []).filter(x => !cur.id || !x.sprintId || x.sprintId <= cur.id);
   const open = all.filter(x => x.status === 'open').sort((p, q) => (p.due || '9999').localeCompare(q.due || '9999') || (p.createdAt < q.createdAt ? -1 : 1));
   const done = all.filter(x => x.status !== 'open').sort((p, q) => (q.closedAt || '').localeCompare(p.closedAt || '') || (p.createdAt < q.createdAt ? 1 : -1));
   const made = done.filter(x => x.status === 'done').length, dropped = done.length - made, late = open.filter(x => x.due && x.due < today).length;
@@ -142,6 +143,60 @@ function retroActionsHTML(cur) {
       <label class="field" style="margin:0"><span>Échéance</span><input type="date" name="due" min="${today}"></label>
       <button class="btn primary">${ico('plus')}Ajouter l’action</button></form>
     ${done.length ? `<h4 class="act-sub">Réalisées <span class="muted">(${done.length})</span></h4><ul class="act-list">${done.map(closedActionRow).join('')}</ul>` : ''}</div>`;
+}
+
+// Tableau du Daily : les actions de rétrospective encore ouvertes (de tous les sprints), pour ne pas les perdre de vue
+// pendant le sprint. Visible en présentation (sans le bouton « Faite »). Rien n'est affiché s'il n'y en a aucune.
+const BOARD_ACTIONS_MAX = 8;
+function boardActionsHTML(a, today) {
+  const open = (a.actions || []).filter(x => x.status === 'open')
+    .sort((p, q) => (p.due || '9999').localeCompare(q.due || '9999') || (p.createdAt < q.createdAt ? -1 : 1));
+  if (!open.length) return '';
+  const late = open.filter(x => x.due && x.due < today).length, shown = open.slice(0, BOARD_ACTIONS_MAX);
+  const when = x => !x.due ? '<span class="muted">sans échéance</span>' : x.due < today ? `<span class="chip late">${ico('warn')}En retard · ${fmtShort(x.due)}</span>` : `<span class="muted">${bdUntil(x.due, today) === 0 ? 'aujourd’hui' : bdUntil(x.due, today) === 1 ? 'demain' : fmtShort(x.due)}</span>`;
+  return `<div class="card board-actions" id="boardActions">
+    <div class="row" style="margin-bottom:4px"><h3>${ico('idea')} Actions de rétrospective en cours <span class="muted">(${open.length}${late ? `, dont ${late} en retard` : ''})</span></h3>
+      <span class="spacer"></span><button class="btn link small cfg" data-ba="retro">Voir la rétrospective</button></div>
+    <ul class="ba-list">${shown.map(x => `<li data-ba-id="${esc(x.id)}"><span class="ba-when">${when(x)}</span>
+      <span class="ba-what">${esc(x.text)}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}${x.sprintName ? ` <span class="muted small">· rétro du ${esc(x.sprintName)}</span>` : ''}</span>
+      <button class="btn small ach-btn cfg" data-ba="done" title="Marquer l’action comme faite" aria-label="Marquer l’action « ${esc(x.text)} » comme faite">${ico('check')}Faite</button></li>`).join('')}</ul>
+    ${open.length > shown.length ? `<p class="muted small" style="margin:6px 0 0">+ ${open.length - shown.length} autre${open.length - shown.length > 1 ? 's' : ''} dans la rétrospective.</p>` : ''}</div>`;
+}
+// Tableau du Daily : les impediments ouverts, les plus anciens d'abord, pour les avoir sous les yeux pendant le daily.
+// Visible en présentation (sans les boutons). Rien n'est affiché s'il n'y en a aucun.
+function boardImpedimentsHTML(a) {
+  const open = (a.impediments || []).filter(x => !x.resolvedAt);   // triés du plus ancien au plus récent par le serveur
+  if (!open.length) return '';
+  const stale = open.filter(x => x.stale).length, shown = open.slice(0, BOARD_ACTIONS_MAX);
+  return `<div class="card board-impediments" id="boardImpediments">
+    <div class="row" style="margin-bottom:4px"><h3>${ico('warn')} Impediments ouverts <span class="muted">(${open.length}${stale ? `, dont ${stale} depuis plus de ${STALE_DAYS_UI} jours` : ''})</span></h3>
+      <span class="spacer"></span><button class="btn link small cfg" data-bi="all">Voir les impediments</button></div>
+    <ul class="ba-list">${shown.map(x => `<li data-bi-id="${esc(x.id)}"><span class="ba-when">${impAgeChip(x)}</span>
+      <span class="ba-what">${esc(x.text)}${x.key ? ' ' + impKey(x, a) : ''}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}</span>
+      <button class="btn small ach-btn cfg" data-bi="resolve" title="Marquer l’impediment comme levé" aria-label="Marquer l’impediment « ${esc(x.text)} » comme levé">${ico('check')}Levé</button></li>`).join('')}</ul>
+    ${open.length > shown.length ? `<p class="muted small" style="margin:6px 0 0">+ ${open.length - shown.length} autre${open.length - shown.length > 1 ? 's' : ''} dans l’onglet Impediments.</p>` : ''}</div>`;
+}
+// Cartes de suivi du tableau (impediments, puis actions de rétro), côte à côte quand la place le permet.
+function boardFollowHTML(a, today) {
+  const html = boardImpedimentsHTML(a) + boardActionsHTML(a, today);
+  return html ? `<div class="board-follow">${html}</div>` : '';
+}
+function bindBoardFollow() {
+  const a = active();
+  $('#boardActions')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-ba]');
+    if (!b) return;
+    if (b.dataset.ba === 'retro') { S.view = 'retro'; return render(); }
+    const id = b.closest('li').dataset.baId;
+    run(async () => { await api('PUT', `/actions/${id}`, { status: 'done' }); toast('Action marquée comme faite.'); await load(); });
+  });
+  $('#boardImpediments')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-bi]');
+    if (!b) return;
+    if (b.dataset.bi === 'all') { S.view = 'impediments'; return render(); }
+    const id = b.closest('li').dataset.biId, x = (a.impediments || []).find(y => y.id === id);
+    if (x) resolveImpediment(x, body => run(async () => { await api('PUT', `/impediments/${id}`, body); await load(); }));
+  });
 }
 
 // Impediments du sprint affiché : ceux ouverts pendant ce sprint (et, pour le sprint en cours, tous les ouverts).

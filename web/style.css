@@ -474,3 +474,12 @@ tr.frozen td, .act.frozen { color: var(--muted); }
 .act-done > summary, .imp-done > summary { cursor: pointer; }
 .act-done[open] > summary { margin-bottom: 4px; }
 .act-sub { margin: 14px 0 0; font-size: var(--t-md); font-weight: 600; }
+.ba-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.ba-list li { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+.ba-list li:first-child { border-top: none; }
+.ba-when { font-size: var(--t-sm); white-space: nowrap; }
+.ba-what { overflow-wrap: anywhere; }
+@media (max-width: 700px) { .ba-list li { grid-template-columns: minmax(0, 1fr) auto; } .ba-when { display: none; } }
+
+.board-follow { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 16px; align-items: start; }
+.board-impediments { border-left: 3px solid var(--warn); }
