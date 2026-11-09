@@ -122,38 +122,26 @@ function actionList(list, today, empty) {
   return list.length ? `<ul class="act-list">${list.map(x => actionRow(x, today)).join('')}</ul>` : `<p class="muted small">${empty}</p>`;
 }
 
-// Ouverture de la rétrospective : ce qui avait été décidé aux rétros précédentes et où ça en est.
-function retroPrevActionsHTML(cur) {
-  const today = S.state.today, prev = (active().actions || []).filter(x => x.sprintId !== cur.id && (!x.sprintId || !cur.id || x.sprintId < cur.id));
-  const sorted = [...prev].filter(x => x.status === 'open').sort((p, q) => ((q.status === 'open') - (p.status === 'open')) || (p.due || '9999').localeCompare(q.due || '9999') || (p.createdAt < q.createdAt ? -1 : 1));
-  const total = prev.length, open = sorted.length;
-  const none = !total ? 'Aucune action décidée aux rétrospectives précédentes.' : 'Toutes les actions des rétrospectives précédentes sont réalisées. 🎉';
-  return `<div class="card" style="margin-bottom:12px" id="retroPrevActions"><h3>${ico('idea')} Ce qu’on avait décidé</h3>
-    ${open ? `<p class="muted small" style="margin:2px 0 6px">${plural(open, 'action')} encore ouverte${open > 1 ? 's' : ''} sur ${total} décidée${total > 1 ? 's' : ''} aux rétrospectives précédentes.</p>` : ''}
-    ${actionList(sorted, today, none)}</div>`;
-}
-
-// Conclusion de la rétrospective : les actions décidées pour ce sprint, et le formulaire pour en ajouter.
-function retroNewActionsHTML(cur) {
-  const today = S.state.today, mine = (active().actions || []).filter(x => x.sprintId === cur.id && x.status === 'open');
-  return `<div class="card" style="margin-top:12px" id="retroNewActions"><h3>${ico('idea')} Nos actions pour le prochain sprint</h3>
-    ${actionList(mine, today, 'Aucune action en cours pour ce sprint : ajoutez celles que l’équipe retient.')}
+// Une seule carte pour toutes les actions : en cours (de tous les sprints, les plus urgentes d'abord), formulaire
+// d'ajout pour ce sprint, puis réalisées (figées). Placée en tête de la rétrospective : on y relit ce qui avait été
+// décidé, puis on y ajoute les nouvelles actions.
+function retroActionsHTML(cur) {
+  const today = S.state.today, all = active().actions || [];
+  const open = all.filter(x => x.status === 'open').sort((p, q) => (p.due || '9999').localeCompare(q.due || '9999') || (p.createdAt < q.createdAt ? -1 : 1));
+  const done = all.filter(x => x.status !== 'open').sort((p, q) => (q.closedAt || '').localeCompare(p.closedAt || '') || (p.createdAt < q.createdAt ? 1 : -1));
+  const made = done.filter(x => x.status === 'done').length, dropped = done.length - made, late = open.filter(x => x.due && x.due < today).length;
+  const bilan = !all.length ? 'Aucune action pour l’instant.'
+    : `${plural(open.length, 'action')} en cours${late ? `, dont ${late} en retard` : ''} · ${plural(made, 'réalisée')}${dropped ? ` · ${plural(dropped, 'abandonnée')}` : ''}.`;
+  return `<div class="card" style="margin-bottom:12px" id="retroActions"><h3>${ico('idea')} Actions de rétrospective</h3>
+    <p class="muted small" style="margin:2px 0 0">${bilan}</p>
+    <h4 class="act-sub">En cours <span class="muted">(${open.length})</span></h4>
+    ${actionList(open, today, all.length ? 'Plus aucune action en cours. 🎉' : 'Ajoutez ci-dessous les actions que l’équipe retient.')}
     <form id="newAction" class="row cfg" ${NO_PDF} style="align-items:flex-end;margin-top:12px">
-      <label class="field" style="margin:0;flex:3;min-width:240px"><span>Action</span><input type="text" name="text" required maxlength="300" placeholder="Ex. : Relire les PR sous 24 h"></label>
+      <label class="field" style="margin:0;flex:3;min-width:240px"><span>Nouvelle action (décidée à la rétro du ${esc(cur.name)})</span><input type="text" name="text" required maxlength="300" placeholder="Ex. : Relire les PR sous 24 h"></label>
       <label class="field" style="margin:0;flex:1;min-width:140px"><span>Responsable</span><input type="text" name="owner" maxlength="80" placeholder="Qui ?"></label>
       <label class="field" style="margin:0"><span>Échéance</span><input type="date" name="due" min="${today}"></label>
-      <button class="btn primary">${ico('plus')}Ajouter l’action</button></form></div>`;
-}
-
-// Actions terminées (réalisées ou abandonnées), de tous les sprints : rangées ici, figées, les plus récentes d'abord.
-function retroDoneActionsHTML() {
-  const done = (active().actions || []).filter(x => x.status !== 'open').sort((p, q) => (q.closedAt || '').localeCompare(p.closedAt || '') || (p.createdAt < q.createdAt ? 1 : -1));
-  if (!done.length) return '';
-  const made = done.filter(x => x.status === 'done').length, dropped = done.length - made;
-  // Carte simple, sans <details> : html2canvas rend mal un <details> dans le PDF de la rétrospective.
-  return `<div class="card act-done" id="retroDoneActions" style="margin-top:12px">
-    <h3>${ico('check')} Actions réalisées <span class="muted">(${made}${dropped ? `, + ${dropped} abandonnée${dropped > 1 ? 's' : ''}` : ''})</span></h3>
-    <ul class="act-list">${done.map(closedActionRow).join('')}</ul></div>`;
+      <button class="btn primary">${ico('plus')}Ajouter l’action</button></form>
+    ${done.length ? `<h4 class="act-sub">Réalisées <span class="muted">(${done.length})</span></h4><ul class="act-list">${done.map(closedActionRow).join('')}</ul>` : ''}</div>`;
 }
 
 // Impediments du sprint affiché : ceux ouverts pendant ce sprint (et, pour le sprint en cours, tous les ouverts).

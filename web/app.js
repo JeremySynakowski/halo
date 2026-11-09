@@ -1702,7 +1702,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
   return `<div class="card" style="margin-top:16px" id="retro">
     <div class="row" style="margin-bottom:12px"><h2>${ico('sprint')} Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}</span>
       <span class="spacer"></span><button class="btn" id="retroPdf">${ico('download')}PDF</button></div>
-    ${retroPrevActionsHTML(cur)}
+    ${retroActionsHTML(cur)}
     <div class="card" style="margin-bottom:12px"><h3>🎯 Objectif du sprint</h3>
       ${goalLinesList.length ? `<ul class="retro-list">${goalLinesList.map(l => { const o = goalObj(l); return `<li>${esc(l)} ${o ? achievedChip(o) || '<span class="muted small">en cours</span>' : ''}</li>`; }).join('')}</ul>` : '<p class="muted small">Aucun objectif saisi dans Jira pour ce sprint.</p>'}
       ${otherObjs.length ? `<h3 style="margin-top:12px">Autres objectifs de l'équipe</h3><ul class="retro-list">${otherObjs.map(o => `<li>${esc(o.title)} ${achievedChip(o) || '<span class="muted small">en cours</span>'}</li>`).join('')}</ul>` : ''}</div>
@@ -1733,8 +1733,6 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
           <td>${x.mean == null ? '—' : `${W[avgWeather(x.mean)].i} ${fmtAvg(x.mean)}`}</td>
           <td>${x.done} / ${x.tracked}</td><td>${velocityCell(sp)}</td><td>${x.revised}</td><td>${x.alerts}</td></tr>`).join('')}</tbody></table></div></div>
     </div>
-    ${retroNewActionsHTML(cur)}
-    ${retroDoneActionsHTML()}
   </div>`;
 }
 

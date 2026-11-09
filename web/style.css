@@ -473,3 +473,4 @@ a.btn.primary { color: var(--on-accent); }
 tr.frozen td, .act.frozen { color: var(--muted); }
 .act-done > summary, .imp-done > summary { cursor: pointer; }
 .act-done[open] > summary { margin-bottom: 4px; }
+.act-sub { margin: 14px 0 0; font-size: var(--t-md); font-weight: 600; }

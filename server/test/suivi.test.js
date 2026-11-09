@@ -36,13 +36,6 @@ test('action en retard : ouverte avec une échéance dépassée seulement', () =
   assert.equal(S.isLateAction(S.createAction({ text: 'y' }, TODAY), TODAY), false, 'sans échéance');
 });
 
-test('actions reprises en rétro : seulement celles de sprints plus anciens, ouvertes d\'abord', () => {
-  const mk = (text, sprintId, status, due = '') => ({ ...S.createAction({ text, sprintId, due }, TODAY), status });
-  const list = [mk('ancienne faite', 40, 'done'), mk('ancienne ouverte tard', 41, 'open', '2026-12-01'), mk('ancienne ouverte tôt', 41, 'open', '2026-11-10'),
-    mk('du sprint courant', 42, 'open'), mk('future', 43, 'open')];
-  assert.deepEqual(S.carriedActions(list, 42).map(a => a.text), ['ancienne ouverte tôt', 'ancienne ouverte tard', 'ancienne faite']);
-});
-
 test('impediment : libellé, clé Jira et date d\'ouverture contrôlés', () => {
   assert.throws(() => S.createImpediment({ text: '' }, TODAY), /obligatoire/);
   assert.throws(() => S.createImpediment({ text: 'x', key: 'pay12' }, TODAY), /clé/);

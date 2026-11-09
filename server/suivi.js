@@ -57,13 +57,6 @@ function updateAction(a, body, today) {
 const isOpenAction = a => a.status === 'open';
 const isLateAction = (a, today) => isOpenAction(a) && !!a.due && a.due < today;
 
-// Actions à relire au début de la rétrospective d'un sprint : celles décidées lors de rétros précédentes
-// (sprint d'origine plus ancien que celui qu'on prépare). Les ouvertes d'abord, par échéance.
-function carriedActions(actions, sprintId) {
-  return (actions || []).filter(a => a.sprintId !== sprintId && (!a.sprintId || !sprintId || a.sprintId < sprintId))
-    .sort((x, y) => (isOpenAction(y) - isOpenAction(x)) || (x.due || '9999').localeCompare(y.due || '9999') || (x.createdAt < y.createdAt ? -1 : 1));
-}
-
 /* ----------------------------- Impediments ----------------------------- */
 
 function createImpediment(body, today, now = L.nowISO()) {
@@ -113,6 +106,6 @@ function sortImpediments(list) {
 
 module.exports = {
   InvalidInput, STALE_DAYS, ACTION_STATUS,
-  createAction, updateAction, isOpenAction, isLateAction, carriedActions,
+  createAction, updateAction, isOpenAction, isLateAction,
   createImpediment, updateImpediment, isOpenImpediment, impedimentAge, isStaleImpediment, sortImpediments,
 };

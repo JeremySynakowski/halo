@@ -68,12 +68,12 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
 Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Daily**, **Rétrospective**, **Historique** et **Paramètres**.
 
 - **Daily** regroupe ce qui sert pendant le daily, sous forme de sous-onglets : **Tableau**, **Objectifs**, **Impediments** (le registre des obstacles) et **Météo équipe** (le tour de table). L'outil se souvient du dernier sous-onglet ouvert. Le mode **Présentation** ne montre que le Daily.
-- **Rétrospective** prépare la rétrospective d'un sprint (ce qu'on avait décidé, indicateurs, parcours des sujets, impediments, nouvelles actions, PDF) ; **Historique** montre la vue d'ensemble, les synthèses et la comparaison de photos. Chacun a son sélecteur de sprint.
+- **Rétrospective** prépare la rétrospective d'un sprint (actions de rétrospective, indicateurs, parcours des sujets, impediments, PDF) ; **Historique** montre la vue d'ensemble, les synthèses et la comparaison de photos. Chacun a son sélecteur de sprint.
 
 ### Suivi d'un sprint à l'autre : impediments et actions de rétro
 
 - **Impediments** (Daily → Impediments) : notez chaque obstacle avec son responsable, un ticket Jira facultatif et sa date d'ouverture. Son âge s'affiche en jours ouvrés et passe en rouge dès 3 jours. Cliquez sur **Levé** quand il est résolu (vous pouvez noter comment), ou sur **Rouvrir** si le problème revient. Les impediments ouverts apparaissent sur l'Accueil et dans « À faire ».
-- **Actions de rétro** (Rétrospective) : en bas de la page, ajoutez les actions décidées avec l'équipe (responsable, échéance). Elles restent **ouvertes sprint après sprint** jusqu'à ce que vous les marquiez **Faite** ou **Abandonner**. En haut de la rétrospective suivante, « Ce qu'on avait décidé » les rappelle ; les actions ouvertes figurent aussi dans « À faire » et, avec leur échéance, dans les prochaines échéances de l'Accueil.
+- **Actions de rétro** (Rétrospective) : une seule carte en tête de la page regroupe tout. **En cours** : les actions de tous les sprints (responsable, échéance), qui restent ouvertes sprint après sprint jusqu'à ce que vous les marquiez **Faite** ou **Abandonner**. Dessous, le formulaire pour ajouter les actions décidées avec l'équipe, puis **Réalisées** : les actions terminées, figées (seul **Rouvrir** est possible). Les actions ouvertes figurent aussi dans « À faire » et, avec leur échéance, dans les prochaines échéances de l'Accueil.
 - Ces données sont enregistrées par équipe dans `meteo-equipe-donnees` et reprises dans l'export JSON de l'historique.
 
 ### Utilisation au daily
