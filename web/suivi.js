@@ -210,6 +210,11 @@ function retroImpedimentsHTML(cur, isCurrentSprint) {
       : '<p class="muted small">Aucun impediment pendant ce sprint.</p>'}</div>`;
 }
 
+// Onglet « Suivi » de la rétrospective : actions (large) et impediments côte à côte.
+function retroSuiviHTML(cur, isCurrentSprint) {
+  return `<div class="rt-two rt-suivi">${retroActionsHTML(cur)}<div class="card">${retroImpedimentsHTML(cur, isCurrentSprint)}</div></div>`;
+}
+
 // Saisies des deux cartes d'actions (appelé une fois la rétrospective affichée).
 function bindRetroActions(cur) {
   const a = active(), root = $('#retro');
