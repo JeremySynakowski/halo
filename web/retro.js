@@ -9,7 +9,11 @@
 const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
 const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', custom: 'Mon image' };
 const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
-const RS_THEMES = { sobre: 'Sobre', ocean: 'Océan', espace: 'Espace', cinema: 'Cinéma', jungle: 'Forêt' };
+const RS_THEMES = { sobre: 'Sobre (suit le mode clair ou sombre)', graphite: 'Graphite', papier: 'Papier (clair)', blueprint: 'Plan technique', zen: 'Zen', ocean: 'Océan', espace: 'Espace', aurore: 'Aurore boréale', jungle: 'Forêt', montagne: 'Montagnes', dunes: 'Dunes', sunset: 'Coucher de soleil', ville: 'Ville de nuit', volcan: 'Volcan', cinema: 'Cinéma' };
+// Couleurs d'aperçu (fond, accent) de chaque décor, pour la pastille à côté de la liste ; mêmes valeurs que les .rs.th-* de style.css.
+const RS_SWATCH = { sobre: ['#0f1219', '#6c8cff'], graphite: ['#16181b', '#a5b4fc'], papier: ['#f6f1e6', '#b45309'], blueprint: ['#0a2a4a', '#7dd3fc'], zen: ['#14161a', '#f87171'], ocean: ['#06202e', '#38bdf8'], espace: ['#0a0a1f', '#a78bfa'], aurore: ['#050f1a', '#4ade80'], jungle: ['#06190f', '#34d399'], montagne: ['#0a1220', '#60a5fa'], dunes: ['#1c130b', '#fbbf24'], sunset: ['#1a0f2e', '#fb923c'], ville: ['#0b0f1d', '#22d3ee'], volcan: ['#140808', '#f97316'], cinema: ['#120d0a', '#f59e0b'] };
+const rsSwatchStyle = k => (RS_SWATCH[k] ? `--sw:linear-gradient(135deg,${RS_SWATCH[k][0]} 55%,${RS_SWATCH[k][1]})` : '');
+function rsUpdateSwatch(root) { const sel = $('#rsTheme', root), sw = $('#rsSwatch', root); if (sel && sw) sw.setAttribute('style', rsSwatchStyle(sel.value)); }
 const RS_COLORS = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple', 'red', 'teal'];   // même ordre que server/retro.js
 const RS_REACTS = ['👍', '🔥', '👏', '💡'];
 const rsTheme = v => (v in RS_THEMES ? v : 'sobre');
@@ -45,7 +49,7 @@ const rsColsHTML = s => `<div class="rs-colrows"><span class="small muted">Colon
 /* ----------------------------- Décor : thème et image de fond ----------------------------- */
 
 const rsLookHTML = (theme, img) => `<div class="rs-look"><label class="field" style="margin:0"><span>Décor de l’animation</span>
-    <select id="rsTheme">${Object.entries(RS_THEMES).map(([k, l]) => `<option value="${k}" ${rsTheme(theme) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <span class="rs-theme-pick"><select id="rsTheme">${Object.entries(RS_THEMES).map(([k, l]) => `<option value="${k}" ${rsTheme(theme) === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="rs-swatch" id="rsSwatch" style="${rsSwatchStyle(rsTheme(theme))}" aria-hidden="true"></span></span></label>
   <div class="rs-img"><span class="rs-img-prev" id="rsImgPrev" ${img ? `style="background-image:url('${esc(img)}')"` : 'hidden'}></span>
     <label class="btn small">${ico('plus')}Image de fond<input type="file" id="rsImgFile" accept="image/png,image/jpeg,image/webp" hidden></label>
     <button type="button" class="btn link small" id="rsImgDel" ${img ? '' : 'hidden'}>Retirer l’image</button></div></div>`;
@@ -69,7 +73,7 @@ function rsReadImage(file) {
 }
 // Branche les deux contrôles du décor ; `look` ({ theme, bgImage }) est mis à jour au fil des choix.
 function rsBindLook(root, look) {
-  $('#rsTheme', root).addEventListener('change', e => { look.theme = e.target.value; });
+  $('#rsTheme', root).addEventListener('change', e => { look.theme = e.target.value; rsUpdateSwatch(root); });
   $('#rsImgFile', root).addEventListener('change', e => run(async () => {
     const f = e.target.files[0];
     if (!f) return;
@@ -161,7 +165,7 @@ async function retroNewSession(cur) {
   let sel = (items.find(x => x.id === sug.formatId) || items[0]).id, tab = items.find(x => x.id === sel).tab;
   const m = modal(`<h2>${ico('present')} Nouvelle séance de rétrospective</h2>
     <div class="row" style="align-items:flex-end"><label class="field" style="margin:0;flex:2;min-width:220px"><span>Nom de la séance</span><input type="text" id="rsName" maxlength="100" value="Rétro ${esc(cur.name)}"></label>
-      <label class="field" style="margin:0;flex:1;min-width:160px"><span>Décor de l’animation</span><select id="rsTheme">${Object.entries(RS_THEMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
+      <label class="field" style="margin:0;flex:1;min-width:160px"><span>Décor de l’animation</span><span class="rs-theme-pick"><select id="rsTheme">${Object.entries(RS_THEMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select><span class="rs-swatch" id="rsSwatch" aria-hidden="true"></span></span></label></div>
     ${sug.formatId ? `<div class="rs-why">${ico('idea')} <span><b>Suggestion :</b> ${esc(sug.reason)}</span></div>` : ''}
     <nav class="rs-fmt-tabs" role="tablist" aria-label="Familles d’ateliers">${RS_FMT_TABS.map(([k, l]) => `<button class="rs-fmt-tab" role="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
     <div class="rs-fmts" role="radiogroup" aria-label="Atelier" id="rsFmts"></div>
@@ -176,10 +180,12 @@ async function retroNewSession(cur) {
       <small>${esc(f.description || '')}</small>
       <span class="rs-fmeta">${f.minutes} min · ${plural(f.columns.length, 'colonne')}${f.usage ? ` · <span class="used">utilisé au ${esc(f.usage.sprintName || 'sprint précédent')}</span>` : ''}</span></button>`).join('')
       || '<p class="muted small">Aucun atelier enregistré : personnalisez-en un depuis « Mes déroulés ».</p>';
-    $$('.rs-fmt', m.el).forEach(b => b.addEventListener('click', () => { sel = b.dataset.id; $('#rsTheme', m.el).value = rsTheme(items.find(x => x.id === sel).theme); draw(); }));
+    $$('.rs-fmt', m.el).forEach(b => b.addEventListener('click', () => { sel = b.dataset.id; $('#rsTheme', m.el).value = rsTheme(items.find(x => x.id === sel).theme); rsUpdateSwatch(m.el); draw(); }));
   };
   $$('.rs-fmt-tab', m.el).forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; draw(); }));
   $('#rsTheme', m.el).value = rsTheme(items.find(x => x.id === sel).theme);
+  $('#rsTheme', m.el).addEventListener('change', () => rsUpdateSwatch(m.el));
+  rsUpdateSwatch(m.el);
   draw();
   $('#rsCreate', m.el).addEventListener('click', () => run(async () => {
     const s = await api('POST', '/retro/sessions', { templateId: sel, name: $('#rsName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name, theme: $('#rsTheme', m.el).value });
