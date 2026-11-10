@@ -68,8 +68,12 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
 Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Daily**, **Rétrospective**, **Historique** et **Paramètres**.
 
 - **Daily** regroupe ce qui sert pendant le daily, sous forme de sous-onglets : **Tableau**, **Objectifs**, **Impediments** (le registre des obstacles) et **Météo équipe** (le tour de table). L'outil se souvient du dernier sous-onglet ouvert. Le mode **Présentation** ne montre que le Daily.
-- **Rétrospective** prépare la rétrospective d'un sprint (actions de rétrospective, indicateurs, parcours des sujets, impediments, PDF) ; **Historique** montre la vue d'ensemble, les synthèses et la comparaison de photos. Chacun a son sélecteur de sprint.
+- **Rétrospective** prépare la rétrospective d'un sprint (actions de rétrospective, indicateurs, parcours des sujets, impediments, PDF) ; **Historique** montre, par sprint, la vue d'ensemble, les synthèses et la comparaison de photos, et, dans l'onglet **Tendances**, l'évolution de l'équipe sur les derniers sprints. Chacun a son sélecteur de sprint.
   - Le **sélecteur de sprint** de la rétrospective liste les sprints de l'équipe dans Jira, y compris ceux **sans photo du jour**. Pour ces derniers, il n'y a pas de météo, mais la rétrospective affiche ce que Jira a permis d'enregistrer (tickets terminés ou non, points, vélocité, objectif du sprint) ainsi que les actions et impediments. Si les tickets d'un sprint n'ont jamais été chargés, choisissez ce sprint dans les Paramètres pour le synchroniser.
+
+### Tendances sur plusieurs sprints
+
+**Historique → Tendances** montre l'équipe sprint après sprint (les 4, 6, 10 ou 20 derniers sprints qui ont des photos du jour) : météo moyenne, part de sujets terminés, vélocité, part de sujets en brouillard ou en orage, impediments en cours et ROTI des rétrospectives animées. Chaque tuile donne la dernière valeur et son évolution depuis le sprint précédent ; la table en dessous donne les chiffres exacts. Un sprint pour lequel une mesure manque (pas de météo personnelle, pas de vélocité Jira, pas de ROTI) coupe la courbe au lieu d'être estimé. Un graphique qui a moins de 3 mesures (ou aucune paire de sprints consécutifs) est masqué : une note sous la table dit lesquels et pourquoi, et les chiffres restent dans les tuiles et la table. Le bouton **Tendances PDF** (ou PNG) exporte la page, par exemple pour un point avec le client.
 
 ### Suivi d'un sprint à l'autre : impediments et actions de rétro
 
@@ -143,7 +147,8 @@ Vous utilisez Halo sur plusieurs postes (bureau, portable) ? Halo peut recopier 
 
 ## Données, sauvegarde et mise à jour
 
-- Toutes les données sont dans le dossier **`meteo-equipe-donnees`**, créé à côté du lanceur au premier lancement. **Copiez ce dossier pour sauvegarder.** Il contient aussi la configuration de synchronisation propre au poste (`synchro.json`, `synchro-base.json`), à ne pas copier d'un poste à l'autre : utilisez plutôt la synchronisation entre postes ci-dessus.
+- Toutes les données sont dans le dossier **`meteo-equipe-donnees`**, créé à côté du lanceur au premier lancement.
+- **Sauvegardes automatiques** : Halo copie `donnees.json` dans `meteo-equipe-donnees\sauvegardes` à chaque lancement, puis au plus toutes les 30 minutes après une modification. Il garde les 10 copies les plus récentes et la dernière de chacun des 14 derniers jours. **Paramètres → Sauvegardes** permet d'en créer une à la demande et de **restaurer** l'une d'elles (la version actuelle est d'abord copiée, et le mot de passe actuel est conservé). Si `donnees.json` devient illisible, la dernière copie valide est reprise au lancement et le fichier abîmé est gardé sous le nom `donnees.corrompu-…json`. Ces copies restent sur le poste : pour être protégé d'une panne du disque, copiez aussi le dossier `meteo-equipe-donnees` ailleurs de temps en temps. Il contient aussi la configuration de synchronisation propre au poste (`synchro.json`, `synchro-base.json`), à ne pas copier d'un poste à l'autre : utilisez plutôt la synchronisation entre postes ci-dessus.
 - Le jeton Jira y est chiffré pour **votre compte Windows** : sur un autre poste ou un autre compte, il faudra le ressaisir (Paramètres → Profils client → Modifier).
 - **Mettre à jour l'outil** : remplacez tous les fichiers par ceux de la nouvelle version **sauf le dossier `meteo-equipe-donnees`**. Les données sont reprises automatiquement.
 
@@ -168,12 +173,13 @@ Vous utilisez Halo sur plusieurs postes (bureau, portable) ? Halo peut recopier 
 Prérequis : Node.js 22.15+ (aucune dépendance npm).
 
 - `npm start` : lance le serveur depuis les sources.
-- `npm test` : tests unitaires des règles métier.
+- `npm test` : tests unitaires des règles métier, plus un parcours complet sur un vrai serveur Halo et un faux Jira local (`server/test/parcours.test.js`).
+- `npm run e2e` : même parcours dans un vrai navigateur (profil client, météo, photo du jour et exports PDF/PNG, tendances, sauvegardes). Installe Playwright dans `e2e/` (hors du paquet livré) et utilise Edge ou Chrome du poste ; sinon `HALO_E2E_BROWSER=chemin\vers\navigateur.exe`. `HALO_E2E_SHOW=1` affiche la fenêtre.
 - `npm run package` : construit `dist/Halo/` et **`dist/Halo.zip`**, le paquet à distribuer (télécharge `node.exe` officiel pour Windows et vérifie son empreinte SHA-256 ; nécessite bash, curl et python3, par exemple sous WSL).
 
 Variables utiles : `METEO_DATA_DIR` (dossier de données), `METEO_NO_BROWSER=1` (ne pas ouvrir le navigateur).
 
-Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js`, `jira.js`, `store.js`, `secret.js`, `synchro.js`, `suivi.js`) qui sert l'interface web (`web/`). Le serveur n'écoute que sur 127.0.0.1.
+Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js`, `jira.js`, `store.js`, `secret.js`, `synchro.js`, `suivi.js`, `sauvegarde.js`, `tendances.js`) qui sert l'interface web (`web/`). Le serveur n'écoute que sur 127.0.0.1.
 
 ---
 

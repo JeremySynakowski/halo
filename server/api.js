@@ -15,7 +15,9 @@ const RET = require('./retro');
 const RQ = require('./retro-questions');
 const RF = require('./retro-formats');
 const SUP = require('./support');
+const TEN = require('./tendances');
 const { SyncError } = require('./synchro');
+const { BackupError } = require('./sauvegarde');
 
 const APP_SIGNATURE = 'meteo-equipe';
 const SESSION_COOKIE = 'meteo_session';
@@ -42,9 +44,10 @@ function tokenHint(t) { return t.length <= 4 ? '••••' : '••••' +
 
 class App {
   // synchro : service de synchronisation entre postes (voir synchro.js)
-  constructor(store, port, quit, synchro) {
+  constructor(store, port, quit, synchro, backups) {
     this.st = store;
     this.synchro = synchro;
+    this.backups = backups;
     this.needJiraRefresh = false;   // des données viennent d'un autre poste : relire Jira sans attendre la prochaine échéance
     this.port = port;
     this.quit = quit;
@@ -115,6 +118,9 @@ class App {
     r('POST', '/api/postes/off', () => this.synchro.disable());
     r('GET', '/api/postes/copies', () => this.synchro.listCopies());
     r('POST', '/api/postes/restore', ({ body }) => this.synchro.restore(body.name));
+    r('GET', '/api/sauvegardes', () => this.backups.list());
+    r('POST', '/api/sauvegardes', () => ({ name: this.backups.snapshot('manuelle') }));
+    r('POST', '/api/sauvegardes/restore', this.restoreBackup);
     r('POST', '/api/actions', this.createAction);
     r('PUT', '/api/actions/{id}', this.updateAction);
     r('DELETE', '/api/actions/{id}', this.deleteAction);
@@ -153,6 +159,7 @@ class App {
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
     r('GET', '/api/sprint-subjects', this.sprintSubjects);
+    r('GET', '/api/tendances', this.tendances);
     r('GET', '/api/export.json', this.exportJSON);
     r('GET', '/api/export.csv', this.exportCSV);
   }
@@ -185,7 +192,7 @@ class App {
       this.json(res, 200, out);
     } catch (e) {
       if (e instanceof HttpError) return this.json(res, e.status, { error: e.message });
-      if (e instanceof SUI.InvalidInput || e instanceof SyncError) return this.json(res, 400, { error: e.message });
+      if (e instanceof SUI.InvalidInput || e instanceof SyncError || e instanceof BackupError) return this.json(res, 400, { error: e.message });
       console.error(e);
       this.json(res, 500, { error: 'Erreur interne : ' + e.message });
     }
@@ -574,12 +581,29 @@ class App {
     return { ok: true };
   }
 
+  // ---------- sauvegardes ----------
+
+  // Remplace les données par une ancienne sauvegarde. La version actuelle est d'abord copiée (« avant-restauration »).
+  // Le mot de passe actuel est conservé : restaurer ne doit ni l'enlever ni enfermer dehors.
+  restoreBackup({ body }) {
+    const text = this.backups.read(body.name);
+    const before = this.backups.snapshot('avant-restauration');
+    const keep = ['passwordEnabled', 'passwordHash', 'passwordSalt'].map(k => [k, this.st.d[k]]);
+    this.st.d = JSON.parse(text);
+    for (const [k, v] of keep) this.st.d[k] = v;
+    this.st.migrate();
+    this.tokens.clear();
+    this.needJiraRefresh = true;
+    this.st.save();
+    return { ok: true, before };
+  }
+
   // ---------- synchronisation Jira ----------
 
-  // runSync synchronise l'équipe active : le sprint choisi, ou le sprint actif du board en mode automatique.
   // Des données viennent d'être reprises d'un autre poste (appelé par le service de synchronisation).
   afterRemoteApplied() { this.needJiraRefresh = true; }
 
+  // runSync synchronise l'équipe active : le sprint choisi, ou le sprint actif du board en mode automatique.
   async runSync(signal) {
     // Avant de relire Jira : reprendre ce qu'un autre poste a déjà enregistré, pour ne pas importer deux fois les mêmes choses.
     this.synchro.check();
@@ -1270,6 +1294,13 @@ class App {
     // (l'export de sauvegarde garde les données brutes).
     return (t.photos || []).filter(p => !p.replaced && (!id || p.id === id)).sort((a, b) => (a.date < b.date ? -1 : 1))
       .map(p => ({ ...p, subjects: (p.subjects || []).filter(s => !L.isSubtaskType(s.jiraType)) }));
+  }
+
+  // Tendances sur les derniers sprints photographiés (météo, terminés, vélocité, brouillard/orage, impediments, ROTI).
+  tendances({ query }) {
+    const { t } = this.ctx();
+    const n = Number(query.get('limit'));
+    return TEN.trends(t, Number.isInteger(n) && n > 0 ? Math.min(n, 30) : 10);
   }
 
   // Tickets enregistrés pour un sprint donné (rétrospective d'un sprint sans photo) : ceux que la synchronisation a

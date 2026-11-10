@@ -8,6 +8,7 @@ const { spawn } = require('node:child_process');
 const { Store } = require('./store');
 const { App, APP_SIGNATURE } = require('./api');
 const { Synchro } = require('./synchro');
+const { Backups } = require('./sauvegarde');
 const { protect, isWindows } = require('./secret');
 
 const DEFAULT_PORT = 8787;
@@ -68,7 +69,20 @@ async function main() {
     return setTimeout(() => process.exit(0), 500);
   }
 
-  const store = Store.load(path.join(DATA_DIR, 'donnees.json'));
+  const dataFile = path.join(DATA_DIR, 'donnees.json');
+  const backups = new Backups(DATA_DIR, dataFile, { log });
+  let store;
+  try { store = Store.load(dataFile); } catch (e) {
+    // donnees.json illisible : reprise de la dernière sauvegarde valide (l'ancien fichier est gardé à côté).
+    log('ERREUR donnees.json illisible :', e.message);
+    const name = backups.recover();
+    if (!name) throw new Error(`donnees.json est illisible (${e.message}) et aucune sauvegarde valide n'existe dans « sauvegardes ».`);
+    log(`données reprises depuis la sauvegarde ${name} ; le fichier illisible est gardé sous le nom donnees.corrompu-…json`);
+    store = Store.load(dataFile);
+  }
+  const first = backups.atStart();
+  if (first) log(`sauvegarde ${first}`);
+  store.onBackup = () => { const n = backups.afterSave(); if (n) log(`sauvegarde ${n}`); };
   // Sous Windows, les jetons simplement encodés (données venues de WSL) sont rechiffrés avec DPAPI.
   if (isWindows) {
     let changed = false;
@@ -92,7 +106,7 @@ async function main() {
     try { synchro.flush(); } catch (e) { log('dernière synchronisation entre postes impossible :', e.message); }
     logFile.end(() => process.exit(0));
   };
-  app = new App(store, port, quit, synchro);
+  app = new App(store, port, quit, synchro, backups);
   synchro.start();
   fs.writeFileSync(instanceFile, JSON.stringify({ port, pid: process.pid }), { mode: 0o600 });
   app.startAutoSync();

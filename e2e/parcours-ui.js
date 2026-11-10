@@ -1,0 +1,210 @@
+'use strict';
+// Parcours dans un vrai navigateur : un Scrum Master découvre Halo, importe un sprint (faux Jira local), renseigne la météo,
+// prend la photo du jour, puis sauvegarde et restaure ses données. Échoue aussi si la page produit une erreur JavaScript.
+//
+// Lancer : cd e2e && npm install && npm test
+// Navigateur : Edge ou Chrome du poste ; à défaut un Chromium de Playwright déjà téléchargé ;
+// ou HALO_E2E_BROWSER=chemin\vers\navigateur.exe. HALO_E2E_SHOW=1 affiche la fenêtre.
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+const MockJira = require('../server/test/helpers/mock-jira');
+const { startHalo } = require('../server/test/helpers/halo-process');
+
+const weekend = [0, 6].includes(new Date().getDay());
+const headless = !process.env.HALO_E2E_SHOW;
+
+function cachedBrowsers() {
+  const roots = [process.env.PLAYWRIGHT_BROWSERS_PATH, path.join(os.homedir(), '.cache', 'ms-playwright'), process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'ms-playwright')].filter(Boolean);
+  const found = [];
+  for (const r of roots) {
+    let dirs = []; try { dirs = fs.readdirSync(r).sort().reverse(); } catch (e) { continue; }
+    for (const d of dirs) {
+      for (const rel of ['chrome-headless-shell-linux64/chrome-headless-shell', 'chrome-headless-shell-win64/chrome-headless-shell.exe', 'chrome-linux64/chrome', 'chrome-win/chrome.exe']) {
+        const p = path.join(r, d, rel);
+        if (/^chromium/.test(d) && fs.existsSync(p)) found.push(p);
+      }
+    }
+  }
+  return found;
+}
+
+async function launch() {
+  const tries = [];
+  if (process.env.HALO_E2E_BROWSER) tries.push({ executablePath: process.env.HALO_E2E_BROWSER });
+  else {
+    tries.push({ channel: 'msedge' }, { channel: 'chrome' });
+    for (const p of cachedBrowsers()) tries.push({ executablePath: p });
+  }
+  const errors = [];
+  for (const t of tries) {
+    try { return await chromium.launch({ headless, ...t }); } catch (e) { errors.push(`${t.channel || t.executablePath} : ${e.message.split('\n')[0]}`); }
+  }
+  throw new Error('Aucun navigateur utilisable.\n' + errors.join('\n') + '\nIndiquez-en un avec HALO_E2E_BROWSER.');
+}
+
+const results = [];
+let page, shots = 0;
+async function step(name, fn, { skip } = {}) {
+  if (skip) { results.push({ name, skipped: skip }); console.log(`- ${name} (ignoré : ${skip})`); return; }
+  try { await fn(); results.push({ name }); console.log(`✔ ${name}`); } catch (e) {
+    const shot = path.join(os.tmpdir(), `halo-e2e-echec-${++shots}.png`);
+    try { await page.screenshot({ path: shot, fullPage: true }); } catch (x) { /* page fermée */ }
+    results.push({ name, error: e });
+    console.log(`✖ ${name}\n    ${String(e.message).split('\n').slice(0, 6).join('\n    ')}\n    capture : ${shot}`);
+    throw e;
+  }
+}
+// Attend (jusqu'à 5 s) que le texte du bloc corresponde : l'interface se rafraîchit après chaque réponse du serveur.
+const expectText = async (loc, re, what) => {
+  let text = '';
+  for (let i = 0; i < 50; i++) {
+    text = (await loc.first().innerText()).trim();
+    if (re.test(text)) return;
+    await new Promise(r => setTimeout(r, 100));
+  }
+  throw new Error(`${what} : « ${text.slice(0, 200)} » ne correspond pas à ${re}`);
+};
+const nav = name => page.locator('header button, nav button', { hasText: new RegExp(`^${name}$`) }).first().click();
+
+(async () => {
+  const jira = await MockJira.start();
+  const halo = await startHalo();
+  const browser = await launch();
+  const problems = [];
+  let failed = false;
+  try {
+    page = await (await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true })).newPage();
+    page.on('pageerror', e => problems.push('erreur JavaScript : ' + e.message));
+    page.on('console', m => { if (m.type() === 'error' && !/favicon|Failed to load resource/.test(m.text() + m.location().url)) problems.push('console : ' + m.text()); });
+    page.on('response', r => { if (r.url().startsWith(halo.url) && r.status() >= 500) problems.push(`HTTP ${r.status()} sur ${r.url()}`); });
+    const toast = re => page.locator('#toasts').getByText(re).first().waitFor({ timeout: 5000 });
+
+    await step('premier lancement : le profil client se crée et se connecte au Jira', async () => {
+      await page.goto(halo.url);
+      await page.fill('[name=name]', 'Client Test');
+      await page.fill('[name=jiraUrl]', jira.url);
+      await page.fill('[name=email]', 'sam@example.com');
+      await page.fill('[name=token]', 'jeton-de-test-1234');
+      await page.click('text=Tester la connexion et continuer');
+      await page.getByText('Connecté à Jira en tant que Sam Scrum').first().waitFor();
+    });
+
+    await step('choix de l\'équipe : l\'accueil affiche le sprint importé', async () => {
+      await page.click('#bok');
+      await page.getByText(/jour \d+ sur \d+ du Sprint 10/).waitFor();
+      await expectText(page.locator('body'), /Bonjour Sam Scrum/, 'salutation');
+    });
+
+    await step('Daily : les 3 sujets du sprint (le ticket terminé est masqué)', async () => {
+      await nav('Daily');
+      await page.locator('table.subjects tbody tr').first().waitFor();
+      const keys = await page.locator('table.subjects tbody tr a.key').allInnerTexts();
+      if (keys.sort().join() !== 'PAY-1,PAY-3,PAY-4') throw new Error('sujets affichés : ' + keys);
+    });
+
+    await step('météo d\'un sujet : Nuage', async () => {
+      await page.click('tr:has-text("PAY-1") button[data-w=nuage]');
+      await expectText(page.locator('tr:has-text("PAY-1") .wlabel'), /Nuage/, 'libellé de la météo');
+    });
+
+    await step('météo Orage : le commentaire est obligatoire', async () => {
+      await page.click('tr:has-text("PAY-3") button[data-w=orage]');
+      await page.click('#wok');
+      await toast(/commentaire est obligatoire/);
+      await page.locator('.overlay textarea, .overlay input[type=text]').first().fill('Bloqué par la banque');
+      await page.click('#wok');
+      await expectText(page.locator('tr:has-text("PAY-3") .wlabel'), /Orage/, 'libellé de la météo');
+    });
+
+    await step('Paramètres : ajout des membres de l\'équipe', async () => {
+      await nav('Paramètres');
+      for (const n of ['Camille', 'Dominique']) {
+        await page.fill('#am input[name=name]', n);
+        await page.click('#am button');
+        await page.locator(`input[data-rename][value="${n}"]`).waitFor();
+      }
+      const names = await page.locator('input[data-rename]').evaluateAll(els => els.map(e => e.value));
+      if (!names.includes('Camille') || !names.includes('Dominique')) throw new Error('membres : ' + names);
+    });
+
+    await step('Météo équipe : Camille donne sa météo, Dominique est absent', async () => {
+      await nav('Daily');
+      await page.click('text=Météo équipe');
+      await page.getByRole('button', { name: /Camille/ }).first().click();
+      await page.click('.personal-overlay [data-w=soleil]');
+      await page.click('.personal-overlay #pok');
+      await page.getByRole('button', { name: /Dominique/ }).first().click();
+      await page.click('.personal-overlay #pabs');
+      await expectText(page.locator('body'), /Absent/i, 'tour de table');
+      await page.locator('.personal-overlay').waitFor({ state: 'detached' });
+    });
+
+    await step('photo du jour : la synthèse reprend la météo saisie', async () => {
+      await page.click('#photoBtn');
+      await page.locator('#synth').waitFor();
+      const text = await page.locator('#synth').innerText();
+      for (const attendu of ['Sprint 10', 'PAY-1', 'PAY-3', 'Bloqué par la banque', 'Livrer le paiement']) {
+        if (!text.includes(attendu)) throw new Error(`la synthèse ne contient pas « ${attendu} »`);
+      }
+      if (/Camille/.test(text)) throw new Error('la synthèse ne doit contenir aucun nom associé à une météo personnelle');
+    }, { skip: weekend && 'les photos se prennent du lundi au vendredi' });
+
+    await step('photo du jour : export PDF et PNG', async () => {
+      const get = async button => { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click(button)]); return [d.suggestedFilename(), fs.readFileSync(await d.path())]; };
+      const [pdfName, pdf] = await get('#dlPdf');
+      if (!pdfName.endsWith('.pdf') || pdf.subarray(0, 4).toString() !== '%PDF' || pdf.length < 5000) throw new Error(`PDF invalide : ${pdfName}, ${pdf.length} octets`);
+      const [pngName, png] = await get('#dlPng');
+      if (!pngName.endsWith('.png') || png.subarray(1, 4).toString() !== 'PNG' || png.length < 5000) throw new Error(`PNG invalide : ${pngName}, ${png.length} octets`);
+      await page.keyboard.press('Escape');
+      await page.locator('#synth').waitFor({ state: 'detached' });
+    }, { skip: weekend && 'les photos se prennent du lundi au vendredi' });
+
+    await step('Historique : la photo du jour y figure', async () => {
+      await nav('Historique');
+      await expectText(page.locator('body'), /Sprint 10/, 'historique');
+    }, { skip: weekend && 'les photos se prennent du lundi au vendredi' });
+
+    await step('Historique → Tendances : les graphiques s\'affichent et s\'exportent en PDF', async () => {
+      await nav('Historique');
+      await page.click('nav.subtabs button:has-text("Tendances")');
+      await page.locator('#trends').waitFor();
+      const text = await page.locator('#trends').innerText();
+      for (const attendu of ['Tendances — Équipe Test', 'Sprint 10', 'Pas encore assez de mesures']) if (!text.includes(attendu)) throw new Error(`les tendances ne contiennent pas « ${attendu} »`);
+      if (await page.locator('#trends svg.trend').count()) throw new Error('avec un seul sprint, aucun graphique ne doit être affiché');
+      const [d] = await Promise.all([page.waitForEvent('download', { timeout: 30000 }), page.click('#trPdf')]);
+      const pdf = fs.readFileSync(await d.path());
+      if (pdf.subarray(0, 4).toString() !== '%PDF' || pdf.length < 5000) throw new Error(`PDF invalide : ${pdf.length} octets`);
+      await page.click('nav.subtabs button:has-text("Par sprint")');
+      await page.locator('#overview').waitFor();
+    }, { skip: weekend && 'les photos se prennent du lundi au vendredi' });
+
+    await step('Paramètres → Sauvegardes : copie manuelle puis restauration', async () => {
+      await nav('Paramètres');
+      await page.locator('#svCard').getByText('Sauvegarder maintenant').waitFor();
+      await page.click('#svNow');
+      await toast(/Sauvegarde créée/);
+      await page.locator('#svList li', { hasText: 'manuelle' }).first().waitFor();
+      await page.locator('#svList li', { hasText: 'manuelle' }).first().locator('[data-svrestore]').click();
+      await page.click('.overlay [data-ok]');
+      await toast(/Sauvegarde restaurée/);
+      await page.locator('#svList li', { hasText: 'avant une restauration' }).first().waitFor();
+    });
+
+    await step('Rétrospective et Historique s\'ouvrent sans erreur', async () => {
+      await nav('Rétrospective'); await page.waitForTimeout(500);
+      await nav('Historique'); await page.waitForTimeout(500);
+    });
+  } catch (e) {
+    failed = true;
+  } finally {
+    await browser.close(); await halo.stop(); await jira.close();
+    fs.rmSync(halo.dir, { recursive: true, force: true });
+  }
+  if (problems.length) { console.log('\nErreurs relevées dans la page :'); [...new Set(problems)].forEach(p => console.log('  ' + p)); failed = true; }
+  const ok = results.filter(r => !r.error && !r.skipped).length;
+  console.log(`\n${ok} étape(s) réussie(s)${failed ? ', ÉCHEC' : ''}.`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
