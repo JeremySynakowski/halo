@@ -1410,6 +1410,7 @@ function syntheseHTML(p) {
       <tbody>${p.objectives.map(o => `<tr${o.achieved ? ' class="achieved"' : ''}><td>${esc(o.title)} ${achievedChip(o)}${o.comment ? `<div class="obj-comment">${esc(o.comment)}</div>` : ''}</td><td class="w">${W[o.weather].i} ${W[o.weather].l}</td>
         <td>${fmtDate(o.dueDate)}${!o.achieved && !o.missed && o.dueDate && o.dueDate < p.date ? ' <span class="late">Échéance dépassée</span>' : ''}</td>
         <td class="evo-col">${evoCell(o)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${(p.impediments || []).length ? `<div class="s-card imps"><h3>Impediments en cours (${p.impediments.length})</h3><ul>${p.impediments.map(x => `<li>${x.key ? `<b>${esc(x.key)}</b> ` : ''}${esc(x.text)}${x.owner ? ` <span class="imp-owner">— ${esc(x.owner)}</span>` : ''} <span class="imp-age${x.ageDays >= 3 ? ' stale' : ''}">ouvert depuis ${x.ageDays} j ouvré${x.ageDays > 1 ? 's' : ''}</span></li>`).join('')}</ul></div>` : ''}
     ${p.keyPoints?.trim() ? `<h3 style="font-size:13px;text-transform:uppercase;color:#4a5568;margin-bottom:6px">Points clés du daily</h3><div class="kp">${esc(p.keyPoints.trim())}</div>` : ''}
     <table class="s-subjects"><thead><tr><th class="brace-col"></th><th>Météo</th><th>Sujet</th><th>Responsable</th><th class="obj">Objectif du jour</th><th>Date cible</th><th>Alertes</th></tr></thead>
     <tbody>${synthRowsHTML(p.subjects || [], p.epicProgress || {}, s => `
