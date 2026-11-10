@@ -6,7 +6,7 @@
 // Les règles (validation, votes, colonnes) sont côté serveur (server/retro.js) ; ici, affichage et saisies.
 // Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
 
-const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
+const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)', group: 'Regroupement par thèmes' };
 const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', ...Object.fromEntries(Object.entries(RS_SCENES_EXT).filter(([, v]) => v.name).map(([k, v]) => [k, v.name])), custom: 'Mon image' };
 const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
 const RS_THEMES = { sobre: 'Sobre (suit le mode clair ou sombre)', graphite: 'Graphite', papier: 'Papier (clair)', blueprint: 'Plan technique', zen: 'Zen', ocean: 'Océan', espace: 'Espace', aurore: 'Aurore boréale', jungle: 'Forêt', montagne: 'Montagnes', dunes: 'Dunes', sunset: 'Coucher de soleil', ville: 'Ville de nuit', volcan: 'Volcan', cinema: 'Cinéma' };
@@ -22,6 +22,7 @@ const RS_SLIDES = {
   unfinished: 'Tickets non terminés', impediments: 'Impediments', lastActions: 'Actions des rétros précédentes',
 };
 const RS_NEW = {
+  group: { kind: 'group', title: 'Regrouper par thèmes', minutes: 5, icon: '🧩', text: 'Faites glisser les post-its sous un thème, puis nommez-le.', source: '' },
   summary: { kind: 'summary', title: 'Clôture et résumé', minutes: 3, text: 'Un mot chacun sur cette rétro, puis relisez ensemble ce qui a été décidé.', icon: '🎉' },
   roti: { kind: 'roti', title: 'ROTI', minutes: 3, text: 'Cette rétro valait-elle le temps passé ? 1 = temps perdu · 5 = à refaire tel quel.', icon: '📈' },
   checkin: { kind: 'checkin', title: 'Check-in météo', minutes: 3, text: 'Chacun donne sa météo du moment, sans discours.', icon: '🌦️' },
@@ -36,6 +37,10 @@ const RS_NEW = {
 };
 const rsMinutes = steps => steps.reduce((n, s) => n + (s.minutes || 0), 0);
 const rsBr = t => esc(t).replace(/\n/g, '<br>');
+const rsNewId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+// Étape « Regrouper » rattachée à une collecte (et donc porteuse de son vote), ou null.
+const rsGroupOf = (steps, collectId) => steps.find(x => x.kind === 'group' && x.source === collectId) || null;
+const rsVoteHost = st => (st.kind === 'postits' && RS.s ? rsGroupOf(RS.s.steps, st.id) : null);
 const rsColorOf = (st, c) => c.color || RS_COLORS[st.columns.indexOf(c) % RS_COLORS.length];
 const rsColsHTML = s => `<div class="rs-colrows"><span class="small muted">Colonnes (couleur, émoji, titre)</span>${s.columns.map((c, j) => `<div class="rs-colrow" data-id="${esc(c.id)}" data-j="${j}">
     <select data-c="color" aria-label="Couleur de la colonne">${Object.entries(RS_COLOR_NAMES).map(([k, l]) => `<option value="${k}" ${(c.color || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -288,6 +293,8 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
         ${s.draw === 'question' ? `<label class="field"><span>Questions (une par ligne)</span><textarea data-f="questions" rows="${Math.min(8, Math.max(3, (s.questions || []).length))}">${esc((s.questions || []).join('\n'))}</textarea></label>` : ''}` : ''}
       ${s.kind === 'board' ? `<div class="row" style="align-items:flex-end"><label class="field" style="margin:0"><span>Décor</span><select data-f="scene">${Object.entries(RS_SCENES).map(([k, l]) => `<option value="${k}" ${s.scene === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         ${s.scene === 'custom' ? `<div class="rs-img"><span class="rs-img-prev" ${s.bgImage ? `style="background-image:url('${esc(s.bgImage)}')"` : 'hidden'}></span><label class="btn small">${ico('plus')}Choisir l’image<input type="file" data-f="boardimg" accept="image/png,image/jpeg,image/webp" hidden></label></div>` : ''}</div>` : ''}
+      ${s.kind === 'group' ? `<label class="field"><span>Collecte à regrouper</span><select data-f="source">${work.slice(0, i).filter(x => x.kind === 'postits').map(x => `<option value="${esc(x.id)}" ${s.source === x.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('') || '<option value="">(ajoutez d’abord une collecte avant cette étape)</option>'}</select></label>
+        <p class="small muted">Le vote de la collecte se fait alors sur cette étape, post-its rangés par thème.</p>` : ''}
       ${s.kind === 'postits' || s.kind === 'board' ? rsColsHTML(s) : ''}
       <label class="field"><span>${s.kind === 'text' ? 'Texte affiché' : 'Consigne affichée (facultative)'}</span><textarea data-f="text" rows="2" maxlength="2000">${esc(s.text)}</textarea></label>
     </div></div>`;
@@ -300,6 +307,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
       if (f('seconds')) { s.categories = $$('[data-f="cat"]', el).filter(c => c.checked).map(c => c.value); s.seconds = Math.min(120, Math.max(10, Number(f('seconds').value) || 30)); }   // absent juste après un changement de type de tirage
     } else if (s.kind === 'draw') { s.draw = f('draw').value; if (s.draw === 'question') s.questions = f('questions') ? f('questions').value.split('\n').map(q => q.trim()).filter(Boolean) : (s.questions || []); }
     if (s.kind === 'data') s.slide = f('slide').value;
+    if (s.kind === 'group') s.source = f('source').value;
     if (s.kind === 'board') s.scene = f('scene').value;
     if (s.kind === 'postits' || s.kind === 'board') {
       s.columns = $$('.rs-colrow', el).map(r => ({ id: r.dataset.id, color: $('[data-c="color"]', r).value, emoji: $('[data-c="emoji"]', r).value.trim(), label: $('[data-c="label"]', r).value }));
@@ -307,6 +315,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
     }
   });
   const draw = () => {
+    work.forEach(x => { if (x.kind === 'postits' && !x.id) x.id = rsNewId(); });   // une étape Regrouper doit pouvoir désigner sa collecte avant l'enregistrement
     $('#rsSteps', m.el).innerHTML = work.map(stepHTML).join('');
     $('#rsTotal', m.el).textContent = `${plural(work.length, 'étape')} · ${rsMinutes(work)} min`;
     $$('.rs-ed-step', m.el).forEach(el => {
@@ -338,7 +347,9 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
     <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="rsEdSave">Enregistrer</button></div>`, { wide: true });
   draw();
   rsBindLook(m.el, look);
-  $('#rsAdd', m.el).addEventListener('click', () => { read(); work.push(JSON.parse(JSON.stringify(RS_NEW[$('#rsAddKind', m.el).value]))); draw(); $$('.rs-ed-step', m.el).pop().scrollIntoView({ block: 'nearest' }); });
+  $('#rsAdd', m.el).addEventListener('click', () => { read(); const st = JSON.parse(JSON.stringify(RS_NEW[$('#rsAddKind', m.el).value])); work.push(st);
+    if (st.kind === 'group') { const c = [...work].reverse().find(x => x.kind === 'postits'); st.source = c ? (c.id = c.id || rsNewId()) : ''; }
+    draw(); $$('.rs-ed-step', m.el).pop().scrollIntoView({ block: 'nearest' }); });
   $('#rsEdSave', m.el).addEventListener('click', () => run(async () => {
     read();
     await onSave($('#rsEdName', m.el).value, work, mode === 'session' ? $('#rsAsTpl', m.el).value.trim() : '', { ...look });
@@ -510,25 +521,25 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
 }
 
 function rsNoteHTML(n, st, win) {
-  const closed = RS.closed.has(st.id), react = n.reactions || {}, free = st.kind === 'board';
+  const host = rsVoteHost(st), closed = RS.closed.has(st.id), react = n.reactions || {}, free = st.kind === 'board';
   const col = free ? st.columns.find(c => c.id === n.col) || st.columns[0] : null;
   return `<div class="rs-note${win ? ' win' : ''}${free ? ` rs-bnote pc-${rsColorOf(st, col)}` : ''}" data-note="${esc(n.id)}" style="--tilt:${(parseInt(n.id.slice(0, 2), 16) % 5 - 2) * 0.45}deg${free ? `;left:${n.x ?? 10}%;top:${n.y ?? 10}%` : ''}">${win ? '<span class="rs-best">Le plus voté</span>' : ''}<div class="rs-note-text">${esc(n.text)}</div>
     <div class="rs-reacts">${Object.entries(react).map(([e, k]) => `<button class="rs-chip${RS.pop === n.id + e ? ' pop' : ''}" data-do="unreact" data-e="${e}" title="Retirer une réaction" aria-label="Retirer une réaction ${e}">${e} ${k}</button>`).join('')}
       <span class="rs-palette">${RS_REACTS.map(e => `<button data-do="react" data-e="${e}" aria-label="Réagir ${e}">${e}</button>`).join('')}</span></div>
     <div class="rs-note-meta">${n.author ? `<span class="small">${esc(n.author)}</span>` : ''}<span class="spacer"></span>
-      ${st.vote ? `<span class="rs-votes">${closed ? '' : '<button class="btn small" data-do="unvote" aria-label="Retirer un vote">−</button>'}<span class="rs-dotsv" role="img" aria-label="${plural(n.votes, 'vote')}" title="${plural(n.votes, 'vote')}">${n.votes ? Array.from({ length: Math.min(n.votes, 10) }, () => '<i></i>').join('') + (n.votes > 10 ? `<small>+${n.votes - 10}</small>` : '') : '<i class="e"></i>'}</span>${closed ? '' : '<button class="btn small" data-do="vote" aria-label="Ajouter un vote">+</button>'}</span>` : ''}
+      ${st.vote && (!host || n.votes) ? `<span class="rs-votes">${closed || host ? '' : '<button class="btn small" data-do="unvote" aria-label="Retirer un vote">−</button>'}<span class="rs-dotsv" role="img" aria-label="${plural(n.votes, 'vote')}" title="${plural(n.votes, 'vote')}">${n.votes ? Array.from({ length: Math.min(n.votes, 10) }, () => '<i></i>').join('') + (n.votes > 10 ? `<small>+${n.votes - 10}</small>` : '') : '<i class="e"></i>'}</span>${closed || host ? '' : '<button class="btn small" data-do="vote" aria-label="Ajouter un vote">+</button>'}</span>` : ''}
       ${st.columns.length > 1 ? '<button class="btn link small" data-do="move" title="Déplacer dans la colonne suivante" aria-label="Déplacer dans la colonne suivante">⇥</button>' : ''}
       <button class="btn link small" data-do="del" title="Supprimer le post-it" aria-label="Supprimer le post-it">${ico('x')}</button></div></div>`;
 }
 
 function rsPostitsHTML(st) {
-  const notes = RS.s.notes.filter(n => n.stepId === st.id), closed = RS.closed.has(st.id);
+  const notes = RS.s.notes.filter(n => n.stepId === st.id), host = rsVoteHost(st), closed = !host && RS.closed.has(st.id);
   const max = Math.max(0, ...notes.map(n => n.votes));
-  const byVotes = RS.sort || closed;
+  const byVotes = !host && (RS.sort || closed);
   const sorted = list => byVotes ? [...list].sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)) : list;
   return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
-    <div class="rs-tools"><span class="muted">${plural(notes.length, 'post-it')}${st.vote ? ` · ${closed ? 'vote clos' : plural(st.votes, 'vote') + ' par personne'}` : ''}</span>
-      <span class="row" style="gap:12px">${st.vote ? `${closed ? '' : `<label class="row small" style="gap:6px"><input type="checkbox" id="rsSort" ${RS.sort ? 'checked' : ''}> Trier par votes</label>`}
+    <div class="rs-tools"><span class="muted">${plural(notes.length, 'post-it')}${host ? ` · le vote se fait à l’étape « ${esc(host.title)} »` : st.vote ? ` · ${closed ? 'vote clos' : plural(st.votes, 'vote') + ' par personne'}` : ''}</span>
+      <span class="row" style="gap:12px">${!host && notes.length ? `<button class="btn ${notes.length >= 10 ? 'primary' : ''}" id="rsGroupAdd" title="Ajouter une étape pour ranger ces post-its par thèmes">${ico('plus')}Regrouper</button>` : ''}${st.vote && !host ? `${closed ? '' : `<label class="row small" style="gap:6px"><input type="checkbox" id="rsSort" ${RS.sort ? 'checked' : ''}> Trier par votes</label>`}
         <button class="btn ${closed ? '' : 'primary'}" id="rsCloseVote">${closed ? 'Rouvrir le vote' : ico('flag') + 'Clore le vote'}</button>` : ''}</span></div>
     <div class="rs-cols" style="--n:${st.columns.length}">${st.columns.map(c => `<section class="rs-col pc-${rsColorOf(st, c)}" data-col="${esc(c.id)}">
       <h3>${c.emoji ? `<span class="rs-emoji">${esc(c.emoji)}</span> ` : ''}${esc(c.label)} <span class="count">${notes.filter(n => n.col === c.id).length}</span></h3>
@@ -806,6 +817,7 @@ function rsRender() {
     : st.kind === 'data' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<div class="rs-data">${st.slide === 'lastActions' ? rsLastActionsHTML() : rsSlide(st.slide)}</div>`
     : st.kind === 'postits' ? rsPostitsHTML(st)
     : st.kind === 'board' ? rsBoardHTML(st)
+    : st.kind === 'group' ? rsGroupHTML(st)
     : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${st.draw === 'icebreaker' ? rsIcebreakerHTML(st) : rsDrawHTML(st)}`
     : st.kind === 'checkin' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsCheckinHTML(st)}`
     : st.kind === 'roti' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsRotiHTML(st)}`
@@ -827,6 +839,23 @@ function rsRender() {
   rsTimerText();
   rsBind(st);
   if (RS.focus) { const f = $(`[data-col-input="${RS.focus}"]`, RS.el); if (f) f.focus(); RS.focus = ''; }
+}
+
+// Insère, juste après une collecte, l'étape « Regrouper par thèmes » et s'y rend (les post-its déjà saisis restent en place).
+function rsInsertGroup(st) {
+  const steps = RS.s.steps.map(x => ({ ...x })), at = steps.findIndex(x => x.id === st.id) + 1;
+  steps.splice(at, 0, { ...RS_NEW.group, source: st.id });
+  run(async () => {
+    const saved = await api('PUT', `/retro/sessions/${RS.s.id}`, { steps });
+    RS.s.steps = saved.steps; RS.s.themes = saved.themes || {};
+    RS.i = at; RS.running = false; RS.secs = (RS.s.steps[at].minutes || 0) * 60; RS.anim = 1;
+    rsRender();
+  });
+}
+
+// Étape « Regrouper » (écran complété à la tâche suivante).
+function rsGroupHTML(st) {
+  return `<h1 class="rs-h1">${esc(st.icon || '')} ${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}`;
 }
 
 function rsBind(st) {
@@ -918,6 +947,7 @@ function rsBind(st) {
   }
   if (st.kind === 'postits' || st.kind === 'board') {
     $('#rsSort', el)?.addEventListener('change', e => { RS.sort = e.target.checked; rsRender(); });
+    $('#rsGroupAdd', el)?.addEventListener('click', () => rsInsertGroup(st));
     $('#rsCloseVote', el)?.addEventListener('click', () => {
       const closing = !RS.closed.has(st.id);
       if (closing) RS.closed.add(st.id); else RS.closed.delete(st.id);
