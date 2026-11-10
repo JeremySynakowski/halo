@@ -67,7 +67,7 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
 
 Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Daily**, **Rétrospective**, **Historique** et **Paramètres**.
 
-- **Daily** regroupe ce qui sert pendant le daily, sous forme de sous-onglets : **Tableau**, **Objectifs**, **Impediments** (le registre des obstacles) et **Météo équipe** (le tour de table). L'outil se souvient du dernier sous-onglet ouvert. Le mode **Présentation** ne montre que le Daily.
+- **Daily** regroupe ce qui sert pendant le daily, sous forme de sous-onglets : **Tableau**, **Objectifs**, **Impediments** (le registre des obstacles) et **Météo équipe** (le tour de table). L'outil se souvient du dernier sous-onglet ouvert. Les boutons **Présentation** et **Photo du jour** sont à droite de cette barre de sous-onglets. Le mode **Présentation** ne montre que le Daily.
 - **Rétrospective** prépare la rétrospective d'un sprint (actions de rétrospective, indicateurs, parcours des sujets, impediments, PDF) ; **Historique** montre, par sprint, la vue d'ensemble, les synthèses et la comparaison de photos, et, dans l'onglet **Tendances**, l'évolution de l'équipe sur les derniers sprints. Chacun a son sélecteur de sprint.
   - Le **sélecteur de sprint** de la rétrospective liste les sprints de l'équipe dans Jira, y compris ceux **sans photo du jour**. Pour ces derniers, il n'y a pas de météo, mais la rétrospective affiche ce que Jira a permis d'enregistrer (tickets terminés ou non, points, vélocité, objectif du sprint) ainsi que les actions et impediments. Si les tickets d'un sprint n'ont jamais été chargés, choisissez ce sprint dans les Paramètres pour le synchroniser.
 

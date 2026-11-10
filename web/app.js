@@ -56,8 +56,9 @@ const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `
 
 // Bande de sous-onglets, la même pour le Daily et la Rétrospective : sous la barre des sections, pastilles, pastille de compteur,
 // sémantique d'onglets. items : [clé, libellé, compteur]. attr : nom de l'attribut data-* qui porte la clé.
-const subtabsHTML = (label, items, current, attr, id = '') => `<nav class="subtabs"${id ? ` id="${id}"` : ''} role="tablist" aria-label="${label}">${items.map(([k, l, n]) =>
-  `<button role="tab" data-${attr}="${k}" class="${k === current ? 'active' : ''}" aria-selected="${k === current}">${l}${n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</nav>`;
+// extra : actions à droite de la bande (hors sémantique d'onglets).
+const subtabsHTML = (label, items, current, attr, id = '', extra = '') => `<nav class="subtabs"${id ? ` id="${id}"` : ''} role="tablist" aria-label="${label}">${items.map(([k, l, n]) =>
+  `<button role="tab" data-${attr}="${k}" class="${k === current ? 'active' : ''}" aria-selected="${k === current}">${l}${n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}${extra ? `<div class="subactions" role="presentation">${extra}</div>` : ''}</nav>`;
 
 // Sous-onglets de l'onglet « Daily » : ce qui sert pendant le daily (et seul visible en mode présentation).
 const DAILY_VIEWS = [{ k: 'board', label: 'Tableau' }, { k: 'objectives', label: 'Objectifs' }, { k: 'impediments', label: 'Impediments' }, { k: 'team', label: 'Météo équipe' }];
@@ -256,8 +257,6 @@ function render() {
     </nav>
     <span class="spacer"></span>
     <div class="actions">
-      <button class="btn" id="presentBtn">${ico(S.presenting ? 'exitPresent' : 'present')}${S.presenting ? 'Quitter la présentation' : 'Présentation'}</button>
-      <button class="btn primary" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>${ico(a.photoToday ? 'check' : 'camera')}Photo du jour</button>
       <span class="sep cfg" aria-hidden="true"></span>
       ${postesPillHTML()}
       <button class="btn ghost cfg" id="syncBtn" title="Synchroniser avec Jira (${a.lastSync && !a.lastSync.startsWith('0001') ? 'dernière synchro à ' + new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais synchronisé'}${S.state.syncMinutes ? ', automatique toutes les ' + S.state.syncMinutes + ' min' : ', synchro automatique désactivée'})">${ico('sync')}<span class="sync-at">${a.lastSync && !a.lastSync.startsWith('0001') ? new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais'}</span></button>
@@ -265,7 +264,7 @@ function render() {
       <button class="btn ghost icon cfg" id="quitBtn" title="Arrêter l'outil" aria-label="Quitter">${ico('power')}</button>
     </div>
   </header>
-  ${DAILY_VIEWS.some(v => v.k === S.view) ? subtabsHTML('Daily', DAILY_VIEWS.map(v => [v.k, v.label, v.k === 'impediments' ? openImpediments(a) : 0]), S.view, 'sv') : ''}
+  ${DAILY_VIEWS.some(v => v.k === S.view) ? subtabsHTML('Daily', DAILY_VIEWS.map(v => [v.k, v.label, v.k === 'impediments' ? openImpediments(a) : 0]), S.view, 'sv', '', `<button class="btn" id="presentBtn">${ico(S.presenting ? 'exitPresent' : 'present')}${S.presenting ? 'Quitter la présentation' : 'Présentation'}</button><button class="btn primary" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>${ico(a.photoToday ? 'check' : 'camera')}Photo du jour</button>`) : ''}
   ${S.view === 'history' ? subtabsHTML('Historique', [['sprint', 'Par sprint', 0], ['trends', 'Tendances', 0]], S.histTab, 'ht') : ''}
   ${S.view === 'retro' ? subtabsHTML('Rétrospective', RETRO_TABS.map(([k, l]) => [k, l, 0]), retroTab(), 't', 'retroSubtabs') : ''}
   <main id="main"></main>`;
@@ -279,8 +278,8 @@ function render() {
   $$('nav.subtabs button[data-ht]').forEach(b => b.addEventListener('click', () => { S.histTab = b.dataset.ht; savePref('histTab', S.histTab); render(); }));
   $$('nav.subtabs button[data-sv]').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.sv; render(); }));
   $('#syncBtn').addEventListener('click', () => doSync(false));
-  $('#presentBtn').addEventListener('click', togglePresent);
-  $('#photoBtn').addEventListener('click', takePhoto);
+  $('#presentBtn')?.addEventListener('click', togglePresent);
+  $('#photoBtn')?.addEventListener('click', takePhoto);
   $('#themeBtn').addEventListener('click', () => { savePref('theme', THEMES[theme()].next); applyTheme(); render(); }); // redessine : les graphiques lisent les couleurs à l'affichage
   $('#quitBtn').addEventListener('click', quitApp);
   ({ home: renderHome, board: renderBoard, team: renderTeam, objectives: renderObjectives, impediments: renderImpediments, history: renderHistory, retro: () => renderHistory('retro'), settings: renderSettings })[S.view]();

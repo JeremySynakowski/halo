@@ -222,7 +222,7 @@ async function bdReload(a, msg, focus) {
   return na;
 }
 function bdGoto(act) {
-  if (act === 'photo') return $('#photoBtn').click();
+  if (act === 'photo') { if (!$('#photoBtn')) { S.view = S.lastDaily; render(); } return $('#photoBtn').click(); } // le bouton vit dans le sous-menu du Daily
   if (act === 'team') { S.view = 'team'; return render(); }
   if (act === 'impediments') { S.view = 'impediments'; return render(); }
   if (act === 'retro') { S.view = 'retro'; return render(); }
