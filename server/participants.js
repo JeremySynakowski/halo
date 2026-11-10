@@ -1,0 +1,117 @@
+'use strict';
+// Écouteur HTTP réservé aux participants d'une séance ouverte. Distinct du serveur du Scrum Master (127.0.0.1) : c'est lui qu'expose le tunnel.
+// Liste blanche stricte : tout ce qui n'est pas une route ci-dessous, ou qui n'a pas le bon code, reçoit le même 404.
+//   /p/{code}/                      page participant            /p/{code}/static/{fichier}   ses trois fichiers
+//   /p/{code}/api/{meta|join|state|checkin|roti|notes|notes/{id}|vote}
+
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const V = require('./live');
+const A = require('./live-actions');
+const { InvalidInput } = require('./suivi');
+
+const MAX_BODY = 16 * 1024;
+const RATE_MAX = 30, RATE_MS = 10000;
+const FILES = { 'index.html': 'text/html; charset=utf-8', 'participant.js': 'text/javascript; charset=utf-8', 'participant.css': 'text/css; charset=utf-8' };
+const sha = v => crypto.createHash('sha256').update(String(v)).digest();
+
+class ParticipantServer {
+  // resolve() : { s, team, code } de la séance ouverte, ou null. save() : enregistre les données après une écriture.
+  constructor({ resolve, save, webDir }) {
+    this.resolve = resolve; this.save = save; this.webDir = webDir;
+    this.hits = new Map();
+    this.server = http.createServer((req, res) => this.handle(req, res).catch(e => { console.error(e); this.send(res, 500, { error: 'Erreur interne.' }); }));
+  }
+
+  start() {
+    return new Promise((ok, fail) => {
+      this.server.once('error', fail);
+      this.server.listen(0, '0.0.0.0', () => { this.server.removeListener('error', fail); ok(this.server.address().port); });
+    });
+  }
+
+  stop() {
+    return new Promise(ok => { this.server.close(() => ok()); this.server.closeAllConnections && this.server.closeAllConnections(); });
+  }
+
+  send(res, status, v, type = 'application/json; charset=utf-8') {
+    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    res.end(typeof v === 'string' ? v : JSON.stringify(v));
+  }
+  notFound(res) { this.send(res, 404, 'introuvable', 'text/plain; charset=utf-8'); }
+
+  limited(key) {
+    const now = Date.now(), list = (this.hits.get(key) || []).filter(t => now - t < RATE_MS);
+    list.push(now); this.hits.set(key, list);
+    if (this.hits.size > 500) for (const [k, v] of this.hits) if (!v.some(t => now - t < RATE_MS)) this.hits.delete(k);
+    return list.length > RATE_MAX;
+  }
+
+  readBody(req) {
+    return new Promise(ok => {
+      const parts = []; let size = 0, over = false;
+      req.on('data', c => { size += c.length; if (size > MAX_BODY) over = true; else parts.push(c); });
+      req.on('end', () => {
+        if (over) return ok({ tooBig: true });
+        try { ok({ body: parts.length ? JSON.parse(Buffer.concat(parts).toString('utf8')) : {} }); } catch (e) { ok({ invalid: true }); }
+      });
+      req.on('error', () => ok({ invalid: true }));
+    });
+  }
+
+  async handle(req, res) {
+    const m = /^\/p\/([^/]*)\/(.*)$/.exec((req.url || '').split('?')[0]);
+    const cur = m && this.resolve();
+    if (!m || !cur || !m[1] || !crypto.timingSafeEqual(sha(m[1]), sha(cur.code))) return this.notFound(res);
+    const rel = m[2], method = req.method;
+    if (method === 'GET' && (rel === '' || rel.startsWith('static/'))) {
+      const name = rel === '' ? 'index.html' : rel.slice(7);
+      if (!Object.prototype.hasOwnProperty.call(FILES, name)) return this.notFound(res);
+      let data; try { data = fs.readFileSync(path.join(this.webDir, name)); } catch (e) { return this.notFound(res); }
+      res.writeHead(200, { 'Content-Type': FILES[name], 'Cache-Control': 'no-store' });
+      return res.end(data);
+    }
+    const nid = /^api\/notes\/([^/]+)$/.exec(rel);
+    const key = `${method} ${nid ? 'api/notes/:id' : rel}`;
+    const ROUTES = ['GET api/meta', 'POST api/join', 'GET api/state', 'POST api/checkin', 'POST api/roti', 'POST api/notes',
+      'PUT api/notes/:id', 'DELETE api/notes/:id', 'POST api/vote'];
+    if (!ROUTES.includes(key)) return this.notFound(res);
+
+    const token = String(req.headers['x-participant'] || '');
+    if (this.limited(token || req.socket.remoteAddress || '?')) return this.send(res, 429, { error: 'Trop de requêtes, patientez un instant.' });
+    const { s, team } = cur;
+    let body = {};
+    if (method !== 'GET' && method !== 'DELETE') {
+      const r = await this.readBody(req);
+      if (r.tooBig) return this.send(res, 413, { error: 'Message trop long.' });
+      if (r.invalid) return this.send(res, 400, { error: 'Message illisible.' });
+      body = r.body && typeof r.body === 'object' ? r.body : {};
+    } else req.resume();
+    try {
+      let out;
+      if (key === 'GET api/meta') out = { session: { name: s.name }, members: (team.members || []).filter(x => x.active !== false).map(x => x.name) };
+      else if (key === 'POST api/join') out = V.joinParticipant(s, team, body);
+      else {
+        if (!V.ensureLive(s).participants[token]) return this.send(res, 401, { error: 'Participant inconnu : rejoignez la séance.' });
+        V.touch(s, token);
+        if (key === 'GET api/state') out = A.participantView(s, team, token);
+        else if (key === 'POST api/checkin') { A.participantCheckin(s, team, token, String(body.weather || '')); out = { ok: true }; }
+        else if (key === 'POST api/roti') { A.participantRoti(s, team, token, Number(body.score)); out = { ok: true }; }
+        else if (key === 'POST api/notes') out = A.participantAddNote(s, token, body);
+        else if (key === 'PUT api/notes/:id') out = A.participantEditNote(s, token, nid[1], body);
+        else if (key === 'DELETE api/notes/:id') { A.participantRemoveNote(s, token, nid[1]); out = { ok: true }; }
+        else out = A.participantVote(s, token, String(body.noteId || ''), Number(body.delta));
+      }
+      if (method !== 'GET') this.save();
+      this.send(res, 200, out);
+    } catch (e) {
+      if (e instanceof V.LiveError) return this.send(res, e.status, { error: e.message, ...(e.similar ? { similar: e.similar } : {}) });
+      if (e instanceof InvalidInput) return this.send(res, 400, { error: e.message });
+      throw e;
+    }
+  }
+}
+
+module.exports = { ParticipantServer };

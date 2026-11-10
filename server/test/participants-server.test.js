@@ -1,0 +1,111 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const R = require('../retro');
+const V = require('../live');
+const { ParticipantServer } = require('../participants');
+
+async function boot(t) {
+  const webDir = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-p-'));
+  for (const f of ['index.html', 'participant.js', 'participant.css']) fs.writeFileSync(path.join(webDir, f), `/* ${f} */`);
+  fs.writeFileSync(path.join(webDir, 'secret.txt'), 'NON');
+  const s = R.createSession({ name: 'Rétro test', sprintId: 1, sprintName: 'S1' }, { name: 'D', steps: [
+    { kind: 'checkin', title: 'Météo', minutes: 2 },
+    { kind: 'postits', title: 'Collecte', minutes: 5, columns: [{ label: 'A' }] }] });
+  const team = { members: ['Jérémy', 'Sam'].map((name, i) => ({ id: 'm' + i, name, active: true })) };
+  const code = V.openLive(s);
+  let saves = 0, open = true;
+  const srv = new ParticipantServer({ resolve: () => (open ? { s, team, code: s.live.code } : null), save: () => { saves++; }, webDir });
+  const port = await srv.start();
+  t.after(async () => { await srv.stop(); fs.rmSync(webDir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${port}`;
+  const call = async (method, p, body, token) => {
+    const r = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Participant': token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch (e) { /* texte */ }
+    return { status: r.status, text, json };
+  };
+  return { s, team, code, base, call, saves: () => saves, close: () => { open = false; }, ids: { check: s.steps[0].id, coll: s.steps[1].id } };
+}
+
+test('code faux, code vide, séance fermée et chemin hors liste renvoient le même 404', async t => {
+  const h = await boot(t);
+  const wrong = await h.call('GET', '/p/mauvaiscode/api/meta');
+  const none = await h.call('GET', '/p//api/meta');
+  const other = await h.call('GET', `/p/${h.code}/api/inconnue`);
+  const root = await h.call('GET', '/');
+  const method = await h.call('DELETE', `/p/${h.code}/api/meta`);
+  for (const r of [wrong, none, other, root, method]) { assert.equal(r.status, 404); assert.equal(r.text, wrong.text); }
+  assert.equal((await h.call('GET', `/p/${h.code}/api/meta`)).status, 200);
+  h.close();
+  const closed = await h.call('GET', `/p/${h.code}/api/meta`);
+  assert.equal(closed.status, 404); assert.equal(closed.text, wrong.text);
+});
+
+test('pas de sortie du dossier web/participant ; seuls les trois fichiers sont servis', async t => {
+  const h = await boot(t);
+  for (const p of ['/static/../secret.txt', '/static/%2e%2e/secret.txt', '/static/secret.txt', '/static/..%2fsecret.txt']) {
+    assert.equal((await h.call('GET', `/p/${h.code}${p}`)).status, 404, p);
+  }
+  assert.equal((await h.call('GET', `/p/${h.code}/static/participant.js`)).status, 200);
+  assert.equal((await h.call('GET', `/p/${h.code}/`)).status, 200);
+});
+
+test('les routes du SM ne répondent pas sur cet écouteur', async t => {
+  const h = await boot(t);
+  for (const p of ['/api/state', '/api/clients', '/api/retro/sessions', `/p/${h.code}/api/state-sm`]) assert.equal((await h.call('GET', p)).status, 404, p);
+});
+
+test('join puis state renvoie la vue du participant ; state sans jeton valide renvoie 401', async t => {
+  const h = await boot(t);
+  const base = `/p/${h.code}/api`;
+  assert.deepEqual((await h.call('GET', base + '/meta')).json, { session: { name: 'Rétro test' }, members: ['Jérémy', 'Sam'] });
+  assert.equal((await h.call('GET', base + '/state')).status, 401);
+  assert.equal((await h.call('GET', base + '/state', undefined, 'faux')).status, 401);
+  const j = await h.call('POST', base + '/join', { name: 'sam' });
+  assert.equal(j.status, 200); assert.equal(j.json.name, 'Sam');
+  const st = await h.call('GET', base + '/state', undefined, j.json.token);
+  assert.equal(st.json.me.name, 'Sam');
+  const again = await h.call('POST', base + '/join', { name: 'Sam' });   // autre poste, même prénom, déjà en ligne
+  assert.equal(again.status, 409);
+  const near = await h.call('POST', base + '/join', { name: 'Jeremi', add: true });
+  assert.equal(near.status, 409); assert.deepEqual(near.json.similar, ['Jérémy']);
+});
+
+test('check-in puis post-it caché via les routes ; save appelé après une écriture et pas après un GET', async t => {
+  const h = await boot(t);
+  const base = `/p/${h.code}/api`;
+  const tok = (await h.call('POST', base + '/join', { name: 'Jérémy' })).json.token;
+  V.setLiveStep(h.s, h.ids.check);
+  const before = h.saves();
+  await h.call('GET', base + '/state', undefined, tok);
+  assert.equal(h.saves(), before);
+  assert.equal((await h.call('POST', base + '/checkin', { weather: 'soleil' }, tok)).status, 200);
+  assert.equal(h.saves(), before + 1);
+  assert.equal(h.s.checkins[h.ids.check].Jérémy, 'soleil');
+  assert.equal((await h.call('POST', base + '/notes', { text: 'x' }, tok)).status, 409);   // pas une collecte
+  V.setLiveStep(h.s, h.ids.coll);
+  const n = await h.call('POST', base + '/notes', { text: 'idée' }, tok);
+  assert.equal(n.status, 200);
+  assert.equal((await h.call('PUT', `${base}/notes/${n.json.id}`, { text: 'idée 2' }, tok)).status, 200);
+  assert.equal((await h.call('DELETE', `${base}/notes/${n.json.id}`, undefined, tok)).status, 200);
+  assert.equal((await h.call('POST', base + '/vote', { noteId: 'zzz', delta: 1 }, tok)).status, 404);
+  assert.equal((await h.call('POST', base + '/roti', { score: 9 }, tok)).status, 409);
+});
+
+test('limite de débit : la 31e requête en moins de 10 s est refusée (429)', async t => {
+  const h = await boot(t);
+  const tok = (await h.call('POST', `/p/${h.code}/api/join`, { name: 'Sam' })).json.token;
+  const codes = [];
+  for (let i = 0; i < 31; i++) codes.push((await h.call('GET', `/p/${h.code}/api/state`, undefined, tok)).status);
+  assert.equal(codes.slice(0, 30).every(c => c === 200), true);
+  assert.equal(codes[30], 429);
+});
+
+test('un corps de plus de 16 Ko est refusé (413)', async t => {
+  const h = await boot(t);
+  const r = await h.call('POST', `/p/${h.code}/api/join`, { name: 'x'.repeat(20000) });
+  assert.equal(r.status, 413);
+});
