@@ -2,26 +2,29 @@
 // Animation de rétrospective : déroulés (modèles réutilisables), séances par sprint et post-its collectés en direct.
 // Stockés par équipe (t.retroTemplates, t.retroSessions) ; ce module ne contient que les règles, sans accès disque.
 //
-//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw' | 'board' | 'checkin' | 'roti' | 'summary', title, minutes, text, icon,
+//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw' | 'board' | 'checkin' | 'roti' | 'summary' | 'group', title, minutes, text, icon,
 //              slide (kind data), columns [{ id, label, emoji, color }] + vote + votes (kind postits),
 //              draw 'question' | 'member' | 'icebreaker' + questions (question) ou categories + seconds (icebreaker) (kind draw),
+//              source (kind group : id d'une collecte kind postits placée avant ; regroupe ses post-its par thèmes),
 //              scene 'route' | 'voilier' | 'montagne' | … | 'custom' (liste SCENES) + bgImage + columns + vote (kind board : post-its placés librement) }
 //  - Déroulé (modèle) : { id, name, steps, theme, bgImage, createdAt }. Les formats prédéfinis (BUILTIN) ne sont pas stockés.
-//  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, checkins, roti, asked, createdAt, updatedAt }
+//  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, themes, checkins, roti, asked, createdAt, updatedAt }
+//    themes : { idCollecte: [{ id, name }] } (voir retro-groupes.js)
 //    checkins : { idÉtape: { membre: 'soleil'|'nuage'|'brouillard'|'orage' } } ; asked : [{ q: idQuestion, text, at }] (questions posées au brise-glace)
 //    theme : décor de l'animation ; bgImage : image de fond importée (data URL réduite par le navigateur).
 //    Elle copie les étapes du déroulé choisi : modifier la séance ne change pas le modèle, et inversement.
-//  - Post-it : { id, stepId, col, text, author, votes, reactions { émoji: nombre }, actionId, x, y (kind board : % du décor), createdAt }
+//  - Post-it : { id, stepId, col, text, author, votes, reactions { émoji: nombre }, actionId, theme (id d'un thème de la collecte, '' si aucun), x, y (kind board : % du décor), createdAt }
 
 const L = require('./logic');
 const { CATEGORIES } = require('./retro-questions');
 const { FORMATS, buildFlow } = require('./retro-formats');
+const G = require('./retro-groupes');
 const { InvalidInput } = require('./suivi');
 
 const trim = v => String(v ?? '').trim();
 const bad = msg => new InvalidInput(msg);
 
-const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin', 'roti', 'summary'];
+const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin', 'roti', 'summary', 'group'];
 const SCENES = ['route', 'voilier', 'montagne', 'etoile', 'montgolfiere', 'speedboat', 'cochons', 'journal', 'film', 'chapeaux', 'rose', 'swot', 'meteo', 'frise', 'pourquoi', 'feux', 'custom'];
 // Diapos de données du sprint, calculées côté navigateur à partir des photos et de Jira.
 const SLIDES = ['goal', 'stats', 'trend', 'journeys', 'unfinished', 'impediments', 'lastActions'];
@@ -49,7 +52,7 @@ function cleanColumn(c) {
 function cleanSteps(list) {
   if (!Array.isArray(list) || !list.length) throw bad('Un déroulé contient au moins une étape.');
   if (list.length > MAX_STEPS) throw bad(`Un déroulé contient au plus ${MAX_STEPS} étapes.`);
-  const seen = new Set();
+  const seen = new Set(), kinds = new Map(), grouped = new Set();
   return list.map((raw, i) => {
     const kind = trim(raw && raw.kind);
     if (!KINDS.includes(kind)) throw bad(`Étape ${i + 1} : type inconnu.`);
@@ -60,7 +63,15 @@ function cleanSteps(list) {
     let id = trim(raw.id) || L.newID();
     if (seen.has(id)) id = L.newID();
     seen.add(id);
+    kinds.set(id, kind);
     const s = { id, kind, title, minutes, text: trim(raw.text).slice(0, 2000), icon: trim(raw.icon).slice(0, 8) };
+    if (kind === 'group') {
+      const source = trim(raw.source);
+      if (kinds.get(source) !== 'postits') throw bad(`Étape ${i + 1} : choisissez la collecte à regrouper (une collecte en colonnes placée avant).`);
+      if (grouped.has(source)) throw bad(`Étape ${i + 1} : cette collecte est déjà regroupée par une autre étape.`);
+      grouped.add(source);
+      s.source = source;
+    }
     if (kind === 'data') {
       if (!SLIDES.includes(raw.slide)) throw bad(`Étape ${i + 1} : diapo de données inconnue.`);
       s.slide = raw.slide;
@@ -99,7 +110,8 @@ function cleanSteps(list) {
 
 // Copie des étapes avec de nouveaux identifiants (étapes et colonnes) : base d'une séance ou d'un modèle.
 function copySteps(steps) {
-  return steps.map(s => ({ ...s, id: L.newID(), ...(s.columns ? { columns: s.columns.map(c => ({ ...c, id: L.newID() })) } : {}), ...(s.questions ? { questions: [...s.questions] } : {}), ...(s.categories ? { categories: [...s.categories] } : {}) }));
+  const ids = new Map(steps.map(s => [s.id, L.newID()]));
+  return steps.map(s => ({ ...s, id: ids.get(s.id), ...(s.source ? { source: ids.get(s.source) || s.source } : {}), ...(s.columns ? { columns: s.columns.map(c => ({ ...c, id: L.newID() })) } : {}), ...(s.questions ? { questions: [...s.questions] } : {}), ...(s.categories ? { categories: [...s.categories] } : {}) }));
 }
 
 /* ----------------------------- Décor ----------------------------- */
@@ -157,7 +169,7 @@ function createSession(body, source, now = L.nowISO()) {
   const sprintId = Number(body.sprintId) || 0, sprintName = trim(body.sprintName);
   const name = trim(body.name).slice(0, 100) || `Rétro ${sprintName || 'du sprint'}`;
   return { id: L.newID(), name, sprintId, sprintName, templateName: source.name, steps: copySteps(cleanSteps(source.steps)),
-    theme: cleanTheme(body.theme !== undefined ? body.theme : source.theme), bgImage: cleanImage(body.bgImage !== undefined ? body.bgImage : source.bgImage), notes: [], checkins: {}, roti: {}, asked: [], createdAt: now, updatedAt: now };
+    theme: cleanTheme(body.theme !== undefined ? body.theme : source.theme), bgImage: cleanImage(body.bgImage !== undefined ? body.bgImage : source.bgImage), notes: [], themes: {}, checkins: {}, roti: {}, asked: [], createdAt: now, updatedAt: now };
 }
 
 // Modifie le nom ou les étapes. Les post-its d'une étape supprimée disparaissent ; ceux d'une colonne supprimée passent dans la première.
@@ -177,6 +189,7 @@ function updateSession(s, body, now = L.nowISO()) {
       const cols = byId.get(n.stepId).columns;
       if (!cols.some(c => c.id === n.col)) n.col = cols[0].id;
     }
+    G.cleanAfterStepsChange(s);
     const checkinIds = new Set(s.steps.filter(x => x.kind === 'checkin').map(x => x.id));
     for (const id of Object.keys(s.checkins || {})) if (!checkinIds.has(id)) delete s.checkins[id];
     const rotiIds = new Set(s.steps.filter(x => x.kind === 'roti').map(x => x.id));
@@ -204,7 +217,7 @@ function addNote(s, body, now = L.nowISO()) {
   const colId = trim(body.col) || st.columns[0].id;
   if (!st.columns.some(c => c.id === colId)) throw bad('Colonne inconnue.');
   if (s.notes.length >= MAX_NOTES) throw bad(`Une séance contient au plus ${MAX_NOTES} post-its.`);
-  const n = { id: L.newID(), stepId: st.id, col: colId, text, author: trim(body.author).slice(0, 60), votes: 0, reactions: {}, actionId: '', createdAt: now };
+  const n = { id: L.newID(), stepId: st.id, col: colId, text, author: trim(body.author).slice(0, 60), votes: 0, reactions: {}, actionId: '', theme: '', createdAt: now };
   if (st.kind === 'board') { n.x = pct(body.x, 10); n.y = pct(body.y, 10); }
   s.notes.push(n);
   s.updatedAt = now;
@@ -227,6 +240,11 @@ function updateNote(s, id, body, now = L.nowISO()) {
     n.col = body.col;
   }
   if (body.actionId !== undefined) n.actionId = trim(body.actionId);
+  if (body.theme !== undefined) {
+    const th = trim(body.theme);
+    if (th && !G.themesOf(s, n.stepId).some(t => t.id === th)) throw bad('Thème inconnu.');
+    n.theme = th;
+  }
   if (st.kind === 'board') {
     if (body.x !== undefined) n.x = pct(body.x, n.x);
     if (body.y !== undefined) n.y = pct(body.y, n.y);

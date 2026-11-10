@@ -346,3 +346,68 @@ test('décors : 15 au choix, tous acceptés, un décor inconnu refusé', () => {
   }
   assert.throws(() => R.createTemplate({ name: 'x', steps: steps(), theme: 'disco' }), /Thème/);
 });
+
+/* ----------------------------- Étape Regrouper et thèmes ----------------------------- */
+
+const flowG = () => [
+  { id: 'c1', kind: 'postits', title: 'Collecte', minutes: 10, vote: true, columns: [{ label: 'Start' }, { label: 'Stop' }] },
+  { id: 'g1', kind: 'group', title: 'Regrouper', minutes: 5, source: 'c1' },
+  { kind: 'actions', title: 'Décider', minutes: 5 },
+];
+const sessionG = () => R.createSession({ sprintId: 1, sprintName: 'S1' }, { name: 'T', steps: flowG() });
+
+test('étape group valide ; refusée sans source, source inconnue, vers une étape text ou board, avant sa collecte, ou en double', () => {
+  const ok = R.cleanSteps(flowG());
+  assert.equal(ok[1].kind, 'group');
+  assert.equal(ok[1].source, 'c1');
+  const g = (extra = {}) => ({ kind: 'group', title: 'Regrouper', ...extra });
+  const col = { id: 'c1', kind: 'postits', title: 'C', columns: [{ label: 'A' }] };
+  assert.throws(() => R.cleanSteps([col, g()]), /collecte/i);
+  assert.throws(() => R.cleanSteps([col, g({ source: 'zzz' })]), /collecte/i);
+  assert.throws(() => R.cleanSteps([{ id: 't1', kind: 'text', title: 'T' }, g({ source: 't1' })]), /collecte/i);
+  assert.throws(() => R.cleanSteps([{ id: 'b1', kind: 'board', title: 'B', scene: 'route', columns: [{ label: 'A' }] }, g({ source: 'b1' })]), /collecte/i);
+  assert.throws(() => R.cleanSteps([g({ source: 'c1' }), col]), /collecte/i);
+  assert.throws(() => R.cleanSteps([col, g({ source: 'c1' }), g({ source: 'c1' })]), /déjà/i);
+});
+
+test('copySteps : le source de la copie pointe vers la collecte copiée', () => {
+  const copy = R.copySteps(R.cleanSteps(flowG()));
+  assert.notEqual(copy[0].id, 'c1');
+  assert.equal(copy[1].source, copy[0].id);
+});
+
+test('séance : themes {} à la création ; une séance ancienne sans themes se modifie', () => {
+  const s = sessionG();
+  assert.deepEqual(s.themes, {});
+  const old = sessionG();
+  delete old.themes;
+  const n = R.addNote(old, { stepId: old.steps[0].id, text: 'a' });
+  assert.equal(R.updateNote(old, n.id, { theme: '' }).theme || '', '');
+  assert.doesNotThrow(() => R.updateSession(old, { name: 'x' }));
+});
+
+test('updateNote theme : valide enregistré, vide retire, inconnu refusé, étape board refuse', () => {
+  const G = require('../retro-groupes');
+  const s = sessionG();
+  const n = R.addNote(s, { stepId: s.steps[0].id, text: 'a' });
+  const t = G.addTheme(s, { stepId: s.steps[0].id, name: 'Outils' });
+  assert.equal(R.updateNote(s, n.id, { theme: t.id }).theme, t.id);
+  assert.equal(R.updateNote(s, n.id, { theme: '' }).theme, '');
+  assert.throws(() => R.updateNote(s, n.id, { theme: 'inconnu' }), /Thème inconnu/);
+  const b = R.createSession({}, { name: 'B', steps: [{ kind: 'board', title: 'B', scene: 'route', columns: [{ label: 'A' }] }] });
+  const bn = R.addNote(b, { stepId: b.steps[0].id, text: 'x' });
+  assert.throws(() => R.updateNote(b, bn.id, { theme: 'abc' }), /Thème inconnu/);
+});
+
+test('updateSession : retirer l\'étape group supprime ses thèmes et vide theme ; les votes sont conservés', () => {
+  const G = require('../retro-groupes');
+  const s = sessionG();
+  const n = R.addNote(s, { stepId: s.steps[0].id, text: 'a' });
+  const t = G.addTheme(s, { stepId: s.steps[0].id, name: 'Outils' });
+  R.updateNote(s, n.id, { theme: t.id });
+  R.updateNote(s, n.id, { vote: 1 });
+  R.updateSession(s, { steps: s.steps.filter(x => x.kind !== 'group') });
+  assert.deepEqual(s.themes, {});
+  assert.equal(s.notes[0].theme, '');
+  assert.equal(s.notes[0].votes, 1);
+});
