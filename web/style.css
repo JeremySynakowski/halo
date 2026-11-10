@@ -776,3 +776,8 @@ body.rs-open { overflow: hidden; }
 .rs-qcard span { opacity: .85; font-weight: 500; }
 .rs-turn { display: flex; gap: 12px; align-items: center; justify-content: center; font-size: 1.2rem; }
 #rsResp { font-variant-numeric: tabular-nums; }
+
+/* Éditeur : catégories de l'ice-breaker et fenêtre des questions */
+.rs-ed-cats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.rs-qlist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; max-height: 46vh; overflow: auto; }
+.rs-qlist li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
