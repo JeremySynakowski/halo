@@ -14,6 +14,8 @@ const SUI = require('./suivi');
 const RET = require('./retro');
 const RQ = require('./retro-questions');
 const RF = require('./retro-formats');
+const RT = require('./retro-themes');
+const RG = require('./retro-groupes');
 const SUP = require('./support');
 const TEN = require('./tendances');
 const { SyncError } = require('./synchro');
@@ -137,6 +139,15 @@ class App {
     r('POST', '/api/retro/questions', this.createRetroQuestion);
     r('PUT', '/api/retro/questions/{id}', this.updateRetroQuestion);
     r('DELETE', '/api/retro/questions/{id}', this.deleteRetroQuestion);
+    r('GET', '/api/retro/themes', this.retroThemes);
+    r('POST', '/api/retro/themes', this.createRetroTheme);
+    r('PUT', '/api/retro/themes/{id}', this.updateRetroTheme);
+    r('DELETE', '/api/retro/themes/{id}', this.deleteRetroTheme);
+    r('POST', '/api/retro/sessions/{id}/themes', this.createSessionTheme);
+    r('POST', '/api/retro/sessions/{id}/themes/prune', this.pruneSessionThemes);
+    r('PUT', '/api/retro/sessions/{id}/themes/{tid}', this.renameSessionTheme);
+    r('DELETE', '/api/retro/sessions/{id}/themes/{tid}', this.deleteSessionTheme);
+    r('POST', '/api/retro/sessions/{id}/themes/{tid}/suggest', this.suggestSessionTheme);
     r('POST', '/api/retro/sessions/{id}/draw', this.drawRetroQuestion);
     r('PUT', '/api/retro/sessions/{id}/checkin', this.updateRetroCheckin);
     r('PUT', '/api/retro/sessions/{id}/roti', this.updateRetroRoti);
@@ -1109,6 +1120,72 @@ class App {
     if (!RQ.removeCustom(t, params.id)) throw notFound('Question personnalisée introuvable.');
     this.save();
     return { ok: true };
+  }
+
+  // Thèmes courants de l'équipe (catalogue à proposer pour nommer les groupes de post-its) : intégrés + personnalisés, avec l'état « masqué ».
+  retroThemes() {
+    const { t } = this.ctx();
+    return { themes: RT.allThemes(t) };
+  }
+
+  createRetroTheme({ body }) {
+    const { t } = this.ctx();
+    const th = RT.addCustom(t, body);
+    this.save();
+    return th;
+  }
+
+  updateRetroTheme({ params, body }) {
+    const { t } = this.ctx();
+    RT.setHidden(t, params.id, !!body.hidden);
+    this.save();
+    return { ok: true };
+  }
+
+  deleteRetroTheme({ params }) {
+    const { t } = this.ctx();
+    if (!RT.removeCustom(t, params.id)) throw notFound('Thème personnalisé introuvable.');
+    this.save();
+    return { ok: true };
+  }
+
+  // Thèmes d'une séance : noms donnés aux groupes de post-its d'une collecte.
+  createSessionTheme({ params, body }) {
+    const { t } = this.ctx();
+    const th = RG.addTheme(this.retroSession(t, params.id), body);
+    this.save();
+    return th;
+  }
+
+  renameSessionTheme({ params, body }) {
+    const { t } = this.ctx();
+    const th = RG.renameTheme(this.retroSession(t, params.id), params.tid, body.name);
+    if (!th) throw notFound('Thème introuvable.');
+    this.save();
+    return th;
+  }
+
+  deleteSessionTheme({ params }) {
+    const { t } = this.ctx();
+    if (!RG.removeTheme(this.retroSession(t, params.id), params.tid)) throw notFound('Thème introuvable.');
+    this.save();
+    return { ok: true };
+  }
+
+  pruneSessionThemes({ params }) {
+    const { t } = this.ctx();
+    const removed = RG.pruneEmptyThemes(this.retroSession(t, params.id));
+    if (removed) this.save();
+    return { removed };
+  }
+
+  // Nom proposé pour un thème : d'après le texte de ses post-its et les thèmes courants visibles de l'équipe ; {} s'il n'y a rien à proposer.
+  suggestSessionTheme({ params }) {
+    const { t } = this.ctx();
+    const s = this.retroSession(t, params.id);
+    if (!Object.values(s.themes || {}).some(list => list.some(x => x.id === params.tid))) throw notFound('Thème introuvable.');
+    const texts = s.notes.filter(n => n.theme === params.tid).map(n => n.text);
+    return RT.suggestName(texts, RT.allThemes(t).filter(x => !x.hidden)) || {};
   }
 
   // Tire une question du pool (sans répéter celles des dernières séances) et la garde dans l'historique de la séance.
