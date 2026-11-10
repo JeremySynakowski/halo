@@ -179,3 +179,92 @@ test('tableau libre : les post-its ont une position (en %), bornée, déplaçabl
   R.updateNote(s, p.id, { x: 50 });
   assert.equal(p.x, undefined);
 });
+
+/* ---- Animation « pro » : check-in, ice-breaker, historique, réactions ---- */
+
+const sessionWith = extra => R.createSession({ sprintId: 1, sprintName: 'S1' }, { name: 'T', steps: [
+  { kind: 'checkin', title: 'Check-in', minutes: 3 },
+  { kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', minutes: 4 },
+  { kind: 'postits', title: 'Collecte', minutes: 10, columns: [{ label: 'A' }] },
+  ...(extra || []),
+] });
+
+test('étape check-in valide ; ice-breaker : catégories inconnues écartées, secondes bornées, aucune question exigée', () => {
+  const [ci] = R.cleanSteps([{ kind: 'checkin', title: 'Check-in', minutes: 3 }]);
+  assert.equal(ci.kind, 'checkin');
+  const ice = (extra = {}) => R.cleanSteps([{ kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', ...extra }])[0];
+  assert.deepEqual(ice({ categories: ['fun', 'zzz', 'sprint'] }).categories, ['fun', 'sprint']);
+  assert.deepEqual(ice().categories, []);
+  assert.equal(ice({ seconds: 5 }).seconds, 10);
+  assert.equal(ice({ seconds: 500 }).seconds, 120);
+  assert.equal(ice().seconds, 30);
+  assert.equal(ice().questions, undefined);
+});
+
+test('ancien tirage de question avec liste : toujours valide', () => {
+  const qs = Array.from({ length: 8 }, (_, i) => `Question ${i} ?`);
+  const [d] = R.cleanSteps([{ kind: 'draw', draw: 'question', title: 'Brise-glace', questions: qs }]);
+  assert.deepEqual(d.questions, qs);
+});
+
+test('copie d\'un déroulé : les catégories de l\'ice-breaker sont copiées, pas partagées', () => {
+  const src = R.cleanSteps([{ kind: 'draw', draw: 'icebreaker', title: 'B', categories: ['fun'] }]);
+  const copy = R.copySteps(src);
+  copy[0].categories.push('sprint');
+  assert.deepEqual(src[0].categories, ['fun']);
+});
+
+test('check-in : enregistre, remplace, retire ; étape, membre et météo contrôlés', () => {
+  const s = sessionWith();
+  assert.deepEqual(s.checkins, {});
+  assert.deepEqual(s.asked, []);
+  const ci = s.steps[0].id;
+  assert.deepEqual(R.setCheckin(s, { stepId: ci, member: 'Alice', weather: 'soleil' }), { Alice: 'soleil' });
+  assert.deepEqual(R.setCheckin(s, { stepId: ci, member: 'Alice', weather: 'orage' }), { Alice: 'orage' });
+  assert.deepEqual(R.setCheckin(s, { stepId: ci, member: 'Alice', weather: '' }), {});
+  assert.throws(() => R.setCheckin(s, { stepId: 'nope', member: 'A', weather: 'soleil' }), /étape/i);
+  assert.throws(() => R.setCheckin(s, { stepId: s.steps[2].id, member: 'A', weather: 'soleil' }), /check-in/i);
+  assert.throws(() => R.setCheckin(s, { stepId: ci, member: ' ', weather: 'soleil' }), /membre/i);
+  assert.throws(() => R.setCheckin(s, { stepId: ci, member: 'A', weather: 'neige' }), /météo/i);
+  assert.equal(R.setCheckin(s, { stepId: ci, member: 'x'.repeat(100), weather: 'nuage' })['x'.repeat(60)], 'nuage');
+});
+
+test('check-in : séance ancienne sans champ checkins acceptée', () => {
+  const s = sessionWith();
+  delete s.checkins; delete s.asked;
+  assert.deepEqual(R.setCheckin(s, { stepId: s.steps[0].id, member: 'A', weather: 'soleil' }), { A: 'soleil' });
+  R.recordAsked(s, { id: 'q1', text: 'Une question ?' });
+  assert.equal(s.asked.length, 1);
+});
+
+test('historique des questions : le texte est conservé, plafonné à 200 entrées récentes', () => {
+  const s = sessionWith();
+  for (let i = 0; i < 205; i++) R.recordAsked(s, { id: `q${i}`, text: `Question ${i} ?` }, '2026-01-01T10:00:00Z');
+  assert.equal(s.asked.length, 200);
+  assert.equal(s.asked[0].q, 'q5');
+  assert.equal(s.asked[199].text, 'Question 204 ?');
+  assert.equal(s.asked[199].at, '2026-01-01T10:00:00Z');
+});
+
+test('retirer l\'étape check-in efface ses réponses', () => {
+  const s = sessionWith();
+  R.setCheckin(s, { stepId: s.steps[0].id, member: 'A', weather: 'soleil' });
+  R.updateSession(s, { steps: s.steps.slice(1) });
+  assert.deepEqual(s.checkins, {});
+});
+
+test('réactions : 4 à l\'ajout ; une ancienne réaction reste retirable', () => {
+  const s = sessionWith();
+  const col = s.steps[2].columns[0].id;
+  const n = R.addNote(s, { stepId: s.steps[2].id, col, text: 'Un post-it' });
+  for (const e of ['👍', '🔥', '👏', '💡']) R.updateNote(s, n.id, { react: e });
+  assert.deepEqual(Object.keys(n.reactions).sort(), ['👍', '👏', '💡', '🔥'].sort());
+  assert.throws(() => R.updateNote(s, n.id, { react: '😂' }), /Réaction/);
+  assert.throws(() => R.updateNote(s, n.id, { react: '❤️' }), /Réaction/);
+  n.reactions['❤️'] = 2;   // enregistrée avant la refonte
+  R.updateNote(s, n.id, { unreact: '❤️' });
+  assert.equal(n.reactions['❤️'], 1);
+  R.updateNote(s, n.id, { unreact: '❤️' });
+  assert.equal(n.reactions['❤️'], undefined);
+  assert.throws(() => R.updateNote(s, n.id, { unreact: '🤖' }), /Réaction/);
+});

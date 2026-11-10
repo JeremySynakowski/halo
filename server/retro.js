@@ -2,31 +2,36 @@
 // Animation de rétrospective : déroulés (modèles réutilisables), séances par sprint et post-its collectés en direct.
 // Stockés par équipe (t.retroTemplates, t.retroSessions) ; ce module ne contient que les règles, sans accès disque.
 //
-//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw', title, minutes, text, icon,
+//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw' | 'board' | 'checkin', title, minutes, text, icon,
 //              slide (kind data), columns [{ id, label, emoji, color }] + vote + votes (kind postits),
-//              draw 'question' | 'member' + questions (kind draw),
+//              draw 'question' | 'member' | 'icebreaker' + questions (question) ou categories + seconds (icebreaker) (kind draw),
 //              scene 'route' | 'voilier' | 'montagne' | 'custom' + bgImage + columns + vote (kind board : post-its placés librement) }
 //  - Déroulé (modèle) : { id, name, steps, theme, bgImage, createdAt }. Les formats prédéfinis (BUILTIN) ne sont pas stockés.
-//  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, createdAt, updatedAt }
+//  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, checkins, asked, createdAt, updatedAt }
+//    checkins : { idÉtape: { membre: 'soleil'|'nuage'|'brouillard'|'orage' } } ; asked : [{ q: idQuestion, text, at }] (questions posées au brise-glace)
 //    theme : décor de l'animation ; bgImage : image de fond importée (data URL réduite par le navigateur).
 //    Elle copie les étapes du déroulé choisi : modifier la séance ne change pas le modèle, et inversement.
 //  - Post-it : { id, stepId, col, text, author, votes, reactions { émoji: nombre }, actionId, x, y (kind board : % du décor), createdAt }
 
 const L = require('./logic');
+const { CATEGORIES } = require('./retro-questions');
 const { InvalidInput } = require('./suivi');
 
 const trim = v => String(v ?? '').trim();
 const bad = msg => new InvalidInput(msg);
 
-const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board'];
+const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin'];
 const SCENES = ['route', 'voilier', 'montagne', 'custom'];
 // Diapos de données du sprint, calculées côté navigateur à partir des photos et de Jira.
 const SLIDES = ['goal', 'stats', 'trend', 'journeys', 'unfinished', 'impediments', 'lastActions'];
 const MAX_STEPS = 30, MAX_COLUMNS = 6, MAX_NOTES = 500, MAX_MINUTES = 180, MAX_QUESTIONS = 40;
 const THEMES = ['sobre', 'ocean', 'espace', 'cinema', 'jungle'];
 const COLORS = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple', 'red', 'teal'];
-const REACTIONS = ['🔥', '👏', '😂', '💡', '❤️'];
-const DRAWS = ['question', 'member'];
+const REACTIONS = ['👍', '🔥', '👏', '💡'];   // proposées à l'ajout
+const LEGACY_REACTIONS = ['😂', '❤️'];       // enregistrées avant la refonte : toujours lisibles et retirables
+const DRAWS = ['question', 'member', 'icebreaker'];
+const CHECKIN_WEATHER = ['soleil', 'nuage', 'brouillard', 'orage'];   // clés de la table W du navigateur
+const MAX_ASKED = 200;
 const MAX_IMAGE = 900000;   // caractères de la data URL ; le navigateur réduit l'image avant l'envoi
 
 const QUESTIONS = [
@@ -120,6 +125,11 @@ function cleanSteps(list) {
     if (kind === 'draw') {
       if (!DRAWS.includes(raw.draw)) throw bad(`Étape ${i + 1} : type de tirage inconnu.`);
       s.draw = raw.draw;
+      if (raw.draw === 'icebreaker') {
+        s.categories = (Array.isArray(raw.categories) ? raw.categories : []).filter(c => CATEGORIES.some(x => x.key === c));
+        const sec = Math.round(Number(raw.seconds));
+        s.seconds = Number.isFinite(sec) && sec > 0 ? Math.min(120, Math.max(10, sec)) : 30;
+      }
       if (raw.draw === 'question') {
         const qs = (Array.isArray(raw.questions) ? raw.questions : []).map(q => trim(q).slice(0, 200)).filter(Boolean);
         if (!qs.length) throw bad(`Étape ${i + 1} : indiquez au moins une question à tirer.`);
@@ -146,7 +156,7 @@ function cleanSteps(list) {
 
 // Copie des étapes avec de nouveaux identifiants (étapes et colonnes) : base d'une séance ou d'un modèle.
 function copySteps(steps) {
-  return steps.map(s => ({ ...s, id: L.newID(), ...(s.columns ? { columns: s.columns.map(c => ({ ...c, id: L.newID() })) } : {}), ...(s.questions ? { questions: [...s.questions] } : {}) }));
+  return steps.map(s => ({ ...s, id: L.newID(), ...(s.columns ? { columns: s.columns.map(c => ({ ...c, id: L.newID() })) } : {}), ...(s.questions ? { questions: [...s.questions] } : {}), ...(s.categories ? { categories: [...s.categories] } : {}) }));
 }
 
 /* ----------------------------- Décor ----------------------------- */
@@ -198,7 +208,7 @@ function createSession(body, source, now = L.nowISO()) {
   const sprintId = Number(body.sprintId) || 0, sprintName = trim(body.sprintName);
   const name = trim(body.name).slice(0, 100) || `Rétro ${sprintName || 'du sprint'}`;
   return { id: L.newID(), name, sprintId, sprintName, templateName: source.name, steps: copySteps(cleanSteps(source.steps)),
-    theme: cleanTheme(body.theme !== undefined ? body.theme : source.theme), bgImage: cleanImage(body.bgImage !== undefined ? body.bgImage : source.bgImage), notes: [], createdAt: now, updatedAt: now };
+    theme: cleanTheme(body.theme !== undefined ? body.theme : source.theme), bgImage: cleanImage(body.bgImage !== undefined ? body.bgImage : source.bgImage), notes: [], checkins: {}, asked: [], createdAt: now, updatedAt: now };
 }
 
 // Modifie le nom ou les étapes. Les post-its d'une étape supprimée disparaissent ; ceux d'une colonne supprimée passent dans la première.
@@ -218,6 +228,8 @@ function updateSession(s, body, now = L.nowISO()) {
       const cols = byId.get(n.stepId).columns;
       if (!cols.some(c => c.id === n.col)) n.col = cols[0].id;
     }
+    const checkinIds = new Set(s.steps.filter(x => x.kind === 'checkin').map(x => x.id));
+    for (const id of Object.keys(s.checkins || {})) if (!checkinIds.has(id)) delete s.checkins[id];
   }
   s.updatedAt = now;
   return s;
@@ -272,8 +284,9 @@ function updateNote(s, id, body, now = L.nowISO()) {
   // Réaction par émoji : `react` en ajoute une, `unreact` en retire une (l'émoji disparaît à zéro).
   for (const [k, d] of [['react', 1], ['unreact', -1]]) {
     if (body[k] === undefined) continue;
-    if (!REACTIONS.includes(body[k])) throw bad('Réaction inconnue.');
     n.reactions = n.reactions || {};
+    const known = k === 'react' ? REACTIONS.includes(body[k]) : REACTIONS.includes(body[k]) || LEGACY_REACTIONS.includes(body[k]) || body[k] in n.reactions;
+    if (!known) throw bad('Réaction inconnue.');
     const v = (n.reactions[body[k]] || 0) + d;
     if (v > 0) n.reactions[body[k]] = v; else delete n.reactions[body[k]];
   }
@@ -288,9 +301,35 @@ function removeNote(s, id, now = L.nowISO()) {
   return s.notes.length !== before;
 }
 
+/* ----------------------------- Check-in et historique ----------------------------- */
+
+// Réponse de check-in d'un membre (météo du moment). `weather` vide : on retire sa réponse. Renvoie les réponses de l'étape.
+function setCheckin(s, body, now = L.nowISO()) {
+  const st = s.steps.find(x => x.id === trim(body.stepId));
+  if (!st) throw bad('Étape inconnue.');
+  if (st.kind !== 'checkin') throw bad('Cette étape n\u2019est pas un check-in.');
+  const member = trim(body.member).slice(0, 60);
+  if (!member) throw bad('Indiquez le membre.');
+  const weather = trim(body.weather);
+  if (weather && !CHECKIN_WEATHER.includes(weather)) throw bad('Météo inconnue.');
+  s.checkins = s.checkins || {};
+  const cur = s.checkins[st.id] = s.checkins[st.id] || {};
+  if (weather) cur[member] = weather; else delete cur[member];
+  s.updatedAt = now;
+  return cur;
+}
+
+// Garde la trace des questions posées (texte compris, la question peut être masquée ou supprimée ensuite).
+function recordAsked(s, question, now = L.nowISO()) {
+  s.asked = s.asked || [];
+  s.asked.push({ q: String(question.id), text: String(question.text), at: now });
+  if (s.asked.length > MAX_ASKED) s.asked = s.asked.slice(-MAX_ASKED);
+  s.updatedAt = now;
+}
+
 module.exports = {
   KINDS, SLIDES, SCENES, THEMES, COLORS, REACTIONS, QUESTIONS, MAX_STEPS, MAX_COLUMNS,
   cleanSteps, copySteps, builtinView, findTemplate,
   createTemplate, updateTemplate, createSession, updateSession,
-  addNote, updateNote, removeNote, cleanImage,
+  addNote, updateNote, removeNote, cleanImage, setCheckin, recordAsked, CHECKIN_WEATHER,
 };
