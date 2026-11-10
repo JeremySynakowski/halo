@@ -1,0 +1,67 @@
+'use strict';
+// Faux Jira local pour les tests de parcours : juste ce que Halo lit (profil, board, sprints, tickets du sprint).
+// Équipe « Équipe Test » (board 1), sprint actif 10 et un sprint terminé 9.
+
+const http = require('node:http');
+
+const pad = n => String(n).padStart(2, '0');
+const day = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const cat = { todo: { key: 'new', name: 'À faire' }, doing: { key: 'indeterminate', name: 'En cours' }, done: { key: 'done', name: 'Terminé' } };
+
+function issue(id, key, type, summary, status, points, assignee) {
+  const now = new Date().toISOString();
+  return { id: String(id), key, fields: {
+    summary, issuetype: { name: type, subtask: false }, status: { name: cat[status].name, statusCategory: { key: cat[status].key } },
+    assignee: assignee ? { displayName: assignee } : null, customfield_10016: points, statuscategorychangedate: now,
+    ...(status === 'done' ? { resolutiondate: now } : {}) },
+    changelog: { histories: [] } };
+}
+
+function start(port = 0) {
+  const today = new Date();
+  const monday = new Date(today); monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  const end = new Date(monday); end.setDate(monday.getDate() + 11);
+  const prevStart = new Date(monday); prevStart.setDate(monday.getDate() - 14);
+  const prevEnd = new Date(monday); prevEnd.setDate(monday.getDate() - 3);
+  const sprints = [
+    { id: 9, name: 'Sprint 9', state: 'closed', startDate: day(prevStart) + 'T08:00:00.000Z', endDate: day(prevEnd) + 'T17:00:00.000Z', goal: '' },
+    { id: 10, name: 'Sprint 10', state: 'active', startDate: day(monday) + 'T08:00:00.000Z', endDate: day(end) + 'T17:00:00.000Z', goal: 'Livrer le paiement en un clic' },
+  ];
+  const issues = {
+    10: [issue(1, 'PAY-1', 'Story', 'Paiement en un clic', 'doing', 5, 'Alice Martin'),
+      issue(2, 'PAY-2', 'Story', 'Reçu par email', 'done', 3, 'Bruno Leroy'),
+      issue(3, 'PAY-3', 'Bug', 'Arrondi des centimes', 'doing', 2, 'Alice Martin'),
+      issue(4, 'PAY-4', 'Story', 'Historique des paiements', 'todo', 8, '')],
+    9: [issue(5, 'PAY-0', 'Story', 'Socle de paiement', 'done', 8, 'Bruno Leroy')],
+  };
+  const calls = [];
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    calls.push(url.pathname);
+    const send = (code, v) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
+    const p = url.pathname;
+    let m;
+    if (p === '/rest/api/2/myself') return send(200, { displayName: 'Sam Scrum' });
+    if (p === '/rest/api/2/field') return send(200, [{ id: 'customfield_10016', name: 'Story point estimate', custom: true }]);
+    if (p === '/rest/agile/1.0/board') return send(200, { isLast: true, values: [{ id: 1, name: 'Équipe Test', type: 'scrum' }] });
+    if ((m = /^\/rest\/agile\/1\.0\/board\/\d+\/sprint$/.exec(p))) {
+      const states = (url.searchParams.get('state') || '').split(',');
+      return send(200, { isLast: true, values: sprints.filter(s => states.includes(s.state)) });
+    }
+    if ((m = /^\/rest\/agile\/1\.0\/sprint\/(\d+)$/.exec(p))) {
+      const s = sprints.find(x => x.id === +m[1]);
+      return s ? send(200, s) : send(404, {});
+    }
+    if ((m = /^\/rest\/agile\/1\.0\/sprint\/(\d+)\/issue$/.exec(p))) {
+      const list = issues[m[1]] || [];
+      return send(200, { total: list.length, issues: list });
+    }
+    if (/^\/rest\/agile\/1\.0\/board\/\d+\/issue$/.test(p)) return send(200, { total: 0, issues: [] });
+    send(404, { error: p });
+  });
+  return new Promise(resolve => server.listen(port, '127.0.0.1', () => resolve({
+    url: `http://127.0.0.1:${server.address().port}`, calls, close: () => new Promise(r => { server.closeAllConnections(); server.close(r); }),
+  })));
+}
+
+module.exports = { start };

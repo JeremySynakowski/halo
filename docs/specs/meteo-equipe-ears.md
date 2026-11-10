@@ -359,6 +359,30 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | ANI-19 | Événementielle | Quand le Scrum Master modifie une page, le système doit l'enregistrer seul peu après la dernière modification, et lui permettre d'ajouter, dupliquer, réordonner et supprimer des pages (la dernière page ne peut pas être supprimée). Un support peut être créé vide ou prérempli d'un bilan de sprint (couverture, chiffres, objectif, météo, sujets compliqués, impediments, actions, et une page par collecte du dernier atelier). |
 | ANI-20 | Événementielle | Quand le Scrum Master exporte un support, le système doit produire un PDF de toutes les pages (format paysage 960 × 540) ou un PNG de la page affichée, avec une palette claire fixe, identique quel que soit le thème de l'outil. Les images importées sont réduites avant l'enregistrement (400 000 caractères au plus par image, 900 000 par page). |
 
+### 4.17 Sauvegardes automatiques (SAU)
+
+| ID | Type | Exigence |
+|---|---|---|
+| SAU-01 | Événementielle | Quand Halo démarre, le système doit copier le fichier de données dans le dossier `sauvegardes` du dossier de données, sauf s'il est identique à la dernière sauvegarde ou illisible. |
+| SAU-02 | Événementielle | Quand les données sont enregistrées et que la dernière sauvegarde date de plus de 30 minutes, le système doit en créer une nouvelle. |
+| SAU-03 | Permanente | Le système doit conserver les 10 sauvegardes les plus récentes ainsi que la plus récente de chacun des 14 derniers jours, et supprimer les autres. |
+| SAU-04 | Événementielle | Quand le Scrum Master demande « Sauvegarder maintenant » (Paramètres → Sauvegardes), le système doit créer une sauvegarde immédiate, quelle que soit la date de la précédente. |
+| SAU-05 | Événementielle | Quand le Scrum Master restaure une sauvegarde, le système doit d'abord copier les données actuelles sous la mention « avant restauration », puis les remplacer par la sauvegarde choisie en conservant le mot de passe actuel. |
+| SAU-06 | Si / alors | Si le fichier de données est illisible au démarrage, alors le système doit le conserver sous le nom `donnees.corrompu-…json` et reprendre la dernière sauvegarde valide ; s'il n'en existe aucune, il doit s'arrêter avec un message qui l'explique, sans rien écraser. |
+| SAU-07 | Permanente | Le système doit refuser de restaurer ou de lire une sauvegarde dont le nom ne correspond pas au format des sauvegardes ou dont le contenu est illisible. |
+
+### 4.18 Tendances sur plusieurs sprints (TEN)
+
+| ID | Type | Exigence |
+|---|---|---|
+| TEN-01 | Événementielle | Quand le Scrum Master ouvre Historique → Tendances, le système doit afficher, pour les 4, 6, 10 ou 20 derniers sprints ayant au moins une photo du jour (10 par défaut), une ligne par sprint du plus ancien au plus récent. |
+| TEN-02 | Permanente | Le système doit présenter pour chaque sprint : la météo moyenne de l'équipe, la part de sujets terminés (sous-tâches exclues), la vélocité en story points, la part de sujets non terminés en brouillard ou en orage, les impediments en cours à la dernière photo et le ROTI moyen des rétrospectives animées du sprint. |
+| TEN-03 | Si / alors | Si une mesure n'existe pas pour un sprint (aucune météo personnelle, vélocité inconnue, aucun vote ROTI), alors le système doit l'afficher comme absente et interrompre la courbe, sans l'estimer. |
+| TEN-04 | Permanente | Le système doit indiquer, pour chaque mesure, l'évolution entre les deux derniers sprints où elle existe, par une flèche et un mot (« en progrès », « à surveiller », « stable »), jamais par la seule couleur. |
+| TEN-05 | Permanente | Le système doit ignorer les photos remplacées et ne faire apparaître aucune météo personnelle nominative dans les tendances. |
+| TEN-07 | Si / alors | Si un graphique a moins de 3 mesures, ou aucune paire de sprints consécutifs mesurés, alors le système doit le masquer, indiquer sous la table des valeurs quels graphiques sont masqués et combien de mesures ils ont, et garder les chiffres dans les tuiles et la table ; si aucun graphique n'est lisible, il doit l'expliquer en une phrase. |
+| TEN-06 | Événementielle | Quand le Scrum Master demande l'export, le système doit produire la page des tendances (graphiques et table des valeurs) en PDF ou en PNG, sur fond clair quel que soit le thème. |
+
 ## 5. Exigences non fonctionnelles (NFR)
 
 | ID | Type | Exigence |

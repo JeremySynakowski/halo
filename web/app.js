@@ -61,7 +61,7 @@ const subtabsHTML = (label, items, current, attr, id = '') => `<nav class="subta
 
 // Sous-onglets de l'onglet « Daily » : ce qui sert pendant le daily (et seul visible en mode présentation).
 const DAILY_VIEWS = [{ k: 'board', label: 'Tableau' }, { k: 'objectives', label: 'Objectifs' }, { k: 'impediments', label: 'Impediments' }, { k: 'team', label: 'Météo équipe' }];
-const S = { state: null, view: 'home', lastDaily: ['board', 'objectives', 'impediments', 'team'].includes(pref('dailyView', 'board')) ? pref('dailyView', 'board') : 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
+const S = { state: null, view: 'home', lastDaily: ['board', 'objectives', 'impediments', 'team'].includes(pref('dailyView', 'board')) ? pref('dailyView', 'board') : 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, histTab: pref('histTab', 'sprint') === 'trends' ? 'trends' : 'sprint', sprints: {}, synced: false };
 
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -266,6 +266,7 @@ function render() {
     </div>
   </header>
   ${DAILY_VIEWS.some(v => v.k === S.view) ? subtabsHTML('Daily', DAILY_VIEWS.map(v => [v.k, v.label, v.k === 'impediments' ? openImpediments(a) : 0]), S.view, 'sv') : ''}
+  ${S.view === 'history' ? subtabsHTML('Historique', [['sprint', 'Par sprint', 0], ['trends', 'Tendances', 0]], S.histTab, 'ht') : ''}
   ${S.view === 'retro' ? subtabsHTML('Rétrospective', RETRO_TABS.map(([k, l]) => [k, l, 0]), retroTab(), 't', 'retroSubtabs') : ''}
   <main id="main"></main>`;
   const topEl = $('header.top'); if (topEl) document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px'); // en-tête des colonnes collé sous l'en-tête
@@ -275,6 +276,7 @@ function render() {
     b.classList.toggle('on', b.dataset.v === S.view || (b.dataset.v === 'daily' && DAILY_VIEWS.some(v => v.k === S.view)));
     b.addEventListener('click', () => { S.view = b.dataset.v === 'daily' ? S.lastDaily : b.dataset.v; render(); });
   });
+  $$('nav.subtabs button[data-ht]').forEach(b => b.addEventListener('click', () => { S.histTab = b.dataset.ht; savePref('histTab', S.histTab); render(); }));
   $$('nav.subtabs button[data-sv]').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.sv; render(); }));
   $('#syncBtn').addEventListener('click', () => doSync(false));
   $('#presentBtn').addEventListener('click', togglePresent);
@@ -1874,6 +1876,7 @@ function historyRowsHTML(rows, span, row, dayCells) {
 
 async function renderHistory(mode = 'history') {
   const isRetro = mode === 'retro';
+  if (!isRetro && S.histTab === 'trends') return renderTrends();
   const a = active();
   $('#main').innerHTML = `<p class="muted">⏳ Chargement ${isRetro ? 'de la rétrospective' : 'de l\'historique'}…</p>`;
   let photos;
@@ -2063,9 +2066,10 @@ function renderSettings() {
       <p class="muted small">Une synchronisation a aussi lieu à l'ouverture, au changement d'équipe ou de sprint, et avant chaque photo du jour.</p>
     </div>
     ${postesCardShell()}
+    ${sauvegardesCardShell()}
     <div class="card">
-      <h2 style="margin-bottom:10px">Sauvegarde et session</h2>
-      <p class="muted small">Toutes les données sont dans le dossier <b>meteo-equipe-donnees</b>, à côté de l'exécutable : copiez-le pour sauvegarder ou changer de poste (le jeton Jira devra être ressaisi sur un autre compte Windows).</p>
+      <h2 style="margin-bottom:10px">Export et session</h2>
+      <p class="muted small">Toutes les données sont dans le dossier <b>meteo-equipe-donnees</b>, à côté de l'exécutable : copiez-le pour changer de poste (le jeton Jira devra être ressaisi sur un autre compte Windows).</p>
       <div class="row"><a class="btn" href="/api/export.json">${ico('download')}Export JSON</a><a class="btn" href="/api/export.csv">${ico('download')}Export CSV</a>
       <span class="spacer"></span></div>
       <h3 style="margin:16px 0 6px">Mot de passe</h3>
@@ -2116,6 +2120,7 @@ function renderSettings() {
   $('#pwChange')?.addEventListener('click', passwordModal);
   $('#pwOff')?.addEventListener('click', disablePasswordModal);
   fillPostes();
+  fillSauvegardes();
 }
 
 function clientModal(c) {
