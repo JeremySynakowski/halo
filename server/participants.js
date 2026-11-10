@@ -14,6 +14,7 @@ const { InvalidInput } = require('./suivi');
 
 const MAX_BODY = 16 * 1024;
 const RATE_MAX = 30, RATE_MS = 10000;
+const RATE_ANON_MAX = 300;   // requêtes sans identité valide (page, meta, join) : un seul compteur partagé, car derrière un tunnel toutes viennent de 127.0.0.1
 const FILES = { 'index.html': 'text/html; charset=utf-8', 'participant.js': 'text/javascript; charset=utf-8', 'participant.css': 'text/css; charset=utf-8' };
 const sha = v => crypto.createHash('sha256').update(String(v)).digest();
 
@@ -42,11 +43,12 @@ class ParticipantServer {
   }
   notFound(res) { this.send(res, 404, 'introuvable', 'text/plain; charset=utf-8'); }
 
-  limited(key) {
+  // Un compteur par participant valide ; tout le reste (jeton absent ou inventé) partage le compteur « anonyme » : changer d'en-tête ne le remet pas à zéro.
+  limited(key, max) {
     const now = Date.now(), list = (this.hits.get(key) || []).filter(t => now - t < RATE_MS);
     list.push(now); this.hits.set(key, list);
     if (this.hits.size > 500) for (const [k, v] of this.hits) if (!v.some(t => now - t < RATE_MS)) this.hits.delete(k);
-    return list.length > RATE_MAX;
+    return list.length > max;
   }
 
   readBody(req) {
@@ -80,7 +82,8 @@ class ParticipantServer {
     if (!ROUTES.includes(key)) return this.notFound(res);
 
     const token = String(req.headers['x-participant'] || '');
-    if (this.limited(token || req.socket.remoteAddress || '?')) return this.send(res, 429, { error: 'Trop de requêtes, patientez un instant.' });
+    const known = V.isParticipant(V.ensureLive(cur.s), token);
+    if (known ? this.limited('p:' + token, RATE_MAX) : this.limited('anon', RATE_ANON_MAX)) return this.send(res, 429, { error: 'Trop de requêtes, patientez un instant.' });
     const { s, team } = cur;
     let body = {};
     if (method !== 'GET' && method !== 'DELETE') {
@@ -94,7 +97,7 @@ class ParticipantServer {
       if (key === 'GET api/meta') out = { session: { name: s.name }, members: (team.members || []).filter(x => x.active !== false).map(x => x.name) };
       else if (key === 'POST api/join') out = V.joinParticipant(s, team, body);
       else {
-        if (!V.ensureLive(s).participants[token]) return this.send(res, 401, { error: 'Participant inconnu : rejoignez la séance.' });
+        if (!known) return this.send(res, 401, { error: 'Participant inconnu : rejoignez la séance.' });
         V.touch(s, token);
         if (key === 'GET api/state') out = A.participantView(s, team, token);
         else if (key === 'POST api/checkin') { A.participantCheckin(s, team, token, String(body.weather || '')); out = { ok: true }; }

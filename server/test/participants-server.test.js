@@ -109,3 +109,13 @@ test('un corps de plus de 16 Ko est refusé (413)', async t => {
   const r = await h.call('POST', `/p/${h.code}/api/join`, { name: 'x'.repeat(20000) });
   assert.equal(r.status, 413);
 });
+
+test('des jetons inventés (constructor, __proto__…) sont refusés ; un en-tête aléatoire à chaque requête ne contourne pas la limite', async t => {
+  const h = await boot(t);
+  const base = `/p/${h.code}/api`;
+  for (const k of ['constructor', '__proto__', 'toString', 'x'.repeat(22)]) assert.equal((await h.call('GET', base + '/state', undefined, k)).status, 401, k);
+  assert.equal(Object.prototype.lastSeen, undefined);
+  let limited = 0;
+  for (let i = 0; i < 320; i++) if ((await h.call('GET', base + '/state', undefined, 'faux-' + i)).status === 429) limited++;
+  assert.ok(limited > 0, 'la limite partagée des requêtes sans identité doit finir par répondre 429');
+});

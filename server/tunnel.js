@@ -8,7 +8,8 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
+// L'adresse annoncée, pas l'API de Cloudflare (« api.trycloudflare.com », citée dans les messages d'erreur quand le tunnel ne se crée pas).
+const URL_RE = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/;
 
 function findBinary() {
   if (process.env.HALO_CLOUDFLARED) return process.env.HALO_CLOUDFLARED;
@@ -19,12 +20,13 @@ function findBinary() {
 const unavailable = why => new Error(`Tunnel indisponible : ${why}`);
 
 // Lance le tunnel vers http://127.0.0.1:{port}. `bin` et `args` servent aux tests (faux binaire).
-function startTunnel({ port, bin, args, timeoutMs = 20000 }) {
+// `onExit` : appelé si le tunnel s'arrête après avoir donné son adresse (les tunnels rapides n'ont aucune garantie de durée).
+function startTunnel({ port, bin, args, timeoutMs = 20000, onExit }) {
   return new Promise((resolve, reject) => {
     const cmd = bin || findBinary();
     const child = spawn(cmd, args || ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    let done = false, out = '';
-    const stop = () => { try { child.kill(); } catch (e) { /* déjà arrêté */ } };
+    let done = false, stopped = false, out = '';
+    const stop = () => { stopped = true; try { child.kill(); } catch (e) { /* déjà arrêté */ } };
     const finish = (err, url) => {
       if (done) return;
       done = true; clearTimeout(timer);
@@ -39,7 +41,7 @@ function startTunnel({ port, bin, args, timeoutMs = 20000 }) {
     child.on('error', e => finish(unavailable(e.code === 'ENOENT'
       ? 'cloudflared est introuvable. Placez-le dans le dossier « outils » de Halo (ou installez-le), ou partagez l’adresse du réseau local.'
       : e.message)));
-    child.on('exit', code => finish(unavailable(`le programme s’est arrêté (code ${code}).`)));
+    child.on('exit', code => { if (done) { if (onExit && !stopped) onExit(code); } else finish(unavailable(`le programme s’est arrêté (code ${code}).`)); });
     const timer = setTimeout(() => finish(unavailable('aucune adresse reçue à temps.')), timeoutMs);
   });
 }

@@ -118,13 +118,35 @@ test('check-in et ROTI : seulement sur l’étape courante du bon type ; ROTI av
   assert.equal(s.checkins[ids.check].Sam, 'nuage');
   assert.deepEqual(A.participantView(s, team, a).checkins, { Sam: 'nuage' });   // visibles en direct
   V.setLiveStep(s, ids.roti);
-  assert.throws(() => A.participantRoti(s, team, a, 4), /présentes/);           // Jérémy n'a pas fait le check-in
+  A.participantRoti(s, team, a, 5);   // Jérémy a rejoint après le check-in : sa présence est acquise, son ROTI est accepté
   A.participantRoti(s, team, b, 4);
-  assert.deepEqual(A.participantView(s, team, a).roti, { Sam: 4 });
+  assert.deepEqual(A.participantView(s, team, a).roti, { Jérémy: 5, Sam: 4 });
 });
 
 test('la vue ne contient jamais la liste des autres participants', () => {
   const { s, team, a } = setup();
   const raw = JSON.stringify(A.participantView(s, team, a));
   assert.ok(!raw.includes('lastSeen')); assert.ok(!raw.includes('participants'));
+});
+
+test('des jetons hérités d\u2019Object sont refusés (401) et ne touchent ni les voix ni Object.prototype', () => {
+  const { s, team, a, notes } = (() => { const c = votable(); return c; })();
+  for (const k of ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty']) {
+    assert.throws(() => A.participantView(s, team, k), e => e.status === 401, k);
+    assert.throws(() => A.participantVote(s, k, notes[0].id, 1), e => e.status === 401, k);
+  }
+  assert.equal(Object.prototype[notes[0].id], undefined);
+  assert.equal(A.participantView(s, team, a).votesLeft, 3);
+});
+
+test('un participant qui revient (même prénom, session rouverte) garde ses voix et ses post-its', () => {
+  const { s, team, ids, a, b } = setup();
+  V.setLiveStep(s, ids.coll);
+  const n = A.participantAddNote(s, a, { text: 'à moi' });
+  V.setRevealed(s, ids.coll, true); V.setVoteOpen(s, ids.coll, true);
+  for (let i = 0; i < 3; i++) A.participantVote(s, a, n.id, 1);
+  V.closeLive(s); V.openLive(s);
+  const back = V.joinParticipant(s, team, { name: 'Jérémy' }, new Date(Date.now() + 60000).toISOString());
+  assert.equal(back.token, a);
+  assert.throws(() => A.participantVote(s, back.token, n.id, 1), e => e.status === 409);   // toujours 0 voix restantes
 });

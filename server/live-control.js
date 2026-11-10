@@ -44,7 +44,11 @@ class LiveControl {
     } catch (e) { V.closeLive(s); this.ref = null; this.server = null; throw e; }
     this.tunnelError = '';
     if (tunnel && process.env.HALO_TUNNEL !== 'off') {
-      try { this.tun = await this.tunnel({ port: this.port }); } catch (e) { this.tun = null; this.tunnelError = e.message; }
+      try {
+        this.tun = await this.tunnel({ port: this.port, onExit: () => {   // le tunnel meurt en cours de séance : le SM doit le voir
+          this.tun = null; this.tunnelError = 'Tunnel indisponible : le tunnel s’est arrêté. Rouvrez la séance pour en créer un nouveau, ou partagez l’adresse du réseau local.';
+        } });
+      } catch (e) { this.tun = null; this.tunnelError = e.message; }
     }
     this.save();
     return this.info();

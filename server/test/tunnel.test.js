@@ -49,6 +49,23 @@ test('stop() termine le sous-processus', async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+test('l\u2019API de Cloudflare n\u2019est pas prise pour l\u2019adresse du tunnel', async () => {
+  const dir = tmp();
+  const script = fake(dir, `console.error('failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": dial tcp: lookup'); setTimeout(() => process.exit(1), 100);`);
+  await assert.rejects(startTunnel({ port: 1234, bin: process.execPath, args: [script], timeoutMs: 3000 }), /Tunnel indisponible/);
+  const both = fake(dir, `console.error('Post "https://api.trycloudflare.com/tunnel" ok'); console.error('https://vrai-lien-1.trycloudflare.com'); setInterval(() => {}, 1000);`);
+  const t = await startTunnel({ port: 1234, bin: process.execPath, args: [both], timeoutMs: 3000 });
+  try { assert.equal(t.url, 'https://vrai-lien-1.trycloudflare.com'); } finally { t.stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('onExit est appelé si le tunnel s\u2019arrête après avoir donné son adresse', async () => {
+  const dir = tmp(), script = fake(dir, `console.log('https://ephemere-1.trycloudflare.com'); setTimeout(() => process.exit(0), 300);`);
+  let exited = 0;
+  const t = await startTunnel({ port: 1234, bin: process.execPath, args: [script], timeoutMs: 3000, onExit: () => { exited++; } });
+  await wait(900);
+  assert.equal(exited, 1); t.stop(); fs.rmSync(dir, { recursive: true, force: true });
+});
+
 test('lanUrls ne contient que des adresses IPv4 au bon format', () => {
   for (const u of lanUrls(8800, 'CODE')) assert.match(u, /^http:\/\/\d+\.\d+\.\d+\.\d+:8800\/p\/CODE\/$/);
 });

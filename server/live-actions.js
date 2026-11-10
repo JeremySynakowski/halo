@@ -11,9 +11,9 @@ const DEFAULT_VOTES = 3;
 const denied = (status, msg) => new LiveError(status, msg);
 
 function who(s, pid) {
-  const p = V.ensureLive(s).participants[pid];
-  if (!p) throw denied(401, 'Participant inconnu : rejoignez la séance.');
-  return p;
+  const live = V.ensureLive(s);
+  if (!V.isParticipant(live, pid)) throw denied(401, 'Participant inconnu : rejoignez la séance.');
+  return live.participants[pid];
 }
 
 // Étape suivie : celle du SM, ou la première tant qu'il n'a rien envoyé.

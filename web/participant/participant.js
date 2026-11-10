@@ -31,7 +31,9 @@ async function call(method, path, body) {
 async function welcome(note = '', extra = {}) {
   stop();
   let meta;
-  try { meta = await call('GET', 'meta'); } catch (e) { app.innerHTML = `<div class="card"><h1>Lien expiré</h1><p>Cette séance n'est plus ouverte. Demandez le nouveau lien au Scrum Master.</p></div>`; return; }
+  try { meta = await call('GET', 'meta'); } catch (e) {
+    if (e.status === 429) { app.innerHTML = `<div class="card"><h1>Un instant…</h1><p>Beaucoup de monde arrive en même temps. Nouvelle tentative dans quelques secondes.</p></div>`; setTimeout(() => welcome(note, extra), 3000); return; }
+    app.innerHTML = `<div class="card"><h1>Lien expiré</h1><p>Cette séance n'est plus ouverte. Demandez le nouveau lien au Scrum Master.</p></div>`; return; }
   const adding = !!extra.adding;
   app.innerHTML = `<div class="card"><h1>${esc(meta.session.name)}</h1><p class="muted">Bienvenue ! Indiquez qui vous êtes pour rejoindre la rétrospective.</p>
     ${note ? `<div class="err" role="alert">${note}</div>` : ''}

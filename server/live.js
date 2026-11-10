@@ -69,13 +69,18 @@ function distance(a, b) {
 }
 const similarNames = (name, names) => { const n = norm(name); return names.filter(x => { const y = norm(x); return y !== n && (distance(n, y) <= 1 || y.includes(n) || n.includes(y)); }); };
 
+// Un jeton valide est exactement ce que `joinParticipant` a fabriqué : 22 caractères base64url ET clé propre de l'objet.
+// (Un identifiant venu du réseau comme « constructor » ou « __proto__ » ne doit jamais être pris pour un participant.)
+const TOKEN_RE = /^[A-Za-z0-9_-]{22}$/;
+function isParticipant(live, pid) {
+  return typeof pid === 'string' && TOKEN_RE.test(pid) && Object.hasOwn(live.participants, pid);
+}
 function isOnline(live, pid, now = L.nowISO()) {
-  const p = live.participants[pid];
-  return !!p && Date.parse(now) - Date.parse(p.lastSeen) < ONLINE_MS;
+  return isParticipant(live, pid) && Date.parse(now) - Date.parse(live.participants[pid].lastSeen) < ONLINE_MS;
 }
 function touch(s, pid, now = L.nowISO()) {
   const l = ensureLive(s);
-  if (l.participants[pid]) l.participants[pid].lastSeen = now;
+  if (isParticipant(l, pid)) l.participants[pid].lastSeen = now;
 }
 
 // Arrivée : choix d'un membre actif de l'équipe ; `add` crée un nouveau membre (avec avertissement sur les noms proches, sauf `force`).
@@ -94,13 +99,15 @@ function joinParticipant(s, team, body, now = L.nowISO()) {
     member = { id: L.newID(), name: wanted, active: true };
     team.members.push(member); added = true;
   }
+  // Un prénom = un jeton pour toute la séance : on retrouve le sien (même après une réouverture ou un changement d'appareil), ce qui garde
+  // ses post-its et ses voix. Pris par un poste encore en ligne : refusé, pour ne pas confondre deux personnes.
   const token = trim(body.token);
-  if (token && l.participants[token] && l.participants[token].name === member.name) {
-    l.participants[token].lastSeen = now;
-    return { token, name: member.name, added };
+  const existing = Object.keys(l.participants).find(pid => l.participants[pid].name === member.name);
+  if (existing) {
+    if (token !== existing && isOnline(l, existing, now)) throw conflict('Ce prénom est déjà utilisé sur un autre poste.');
+    l.participants[existing].lastSeen = now;
+    return { token: existing, name: member.name, added };
   }
-  const taken = Object.keys(l.participants).find(pid => l.participants[pid].name === member.name && isOnline(l, pid, now));
-  if (taken) throw conflict('Ce prénom est déjà utilisé sur un autre poste.');
   if (Object.keys(l.participants).length >= MAX_PARTICIPANTS) throw bad('Trop de participants.');
   const pid = crypto.randomBytes(16).toString('base64url');
   l.participants[pid] = { name: member.name, lastSeen: now };
@@ -116,4 +123,4 @@ function closeAllLive(store) {
   return n;
 }
 
-module.exports = { LiveError, MAX_PARTICIPANTS, ensureLive, openLive, closeLive, setLiveStep, setRevealed, setVoteOpen, joinParticipant, touch, isOnline, closeAllLive, collectStep };
+module.exports = { LiveError, MAX_PARTICIPANTS, ensureLive, openLive, closeLive, setLiveStep, setRevealed, setVoteOpen, joinParticipant, touch, isOnline, isParticipant, closeAllLive, collectStep };

@@ -292,7 +292,10 @@ function setCheckin(s, body, now = L.nowISO()) {
 function rotiEligible(s, roster = []) {
   const names = new Set();
   for (const st of s.steps.filter(x => x.kind === 'checkin')) for (const n of Object.keys((s.checkins || {})[st.id] || {})) names.add(n);
-  return names.size ? [...names] : [...roster];
+  // Les participants arrivés par une séance ouverte sont présents d'office (même s'ils sont venus après le check-in).
+  const joined = Object.values((s.live && s.live.participants) || {}).map(p => p.name);
+  if (names.size) { joined.forEach(n => names.add(n)); return [...names]; }
+  return [...new Set([...roster, ...joined])];
 }
 
 // ROTI (utilité de la rétro) : un vote de 1 à 5 par personne présente (le second vote d'une personne remplace le premier ;

@@ -49,17 +49,28 @@ test('add: true avec un nom proche renvoie 409 et similar ; force crée le membr
   assert.equal(r2.added, true);
 });
 
-test('un second token avec le même prénom pendant que le premier est en ligne renvoie 409 ; le même token revient', () => {
+test('un second poste avec le même prénom : 409 tant que le premier est en ligne ; ensuite il reprend le même jeton', () => {
   const s = mkSession(), t = team(), now = '2026-11-10T10:00:00.000Z';
   const a = V.joinParticipant(s, t, { name: 'Sam' }, now);
   assert.throws(() => V.joinParticipant(s, t, { name: 'Sam' }, '2026-11-10T10:00:05.000Z'), e => e.status === 409);
   const again = V.joinParticipant(s, t, { name: 'Sam', token: a.token }, '2026-11-10T10:00:06.000Z');
   assert.equal(again.token, a.token);
-  // le premier est parti depuis plus de 15 s : le prénom est libre
+  // hors ligne depuis plus de 15 s : le même prénom retrouve le même jeton (donc ses voix et ses post-its), il n'en crée pas un autre
   const b = V.joinParticipant(s, t, { name: 'Sam' }, '2026-11-10T10:01:00.000Z');
-  assert.notEqual(b.token, a.token);
+  assert.equal(b.token, a.token);
+  assert.equal(Object.keys(s.live.participants).length, 1);
   assert.equal(V.isOnline(s.live, b.token, '2026-11-10T10:01:10.000Z'), true);
   assert.equal(V.isOnline(s.live, b.token, '2026-11-10T10:01:30.000Z'), false);
+});
+
+test('les identifiants hérités d\u2019Object (constructor, __proto__, toString…) ne sont jamais des participants', () => {
+  const s = mkSession(); V.openLive(s);
+  for (const k of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf']) {
+    assert.equal(V.isParticipant(s.live, k), false, k);
+    V.touch(s, k);
+  }
+  assert.equal(Object.prototype.lastSeen, undefined);
+  assert.equal(V.isParticipant(s.live, V.joinParticipant(s, team(), { name: 'Sam' }).token), true);
 });
 
 test('setLiveStep refuse une étape inconnue ; setRevealed refuse une étape de texte', () => {
