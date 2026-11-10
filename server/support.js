@@ -3,9 +3,9 @@
 // post-its d'un atelier, forme, émoji), exportées en PDF ou PNG par le navigateur. Stockés par équipe (t.retroDecks) ;
 // ce module ne contient que les règles, sans accès disque.
 //
-//  - Support : { id, name, sprintId, sprintName, pages, createdAt, updatedAt }
+//  - Support : { id, name, sprintId, sprintName, sessionId, pages, createdAt, updatedAt }   (sessionId : séance dont il a été tiré, '' si créé à la main)
 //  - Page : { id, theme, bgImage, blocks } sur une grille de 960 × 540 ; theme : décor de la page ('blanc' par défaut)
-//  - Bloc : { id, type, x, y, w, h, … } ; l'ordre dans la page est l'ordre d'empilement (le dernier est au-dessus)
+//  - Bloc : { id, type, x, y, w, h, … } ; un widget peut être figé : html (rendu à la date frozenAt) remplace la lecture des données en direct ; l'ordre dans la page est l'ordre d'empilement (le dernier est au-dessus)
 
 const L = require('./logic');
 const { InvalidInput } = require('./suivi');
@@ -20,7 +20,7 @@ const TYPES = ['text', 'image', 'widget', 'notes', 'shape', 'emoji'];
 const WIDGETS = [...RET.SLIDES, 'burndown', 'actions'];
 // Mêmes décors que l'animation (sauf « sobre », qui suit le mode de l'outil), plus la page blanche.
 const PAGE_THEMES = ['blanc', ...RET.THEMES.filter(t => t !== 'sobre')];
-const MAX_PAGES = 30, MAX_BLOCKS = 40, MAX_IMG = 400000, MAX_PAGE_IMG = 900000;
+const MAX_PAGES = 30, MAX_BLOCKS = 40, MAX_IMG = 400000, MAX_PAGE_IMG = 900000, MAX_HTML = 120000, MAX_PAGE_HTML = 300000;
 
 const num = (v, min, max, def) => {
   const n = Number(v);
@@ -51,6 +51,12 @@ function cleanBlock(raw, where) {
     if (!WIDGETS.includes(raw.widget)) throw bad(`${where} : widget inconnu.`);
     b.widget = raw.widget;
     b.scale = num(raw.scale, 0.3, 3, 0.8);
+    // Données figées : rendu enregistré à la clôture (le navigateur l'assainit avant affichage).
+    const html = typeof raw.html === 'string' ? raw.html : '';
+    if (html.length > MAX_HTML) throw bad(`${where} : données figées trop volumineuses.`);
+    const at = trim(raw.frozenAt);
+    b.html = /^\d{4}-\d{2}-\d{2}$/.test(at) ? html : '';
+    b.frozenAt = b.html ? at : '';
   } else if (type === 'notes') {
     b.sessionId = trim(raw.sessionId).slice(0, 40);
     b.stepId = trim(raw.stepId).slice(0, 40);
@@ -75,6 +81,7 @@ function cleanPage(raw, where = 'Page') {
     seen.add(b.id);
     return b;
   });
+  if (blocks.reduce((n, b) => n + (b.html ? b.html.length : 0), 0) > MAX_PAGE_HTML) throw bad(`${where} : trop de données figées sur la page.`);
   const bgImage = RET.cleanImage(raw.bgImage, MAX_IMG);
   const weight = blocks.reduce((n, b) => n + (b.image ? b.image.length : 0), 0) + bgImage.length;
   if (weight > MAX_PAGE_IMG) throw bad(`${where} : trop d'images sur la page (limitez-vous à deux ou trois).`);
@@ -87,7 +94,7 @@ function createDeck(body, now = L.nowISO()) {
   const raw = Array.isArray(body.pages) && body.pages.length ? body.pages : [{}];
   if (raw.length > MAX_PAGES) throw bad(`Un support contient au plus ${MAX_PAGES} pages.`);
   const pages = raw.map((p, i) => ({ ...cleanPage(p, `Page ${i + 1}`), id: L.newID() }));
-  return { id: L.newID(), name, sprintId: Number(body.sprintId) || 0, sprintName: trim(body.sprintName), pages, createdAt: now, updatedAt: now };
+  return { id: L.newID(), name, sprintId: Number(body.sprintId) || 0, sprintName: trim(body.sprintName), sessionId: trim(body.sessionId).slice(0, 40), pages, createdAt: now, updatedAt: now };
 }
 
 // Nom du support, et/ou nouvel ordre des pages (`order` : identifiants de toutes les pages).
@@ -131,6 +138,6 @@ function removePage(d, pageId, now = L.nowISO()) {
   return true;
 }
 
-const summary = d => ({ id: d.id, name: d.name, sprintId: d.sprintId, sprintName: d.sprintName, pages: d.pages.length, createdAt: d.createdAt, updatedAt: d.updatedAt });
+const summary = d => ({ id: d.id, name: d.name, sprintId: d.sprintId, sprintName: d.sprintName, sessionId: d.sessionId || '', pages: d.pages.length, createdAt: d.createdAt, updatedAt: d.updatedAt });
 
 module.exports = { PAGE_W, PAGE_H, TYPES, WIDGETS, PAGE_THEMES, MAX_PAGES, MAX_BLOCKS, cleanPage, createDeck, updateDeck, addPage, savePage, removePage, summary };

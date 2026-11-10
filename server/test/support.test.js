@@ -63,3 +63,17 @@ test('pages : ajout après une page, enregistrement, ordre, suppression (jamais 
   SUP.removePage(d, first); SUP.removePage(d, third.id);
   assert.throws(() => SUP.removePage(d, second.id), /au moins une page/);
 });
+
+test('widget figé : rendu conservé avec sa date, ignoré sans date valide, borné ; support rattaché à une séance', () => {
+  const w = x => SUP.cleanPage(page([{ type: 'widget', widget: 'stats', ...x }])).blocks[0];
+  assert.equal(w({ html: '<b>8 / 10</b>', frozenAt: '2026-11-10' }).html, '<b>8 / 10</b>');
+  assert.equal(w({ html: '<b>8</b>', frozenAt: '2026-11-10' }).frozenAt, '2026-11-10');
+  assert.equal(w({ html: '<b>8</b>', frozenAt: 'hier' }).html, '');
+  assert.equal(w({}).frozenAt, '');
+  assert.throws(() => w({ html: 'x'.repeat(120001), frozenAt: '2026-11-10' }), /figées/);
+  const big = { type: 'widget', widget: 'stats', html: 'x'.repeat(100000), frozenAt: '2026-11-10' };
+  assert.throws(() => SUP.cleanPage(page([big, big, big, big])), /figées/);
+  const d = SUP.createDeck({ name: 'Bilan', sessionId: ' abc ' });
+  assert.equal(d.sessionId, 'abc');
+  assert.equal(SUP.summary(d).sessionId, 'abc');
+});
