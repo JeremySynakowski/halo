@@ -679,16 +679,24 @@ function rsActionsHTML(st) {
   const ideas = RS.s.notes.filter(n => !n.actionId).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)).slice(0, 8);
   const colOf = n => { const sp = RS.s.steps.find(x => x.id === n.stepId); const c = sp && sp.columns.find(x => x.id === n.col); return c ? `${c.emoji || ''} ${c.label}`.trim() : ''; };
   const mine = (active().actions || []).filter(x => x.sprintId === (RS.cur.id || 0) && x.createdAt >= RS.s.createdAt).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  const dueOf = x => x.due ? `<span class="chip">${ico('sprint')}pour le ${fmtShort(x.due)}</span>` : '';
   return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
     <div class="rs-actions">
-      <section><h3>Idées de l’atelier <span class="muted small">(les plus votées d’abord)</span></h3>
-        ${ideas.length ? `<ul class="rs-ideas">${ideas.map(n => `<li data-note="${esc(n.id)}"><span>${esc(n.text)} <span class="muted small">· ${esc(colOf(n))}${n.votes ? ` · ${n.votes} vote${n.votes > 1 ? 's' : ''}` : ''}</span></span>
-          <button class="btn small" data-do="toaction">En faire une action</button></li>`).join('')}</ul>` : '<p class="muted">Aucune idée en attente : saisissez directement l’action ci-contre.</p>'}</section>
-      <section><h3>Actions décidées</h3>
-        <form id="rsAction" class="rs-action-form"><input type="text" name="text" required maxlength="300" placeholder="Nouvelle action…" aria-label="Libellé de l’action">
-          <input type="text" name="owner" maxlength="80" placeholder="Qui ?" aria-label="Responsable"><input type="date" name="due" min="${S.state.today}" aria-label="Échéance"><input type="hidden" name="note">
+      <section class="rs-acard">
+        <header><h3>Idées de l’atelier</h3><span class="rs-acount" aria-label="${plural(ideas.length, 'idée')}">${ideas.length}</span></header>
+        <p class="rs-asub">Les plus votées d’abord</p>
+        ${ideas.length ? `<ul class="rs-ideas">${ideas.map(n => `<li data-note="${esc(n.id)}"><span class="rs-idea-main"><span class="rs-idea-text">${esc(n.text)}</span>
+          <span class="rs-idea-meta">${colOf(n) ? `<span class="chip">${esc(colOf(n))}</span>` : ''}${n.votes ? `<span class="chip">${plural(n.votes, 'vote')}</span>` : ''}</span></span>
+          <button class="btn small" data-do="toaction">En faire une action</button></li>`).join('')}</ul>`
+          : `<div class="rs-empty">${ico('idea')}<p>Aucune idée en attente.</p><small>Saisissez directement l’action dans la colonne de droite.</small></div>`}</section>
+      <section class="rs-acard main">
+        <header><h3>Actions décidées</h3><span class="rs-acount" aria-label="${plural(mine.length, 'action')}">${mine.length}</span></header>
+        <form id="rsAction" class="rs-action-form"><input type="text" name="text" required maxlength="300" placeholder="Que décidez-vous de faire ?" aria-label="Libellé de l’action">
+          <input type="text" name="owner" maxlength="80" placeholder="Responsable" aria-label="Responsable"><input type="date" name="due" min="${S.state.today}" aria-label="Échéance"><input type="hidden" name="note">
           <button class="btn primary">${ico('plus')}Ajouter</button></form>
-        ${mine.length ? `<ul class="rs-ideas">${mine.map(x => `<li><span>${esc(x.text)}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}${x.due ? ` <span class="muted small">· pour le ${fmtShort(x.due)}</span>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Aucune action décidée pendant cette séance.</p>'}</section></div>`;
+        ${mine.length ? `<ul class="rs-ideas done">${mine.map(x => `<li><span class="rs-idea-main"><span class="rs-idea-text">${ico('check')}${esc(x.text)}</span>
+          <span class="rs-idea-meta">${x.owner ? `<span class="chip">${esc(x.owner)}</span>` : ''}${dueOf(x)}</span></span></li>`).join('')}</ul>`
+          : `<div class="rs-empty">${ico('check')}<p>Aucune action décidée pour l’instant.</p><small>Retenez-en peu, concrètes, avec un responsable et une échéance.</small></div>`}</section></div>`;
 }
 
 function rsRender() {
@@ -701,7 +709,7 @@ function rsRender() {
     : st.kind === 'board' ? rsBoardHTML(st)
     : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${st.draw === 'icebreaker' ? rsIcebreakerHTML(st) : rsDrawHTML(st)}`
     : st.kind === 'checkin' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsCheckinHTML(st)}`
-    : st.kind === 'roti' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsRotiHTML(st)}` : rsActionsHTML(st);
+    : st.kind === 'roti' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsRotiHTML(st)}` : `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${rsActionsHTML(st)}`;
   RS.el.className = `rs th-${rsTheme(s.theme)}${s.bgImage ? ' has-img' : ''}`;
   RS.el.innerHTML = `<div class="rs-bgimg" aria-hidden="true"></div><header class="rs-top">
       <div class="rs-title"><span class="muted">${RS.i + 1} / ${n}</span> <b>${ic}${esc(st.kind === 'text' ? s.name : st.title)}</b></div>

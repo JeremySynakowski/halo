@@ -827,3 +827,27 @@ body.rs-open { overflow: hidden; }
 .rs-h1, .rs-hint { text-align: center; }
 .rs-data, .rs-actions { width: 100%; max-width: 1200px; margin-left: auto; margin-right: auto; }
 .rs-body.rs-center .rs-data { font-size: 1.15rem; }
+
+/* Décision des actions : deux cartes, formulaire en grille, états vides soignés */
+.rs-actions { grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; max-width: 1100px; }
+@media (max-width: 800px) { .rs-actions { grid-template-columns: 1fr; } }
+.rs-acard { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px 20px; display: grid; gap: 12px; align-content: start; }
+.rs-acard.main { border-top: 3px solid var(--rs-accent); }
+.rs-acard header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rs-acard h3 { margin: 0; font-size: 1.3rem; }
+.rs-acount { min-width: 2em; text-align: center; padding: 1px 10px; border-radius: 999px; background: color-mix(in srgb, var(--rs-accent) 22%, transparent); font-weight: 700; }
+.rs-asub { margin: -8px 0 0; color: var(--muted); font-size: .9rem; }
+.rs-acard .rs-ideas { margin: 0; }
+.rs-ideas li { padding: 12px 14px; border-radius: 12px; background: var(--panel2); align-items: flex-start; }
+.rs-idea-main { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.rs-idea-text { font-size: 1.1rem; overflow-wrap: anywhere; display: flex; gap: 8px; align-items: flex-start; }
+.rs-idea-text .ico { flex: none; margin-top: 4px; color: var(--ok); }
+.rs-idea-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.rs-ideas.done li { border-left: 3px solid var(--ok); }
+.rs-empty { display: grid; justify-items: center; gap: 4px; padding: 26px 16px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--muted); text-align: center; }
+.rs-empty .ico { width: 30px; height: 30px; margin-bottom: 4px; opacity: .8; }
+.rs-empty p { margin: 0; color: var(--text); }
+.rs-action-form { display: grid; grid-template-columns: 1fr 160px auto; gap: 8px; }
+.rs-action-form input[name="text"] { grid-column: 1 / -1; font-size: 1.05rem; padding: 11px 12px; }
+.rs-action-form input { min-width: 0; padding: 9px 12px; }
+@media (max-width: 800px) { .rs-action-form { grid-template-columns: 1fr 1fr; } .rs-action-form .btn { grid-column: 1 / -1; } }
