@@ -918,3 +918,7 @@ body.rs-open { overflow: hidden; }
 .rs-adone li { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--panel2); color: var(--muted); }
 .rs-adone .ico { color: var(--ok); flex: none; }
 .rs-adone li span:first-of-type { flex: 1; color: var(--text); }
+
+.dk-frozen { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; padding: 8px 10px; border-radius: var(--r-ctl); background: var(--panel2); font-size: .85rem; }
+.dk-frozen > span { flex: 1 1 100%; }
+.dk-frozen.on { background: var(--accent-soft); }

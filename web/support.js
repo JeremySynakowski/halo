@@ -45,6 +45,25 @@ function dkNotesHTML(b, sessions) {
   }).join('')}</div>`;
 }
 
+// Données figées : le rendu enregistré est relu par le navigateur et débarrassé de tout ce qui pourrait s'exécuter.
+function dkSafe(html) {
+  const t = document.createElement('template');
+  t.innerHTML = html;
+  t.content.querySelectorAll('script, iframe, object, embed, link, meta, style, base, form').forEach(n => n.remove());
+  t.content.querySelectorAll('*').forEach(n => [...n.attributes].forEach(a => {
+    if (/^on/i.test(a.name) || (/^(href|src|xlink:href|action|formaction)$/i.test(a.name) && /^\s*(javascript|data:text)/i.test(a.value))) n.removeAttribute(a.name);
+  }));
+  return t.innerHTML;
+}
+// Rendu d'un widget aux couleurs du décor ; `freeze` : copie du rendu à la date du jour (le support ne bouge plus ensuite).
+function dkRenderWidget(b, ctx, theme) { return rsSlide(b.widget, ctx, DK_PAL[theme] || true); }
+function dkFreeze(pages, ctx) {
+  for (const p of pages) for (const b of p.blocks) if (b.type === 'widget') {
+    try { b.html = dkRenderWidget(b, ctx, p.theme); b.frozenAt = S.state.today; } catch (e) { b.html = ''; b.frozenAt = ''; }
+  }
+  return pages;
+}
+
 function dkBlockHTML(b, ctx, sessions, sel, theme = 'blanc') {
   let inner = '';
   if (b.type === 'text') inner = `<div class="dk-text" style="font-size:${b.size}px;font-weight:${b.bold ? 700 : 400};text-align:${b.align};color:${dkDefaultColor(b.color) ? 'var(--text)' : esc(b.color)};${b.bg ? `background:${esc(b.bg)}` : ''}">${rsBr(b.text)}</div>`;
@@ -53,7 +72,7 @@ function dkBlockHTML(b, ctx, sessions, sel, theme = 'blanc') {
   else if (b.type === 'shape') inner = `<div class="dk-shape ${b.shape}" style="background:${esc(b.bg)};${b.color ? `border:4px solid ${esc(b.color)}` : ''}"></div>`;
   else {
     let html;
-    try { html = b.type === 'widget' ? rsSlide(b.widget, ctx, DK_PAL[theme] || true) : dkNotesHTML(b, sessions); } catch (e) { html = `<p class="muted">Donnée indisponible (${esc(e.message)}).</p>`; }
+    try { html = b.type === 'widget' ? (b.html ? dkSafe(b.html) : dkRenderWidget(b, ctx, theme)) : dkNotesHTML(b, sessions); } catch (e) { html = `<p class="muted">Donnée indisponible (${esc(e.message)}).</p>`; }
     inner = `<div class="dk-scale${b.type === 'widget' ? ' rs-data' : ''}" style="transform:scale(${b.scale});width:${100 / b.scale}%">${html}</div>`;
   }
   return `<div class="dk-block dk-${b.type}${sel ? ' sel' : ''}" data-b="${esc(b.id)}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">${inner}${sel ? '<span class="dk-h" data-h title="Redimensionner"></span>' : ''}</div>`;
@@ -122,6 +141,17 @@ function dkStarter(kind, cur, sessions, theme = 'blanc') {
   return pages;
 }
 
+// À la clôture d'une séance : support « Bilan » créé d'office (décor de la séance, chiffres figés à ce jour), une seule fois par séance.
+// Il reste un support ordinaire : modifiable, exportable, supprimable.
+async function dkAuto({ s, ctx, cur }) {
+  const decks = await api('GET', `/retro/decks?sprintId=${cur.id || 0}`);
+  if (decks.some(d => d.sessionId === s.id)) return;
+  const theme = s.theme in DK_THEMES ? s.theme : 'blanc';
+  const pages = dkFreeze(dkStarter('bilan', cur, [s], theme), ctx);
+  await api('POST', '/retro/decks', { name: `Support · ${s.name}`, sprintId: cur.id || 0, sprintName: cur.name, sessionId: s.id, pages });
+  toast('Support de la séance créé : retrouvez-le dans « Supports ». Il reste modifiable.');
+}
+
 /* ----------------------------- Liste des supports (page Rétrospective) ----------------------------- */
 
 async function dkFill(cur) {
@@ -158,6 +188,7 @@ async function dkNewModal(cur) {
   const m = modal(`<h2>${ico('plus')} Nouveau support</h2>
     <label class="field"><span>Nom du support</span><input type="text" id="dkName" maxlength="100" value="Support ${esc(cur.name)}"></label>
     <label class="field"><span>Décor des pages</span><span class="rs-theme-pick"><select id="dkTheme">${Object.entries(DK_THEMES).map(([k, l]) => `<option value="${k}" ${k === dkTheme0 ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="rs-swatch" id="dkSwatch" style="${dkSwatch(dkTheme0)}" aria-hidden="true"></span></span></label>
+    <label class="row small" style="gap:6px;margin:0 0 8px"><input type="checkbox" id="dkFreeze" checked> Figer les chiffres à aujourd’hui (le support ne suivra plus les données du sprint)</label>
     <div class="rs-tpls" role="radiogroup" aria-label="Point de départ">
       <label class="rs-tpl"><input type="radio" name="dkStart" value="bilan" checked><span><b>Bilan de sprint pré-rempli</b><br><span class="muted small">Couverture, chiffres, objectif, météo, sujets compliqués, impediments, actions, et les post-its du dernier atelier.</span></span></label>
       <label class="rs-tpl"><input type="radio" name="dkStart" value="blank"><span><b>Page vide</b><br><span class="muted small">Vous composez tout vous-même.</span></span></label></div>
@@ -165,7 +196,8 @@ async function dkNewModal(cur) {
   $('#dkTheme', m.el).addEventListener('change', e => $('#dkSwatch', m.el).setAttribute('style', dkSwatch(e.target.value)));
   $('#dkCreate', m.el).addEventListener('click', () => run(async () => {
     const sessions = await api('GET', `/retro/sessions?sprintId=${cur.id || 0}`);
-    const d = await api('POST', '/retro/decks', { name: $('#dkName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name, pages: dkStarter($('input[name="dkStart"]:checked', m.el).value, cur, sessions, $('#dkTheme', m.el).value) });
+    const pages = dkStarter($('input[name="dkStart"]:checked', m.el).value, cur, sessions, $('#dkTheme', m.el).value);
+    const d = await api('POST', '/retro/decks', { name: $('#dkName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name, pages: $('#dkFreeze', m.el).checked ? dkFreeze(pages, S.retroCtx) : pages });
     m.close();
     await dkFill(cur);
     dkOpen(d.id, cur);
@@ -361,6 +393,7 @@ function dkKey(e) {
     dkMoveEl(b); dkChanged(); dkInspector();
   }
 }
+function dkFreezeBlock(b) { try { b.html = dkRenderWidget(b, DK.ctx, dkPage().theme); b.frozenAt = S.state.today; } catch (e) { b.html = ''; b.frozenAt = ''; toast(e.message, true); } }
 function dkRemove() { const p = dkPage(); p.blocks = p.blocks.filter(b => b.id !== DK.sel); DK.sel = ''; dkCanvas(); dkInspector(); dkChanged(); }
 
 // Même décor sur toutes les pages : la page affichée part avec la prochaine sauvegarde, les autres sont enregistrées tout de suite.
@@ -398,7 +431,9 @@ function dkInspector() {
   else if (b.type === 'shape') f = `<label class="dk-f"><span>Forme</span><select data-p="shape"><option value="rect" ${b.shape === 'rect' ? 'selected' : ''}>Rectangle</option><option value="ellipse" ${b.shape === 'ellipse' ? 'selected' : ''}>Ellipse</option></select></label>
     <div class="dk-row"><label class="dk-f"><span>Remplissage</span><input type="color" data-p="bg" value="${esc(b.bg || '#dbeafe')}"></label>
       <label class="dk-f"><span><input type="checkbox" data-p="lineOn" ${b.color ? 'checked' : ''}> Contour</span><input type="color" data-p="color" value="${esc(b.color || '#3451d1')}"></label></div>`;
-  else if (b.type === 'widget') f = `<label class="field"><span>Donnée du sprint</span><select data-p="widget">${Object.entries(DK_WIDGETS).map(([k, l]) => `<option value="${k}" ${b.widget === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  else if (b.type === 'widget') f = `<div class="dk-frozen ${b.html ? 'on' : ''}"><span>${b.html ? `🔒 Chiffres figés au ${fmtDate(b.frozenAt)}` : 'Données en direct'}</span>
+      <button class="btn small" data-do="${b.html ? 'unfreeze' : 'freeze'}">${b.html ? 'Repasser en direct' : 'Figer à aujourd’hui'}</button>${b.html ? '<button class="btn small" data-do="freeze">Actualiser</button>' : ''}</div>
+    <label class="field"><span>Donnée du sprint</span><select data-p="widget">${Object.entries(DK_WIDGETS).map(([k, l]) => `<option value="${k}" ${b.widget === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="dk-f"><span>Zoom ${Math.round(b.scale * 100)} %</span><input type="range" data-p="scale" min="0.3" max="2" step="0.05" value="${b.scale}"></label>`;
   else if (b.type === 'notes') f = `<label class="field"><span>Atelier</span><select data-p="notesRef">${DK.sessions.flatMap(s => s.steps.filter(x => x.kind === 'postits' || x.kind === 'board').map(x => `<option value="${esc(s.id)}|${esc(x.id)}" ${b.sessionId === s.id && b.stepId === x.id ? 'selected' : ''}>${esc(s.name)} · ${esc(x.title)}</option>`)).join('') || '<option value="">Aucun atelier</option>'}</select></label>
     <label class="dk-f"><span>Zoom ${Math.round(b.scale * 100)} %</span><input type="range" data-p="scale" min="0.3" max="2" step="0.05" value="${b.scale}"></label>`;
@@ -421,6 +456,7 @@ function dkField(e) {
   const v = t.type === 'checkbox' ? t.checked : (t.type === 'number' || t.type === 'range') ? Number(t.value) : t.value;
   if (k === 'bgOn') b.bg = v ? DK.lastBg : '';
   else if (k === 'lineOn') b.color = v ? ($('[data-p="color"]', DK.el)?.value || '#3451d1') : '';
+  else if (k === 'widget') { b.widget = v; if (b.html) dkFreezeBlock(b); }
   else if (k === 'notesRef') { const [s, st] = String(v).split('|'); b.sessionId = s; b.stepId = st; }
   else if (k === 'bg' && b.type === 'text') { b.bg = v; DK.lastBg = v; }
   else if (k === 'color' && b.type === 'shape' && !$('[data-p="lineOn"]', DK.el).checked) return;
@@ -437,7 +473,9 @@ function dkClick(e) {
   const p = dkPage(), i = p.blocks.findIndex(b => b.id === DK.sel), b = p.blocks[i];
   if (!b) return;
   const k = t.dataset.do;
-  if (k === 'front') { p.blocks.push(p.blocks.splice(i, 1)[0]); }
+  if (k === 'freeze') dkFreezeBlock(b);
+  else if (k === 'unfreeze') { b.html = ''; b.frozenAt = ''; }
+  else if (k === 'front') { p.blocks.push(p.blocks.splice(i, 1)[0]); }
   else if (k === 'back') { p.blocks.unshift(p.blocks.splice(i, 1)[0]); }
   else if (k === 'dup') { const c = { ...JSON.parse(JSON.stringify(b)), id: dkId(), x: b.x + 20, y: b.y + 20 }; p.blocks.push(c); DK.sel = c.id; }
   else if (k === 'del') return dkRemove();

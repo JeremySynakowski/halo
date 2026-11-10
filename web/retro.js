@@ -379,11 +379,13 @@ function retroStage(session, cur) {
 
 async function retroStageClose() {
   if (!RS.el) return;
+  const done = RS.i === RS.s.steps.length - 1 ? { s: RS.s, ctx: RS.ctx, cur: RS.cur } : null;   // déroulé mené jusqu'à la clôture
   clearInterval(RS.tick); clearInterval(RS.tickResp);
   document.removeEventListener('keydown', rsKey);
   RS.el.remove(); RS.el = null;
   document.body.classList.remove('rs-open');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (done) { try { await dkAuto(done); } catch (e) { toast(`Support non créé : ${e.message}`, true); } }
   if (RS.touched) await load();   // des actions ont été créées : le reste de l'outil les relit
   else { retroAnimFill(RS.cur); }
 }
