@@ -7,20 +7,29 @@
 // Utilise les fonctions de app.js (api, run, modal, confirmBox, snapshot, download…) et de retro.js (rsSlide, rsColorOf…).
 
 const DK_W = 960, DK_H = 540;
-const DK_THEMES = { blanc: 'Blanc', ocean: '🌊 Océan', espace: '🚀 Espace', cinema: '🎬 Cinéma', jungle: '🌴 Jungle' };
+// Décors des pages : les mêmes que ceux de l'animation (RS_THEMES), plus la page blanche.
+const DK_THEMES = { blanc: 'Blanc (sobre)', ...Object.fromEntries(Object.entries(RS_THEMES).filter(([k]) => k !== 'sobre')) };
+// Couleurs des graphiques (SVG) selon le décor : [accent, trait, texte discret, fond]. Blanc : palette claire fixe.
+const DK_PAL = { ocean: ['#38bdf8', '#1c4a63', '#8fb4c8', '#0b2d40'], espace: ['#a78bfa', '#2a2a55', '#9a9ac8', '#13132e'], jungle: ['#34d399', '#1d4a30', '#8fb8a0', '#0c2a1a'],
+  cinema: ['#f59e0b', '#3d2e25', '#b9a592', '#1e1612'], aurore: ['#4ade80', '#1b3b55', '#8fb3c6', '#0b1c2c'], sunset: ['#fb923c', '#4a2c78', '#c4a8dd', '#271644'],
+  montagne: ['#60a5fa', '#263a5a', '#93a6c4', '#111b2e'], ville: ['#22d3ee', '#2a3558', '#9aa6cf', '#131a2e'], dunes: ['#fbbf24', '#54391f', '#c9ad8a', '#2a1c10'],
+  zen: ['#f87171', '#2f353f', '#9aa0ab', '#1c1f25'], blueprint: ['#7dd3fc', '#2a5c94', '#9cc0e6', '#0e3560'], graphite: ['#a5b4fc', '#343941', '#9aa1ac', '#1f2226'],
+  volcan: ['#f97316', '#4d2121', '#cfa39b', '#231010'], papier: ['#b45309', '#ddd3bd', '#7a7566', '#fffdf8'] };
+const dkAccent = theme => (DK_PAL[theme] || ['#3451d1'])[0];
+const dkDefaultColor = c => !c || c === '#1f2937';   // « couleur du décor » (l'ancien défaut est repris comme tel)
 const DK_WIDGETS = { goal: 'Objectif du sprint', stats: 'Le sprint en chiffres', trend: 'Météo de l’équipe, jour après jour', burndown: 'Burndown du sprint',
   journeys: 'Sujets passés par le brouillard ou l’orage', unfinished: 'Tickets non terminés', impediments: 'Impediments', lastActions: 'Actions des rétros précédentes', actions: 'Actions décidées ce sprint' };
 const dkId = () => 'n' + Math.random().toString(16).slice(2, 10);
 
 // Blocs neufs, posés à un endroit visible de la page.
 const DK_NEW = {
-  text: () => ({ type: 'text', x: 60, y: 160, w: 460, h: 120, text: 'Votre texte', size: 28, bold: false, align: 'left', color: '#1f2937', bg: '' }),
-  title: () => ({ type: 'text', x: 40, y: 30, w: 880, h: 80, text: 'Titre de la page', size: 46, bold: true, align: 'left', color: '#1f2937', bg: '' }),
+  text: () => ({ type: 'text', x: 60, y: 160, w: 460, h: 120, text: 'Votre texte', size: 28, bold: false, align: 'left', color: '', bg: '' }),
+  title: () => ({ type: 'text', x: 40, y: 28, w: 880, h: 78, text: 'Titre de la page', size: 44, bold: true, align: 'center', color: '', bg: '' }),
   emoji: () => ({ type: 'emoji', x: 410, y: 200, w: 140, h: 140, text: '🎯', size: 110 }),
   shape: () => ({ type: 'shape', x: 100, y: 170, w: 300, h: 160, shape: 'rect', bg: '#dbeafe', color: '' }),
   image: img => ({ type: 'image', x: 320, y: 140, w: 320, h: 240, image: img, fit: 'contain' }),
-  widget: kind => ({ type: 'widget', x: 40, y: 130, w: 880, h: 380, widget: kind, scale: 0.9 }),
-  notes: (sessionId, stepId) => ({ type: 'notes', x: 40, y: 130, w: 880, h: 380, sessionId, stepId, scale: 0.9 }),
+  widget: kind => ({ type: 'widget', x: 40, y: 128, w: 880, h: 384, widget: kind, scale: 0.9 }),
+  notes: (sessionId, stepId) => ({ type: 'notes', x: 40, y: 128, w: 880, h: 384, sessionId, stepId, scale: 0.9 }),
 };
 
 /* ----------------------------- Rendu d'une page ----------------------------- */
@@ -36,23 +45,23 @@ function dkNotesHTML(b, sessions) {
   }).join('')}</div>`;
 }
 
-function dkBlockHTML(b, ctx, sessions, sel) {
+function dkBlockHTML(b, ctx, sessions, sel, theme = 'blanc') {
   let inner = '';
-  if (b.type === 'text') inner = `<div class="dk-text" style="font-size:${b.size}px;font-weight:${b.bold ? 700 : 400};text-align:${b.align};color:${esc(b.color)};${b.bg ? `background:${esc(b.bg)}` : ''}">${rsBr(b.text)}</div>`;
+  if (b.type === 'text') inner = `<div class="dk-text" style="font-size:${b.size}px;font-weight:${b.bold ? 700 : 400};text-align:${b.align};color:${dkDefaultColor(b.color) ? 'var(--text)' : esc(b.color)};${b.bg ? `background:${esc(b.bg)}` : ''}">${rsBr(b.text)}</div>`;
   else if (b.type === 'emoji') inner = `<div class="dk-emoji" style="font-size:${b.size}px">${esc(b.text)}</div>`;
   else if (b.type === 'image') inner = `<img src="${esc(b.image)}" alt="" style="object-fit:${b.fit}">`;
   else if (b.type === 'shape') inner = `<div class="dk-shape ${b.shape}" style="background:${esc(b.bg)};${b.color ? `border:4px solid ${esc(b.color)}` : ''}"></div>`;
   else {
     let html;
-    try { html = b.type === 'widget' ? rsSlide(b.widget, ctx, true) : dkNotesHTML(b, sessions); } catch (e) { html = `<p class="muted">Donnée indisponible (${esc(e.message)}).</p>`; }
-    inner = `<div class="dk-scale" style="transform:scale(${b.scale});width:${100 / b.scale}%">${html}</div>`;
+    try { html = b.type === 'widget' ? rsSlide(b.widget, ctx, DK_PAL[theme] || true) : dkNotesHTML(b, sessions); } catch (e) { html = `<p class="muted">Donnée indisponible (${esc(e.message)}).</p>`; }
+    inner = `<div class="dk-scale${b.type === 'widget' ? ' rs-data' : ''}" style="transform:scale(${b.scale});width:${100 / b.scale}%">${html}</div>`;
   }
   return `<div class="dk-block dk-${b.type}${sel ? ' sel' : ''}" data-b="${esc(b.id)}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px">${inner}${sel ? '<span class="dk-h" data-h title="Redimensionner"></span>' : ''}</div>`;
 }
 
 // `edit` : poignée de redimensionnement et contour du bloc sélectionné (absents de l'export).
 function dkPageHTML(page, ctx, sessions, edit = false, selId = '') {
-  return `<div class="dk-page pg-${esc(page.theme)}">${page.bgImage ? `<div class="dk-bg" style="background-image:url('${esc(page.bgImage)}')"></div>` : ''}${page.blocks.map(b => dkBlockHTML(b, ctx, sessions, edit && b.id === selId)).join('')}</div>`;
+  return `<div class="dk-page pg-${esc(page.theme)}">${page.bgImage ? `<div class="dk-bg" style="background-image:url('${esc(page.bgImage)}')"></div>` : ''}${page.blocks.map(b => dkBlockHTML(b, ctx, sessions, edit && b.id === selId, page.theme)).join('')}</div>`;
 }
 
 /* ----------------------------- Export PDF / PNG ----------------------------- */
@@ -90,21 +99,26 @@ async function dkExport(deck, ctx, sessions, kind, pi) {
 /* ----------------------------- Supports prérempli ----------------------------- */
 
 // Pages de départ : « Bilan de sprint » reprend les données du sprint, puis une page par atelier déjà animé.
-function dkStarter(kind, cur, sessions) {
-  const T = (o) => ({ ...DK_NEW.title(), ...o }), pg = (theme, blocks) => ({ theme, blocks });
-  if (kind !== 'bilan') return [pg('blanc', [])];
+// Toutes les pages partagent le même décor ; titres et contenus sont centrés, avec un filet d'accent sous le titre.
+function dkStarter(kind, cur, sessions, theme = 'blanc') {
+  const pg = blocks => ({ theme, blocks });
+  const rule = { type: 'shape', x: 435, y: 108, w: 90, h: 5, shape: 'rect', bg: dkAccent(theme), color: '' };
+  const T = o => ({ ...DK_NEW.title(), ...o });
+  const page = (title, ...content) => pg([T({ text: title }), { ...rule }, ...content]);
+  if (kind !== 'bilan') return [pg([])];
   const pages = [
-    pg('ocean', [{ ...DK_NEW.emoji(), x: 410, y: 70, text: '🔁' }, T({ x: 60, y: 230, w: 840, h: 110, text: `Rétrospective\n${cur.name}`, size: 50, align: 'center' }),
-      { ...DK_NEW.text(), x: 160, y: 400, w: 640, h: 60, text: `${active().client.name} · ${active().teamInfo.boardName}`, size: 26, align: 'center' }]),
-    pg('blanc', [T({ text: 'Le sprint en chiffres' }), DK_NEW.widget('stats')]),
-    pg('blanc', [T({ text: 'Objectif du sprint' }), { ...DK_NEW.widget('goal'), scale: 1.1 }]),
-    pg('blanc', [T({ text: 'La météo de l’équipe' }), { ...DK_NEW.widget('trend'), scale: 1.2 }]),
-    pg('blanc', [T({ text: 'Ce qui s’est compliqué' }), { ...DK_NEW.widget('journeys'), w: 430, scale: 0.75 }, { ...DK_NEW.widget('unfinished'), x: 490, w: 430, scale: 0.75 }]),
-    pg('blanc', [T({ text: 'Impediments et actions en cours' }), { ...DK_NEW.widget('impediments'), w: 430, scale: 0.75 }, { ...DK_NEW.widget('lastActions'), x: 490, w: 430, scale: 0.75 }]),
+    pg([{ ...DK_NEW.emoji(), x: 410, y: 80, text: '🔁' }, T({ x: 60, y: 224, w: 840, h: 120, text: `Rétrospective\n${cur.name}`, size: 52 }),
+      { ...rule, x: 435, y: 358 },
+      { ...DK_NEW.text(), x: 160, y: 388, w: 640, h: 50, text: `${active().client.name} · ${active().teamInfo.boardName}`, size: 24, align: 'center' }]),
+    page('Le sprint en chiffres', DK_NEW.widget('stats')),
+    page('Objectif du sprint', { ...DK_NEW.widget('goal'), scale: 1.1 }),
+    page('La météo de l’équipe', { ...DK_NEW.widget('trend'), scale: 1.2 }),
+    page('Ce qui s’est compliqué', { ...DK_NEW.widget('journeys'), w: 430, scale: 0.75 }, { ...DK_NEW.widget('unfinished'), x: 490, w: 430, scale: 0.75 }),
+    page('Impediments et actions en cours', { ...DK_NEW.widget('impediments'), w: 430, scale: 0.75 }, { ...DK_NEW.widget('lastActions'), x: 490, w: 430, scale: 0.75 }),
   ];
   const last = sessions.filter(s => s.notes.length).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
-  if (last) for (const st of last.steps.filter(x => x.kind === 'postits' || x.kind === 'board')) pages.push(pg('blanc', [T({ text: st.title }), DK_NEW.notes(last.id, st.id)]));
-  pages.push(pg('jungle', [T({ text: 'Actions décidées' }), { ...DK_NEW.widget('actions'), scale: 1.1 }]));
+  if (last) for (const st of last.steps.filter(x => x.kind === 'postits' || x.kind === 'board')) pages.push(page(st.title, DK_NEW.notes(last.id, st.id)));
+  pages.push(page('Actions décidées', { ...DK_NEW.widget('actions'), scale: 1.1 }));
   return pages;
 }
 
@@ -136,16 +150,22 @@ async function dkFill(cur) {
   });
 }
 
-function dkNewModal(cur) {
+const dkSwatch = k => (k === 'blanc' ? '--sw:linear-gradient(135deg,#ffffff 55%,#3451d1)' : rsSwatchStyle(k));
+async function dkNewModal(cur) {
+  // Décor proposé d'office : celui de la dernière séance de la rétro, pour que le support ressemble à l'animation.
+  let dkTheme0 = 'blanc';
+  try { const last = (await api('GET', `/retro/sessions?sprintId=${cur.id || 0}`)).sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0]; if (last && last.theme in DK_THEMES) dkTheme0 = last.theme; } catch { /* décor blanc */ }
   const m = modal(`<h2>${ico('plus')} Nouveau support</h2>
     <label class="field"><span>Nom du support</span><input type="text" id="dkName" maxlength="100" value="Support ${esc(cur.name)}"></label>
+    <label class="field"><span>Décor des pages</span><span class="rs-theme-pick"><select id="dkTheme">${Object.entries(DK_THEMES).map(([k, l]) => `<option value="${k}" ${k === dkTheme0 ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="rs-swatch" id="dkSwatch" style="${dkSwatch(dkTheme0)}" aria-hidden="true"></span></span></label>
     <div class="rs-tpls" role="radiogroup" aria-label="Point de départ">
       <label class="rs-tpl"><input type="radio" name="dkStart" value="bilan" checked><span><b>Bilan de sprint pré-rempli</b><br><span class="muted small">Couverture, chiffres, objectif, météo, sujets compliqués, impediments, actions, et les post-its du dernier atelier.</span></span></label>
       <label class="rs-tpl"><input type="radio" name="dkStart" value="blank"><span><b>Page vide</b><br><span class="muted small">Vous composez tout vous-même.</span></span></label></div>
     <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="dkCreate">Créer et modifier</button></div>`);
+  $('#dkTheme', m.el).addEventListener('change', e => $('#dkSwatch', m.el).setAttribute('style', dkSwatch(e.target.value)));
   $('#dkCreate', m.el).addEventListener('click', () => run(async () => {
     const sessions = await api('GET', `/retro/sessions?sprintId=${cur.id || 0}`);
-    const d = await api('POST', '/retro/decks', { name: $('#dkName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name, pages: dkStarter($('input[name="dkStart"]:checked', m.el).value, cur, sessions) });
+    const d = await api('POST', '/retro/decks', { name: $('#dkName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name, pages: dkStarter($('input[name="dkStart"]:checked', m.el).value, cur, sessions, $('#dkTheme', m.el).value) });
     m.close();
     await dkFill(cur);
     dkOpen(d.id, cur);
@@ -343,12 +363,24 @@ function dkKey(e) {
 }
 function dkRemove() { const p = dkPage(); p.blocks = p.blocks.filter(b => b.id !== DK.sel); DK.sel = ''; dkCanvas(); dkInspector(); dkChanged(); }
 
+// Même décor sur toutes les pages : la page affichée part avec la prochaine sauvegarde, les autres sont enregistrées tout de suite.
+async function dkThemeAll() {
+  const theme = dkPage().theme;
+  for (const p of DK.deck.pages) {
+    if (p.theme === theme) continue;
+    p.theme = theme;
+    await api('PUT', `/retro/decks/${DK.deck.id}/pages/${p.id}`, { theme, bgImage: p.bgImage, blocks: p.blocks });
+  }
+  dkSide(); dkCanvas(); toast('Décor appliqué à toutes les pages.');
+}
+
 /* --- panneau de droite : propriétés du bloc sélectionné, ou de la page --- */
 const dkNum = (b, k, label, min = 0, max = 2000) => `<label class="dk-f"><span>${label}</span><input type="number" data-p="${k}" value="${Math.round(b[k])}" min="${min}" max="${max}"></label>`;
 function dkInspector() {
   const box = $('#dkInsp', DK.el), b = dkBlock(), p = dkPage();
   if (!b) {
-    box.innerHTML = `<h3>Page ${DK.pi + 1}</h3><label class="field"><span>Décor de la page</span><select data-pg="theme">${Object.entries(DK_THEMES).map(([k, l]) => `<option value="${k}" ${p.theme === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    box.innerHTML = `<h3>Page ${DK.pi + 1}</h3><label class="field"><span>Décor de la page</span><span class="rs-theme-pick"><select data-pg="theme">${Object.entries(DK_THEMES).map(([k, l]) => `<option value="${k}" ${p.theme === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="rs-swatch" style="${dkSwatch(p.theme)}" aria-hidden="true"></span></span></label>
+      <button class="btn small" id="dkThemeAll" ${DK.deck.pages.length > 1 ? '' : 'hidden'}>Appliquer ce décor à toutes les pages</button>
       <div class="rs-img"><span class="rs-img-prev" ${p.bgImage ? `style="background-image:url('${esc(p.bgImage)}')"` : 'hidden'}></span><label class="btn small">Image de fond<input type="file" id="dkBgFile" accept="image/png,image/jpeg,image/webp" hidden></label>
         <button class="btn link small" id="dkBgDel" ${p.bgImage ? '' : 'hidden'}>Retirer</button></div>
       <p class="muted small" style="margin-top:14px">Cliquez sur un bloc pour le modifier. Glissez-le pour le déplacer, tirez son coin pour le redimensionner. Flèches : déplacer d’un pixel (Maj : dix). Suppr : supprimer.</p>`;
@@ -382,7 +414,7 @@ document.addEventListener('click', dkClick);
 function dkField(e) {
   const t = e.target;
   if (!DK.el || !t.closest || !t.closest('#dkInsp')) return;
-  if (t.dataset.pg === 'theme') { if (e.type !== 'change') return; dkPage().theme = t.value; dkCanvas(); dkChanged(); return; }
+  if (t.dataset.pg === 'theme') { if (e.type !== 'change') return; dkPage().theme = t.value; dkCanvas(); dkInspector(); dkChanged(); return; }
   if (t.id === 'dkBgFile') { if (e.type !== 'change' || !t.files[0]) return; run(async () => { dkPage().bgImage = await dkReadImage(t.files[0]); dkCanvas(); dkInspector(); dkChanged(); }); return; }
   const k = t.dataset.p, b = dkBlock();
   if (!k || !b) return;
@@ -398,8 +430,9 @@ function dkField(e) {
   if (e.type === 'change' && ['widget', 'scale', 'notesRef', 'bold', 'bgOn', 'lineOn', 'shape', 'align', 'fit'].includes(k)) dkInspector();
 }
 function dkClick(e) {
-  const t = e.target.closest && e.target.closest('#dkInsp [data-do], #dkBgDel');
+  const t = e.target.closest && e.target.closest('#dkInsp [data-do], #dkBgDel, #dkThemeAll');
   if (!DK.el || !t) return;
+  if (t.id === 'dkThemeAll') return run(dkThemeAll);
   if (t.id === 'dkBgDel') { dkPage().bgImage = ''; dkCanvas(); dkInspector(); dkChanged(); return; }
   const p = dkPage(), i = p.blocks.findIndex(b => b.id === DK.sel), b = p.blocks[i];
   if (!b) return;

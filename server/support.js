@@ -18,7 +18,8 @@ const PAGE_W = 960, PAGE_H = 540;
 const TYPES = ['text', 'image', 'widget', 'notes', 'shape', 'emoji'];
 // Données du sprint proposées en widget : les diapos de l'animation, plus le burndown et les actions décidées.
 const WIDGETS = [...RET.SLIDES, 'burndown', 'actions'];
-const PAGE_THEMES = ['blanc', 'ocean', 'espace', 'cinema', 'jungle'];
+// Mêmes décors que l'animation (sauf « sobre », qui suit le mode de l'outil), plus la page blanche.
+const PAGE_THEMES = ['blanc', ...RET.THEMES.filter(t => t !== 'sobre')];
 const MAX_PAGES = 30, MAX_BLOCKS = 40, MAX_IMG = 400000, MAX_PAGE_IMG = 900000;
 
 const num = (v, min, max, def) => {
@@ -37,7 +38,7 @@ function cleanBlock(raw, where) {
     b.size = num(raw.size, 8, 200, 28);
     b.bold = !!raw.bold;
     b.align = ['left', 'center', 'right'].includes(raw.align) ? raw.align : 'left';
-    b.color = color(raw.color) || '#1f2937';
+    b.color = color(raw.color);   // vide : couleur du texte du décor
     b.bg = color(raw.bg);
   } else if (type === 'emoji') {
     b.text = trim(raw.text).slice(0, 8) || '🙂';

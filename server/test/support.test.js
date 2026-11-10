@@ -20,6 +20,8 @@ test('blocs : type, widget, décor et couleurs contrôlés ; valeurs bornées', 
   assert.throws(() => SUP.cleanPage(page([{ type: 'widget', widget: 'zz' }])), /widget inconnu/);
   assert.throws(() => SUP.cleanPage(page([{ type: 'image' }])), /image est vide/);
   assert.throws(() => SUP.cleanPage({ theme: 'disco', blocks: [] }), /décor/);
+  assert.throws(() => SUP.cleanPage({ theme: 'sobre', blocks: [] }), /décor/);
+  for (const t of ['blanc', 'aurore', 'papier', 'volcan', 'cinema']) assert.equal(SUP.cleanPage({ theme: t, blocks: [] }).theme, t);
   const p = SUP.cleanPage(page([
     { type: 'text', text: ' Salut ', size: 9999, color: 'rouge', bg: '#fff', align: 'zz', x: 5000, w: 1 },
     { type: 'widget', widget: 'burndown', scale: 50 },
@@ -28,7 +30,7 @@ test('blocs : type, widget, décor et couleurs contrôlés ; valeurs bornées', 
     { type: 'emoji' }, { type: 'image', image: img, fit: 'cover' },
   ]));
   const [t, w, sh, n, e, im] = p.blocks;
-  assert.equal(t.text, 'Salut'); assert.equal(t.size, 200); assert.equal(t.color, '#1f2937'); assert.equal(t.align, 'left');
+  assert.equal(t.text, 'Salut'); assert.equal(t.size, 200); assert.equal(t.color, '');   // vide : couleur du texte du décor assert.equal(t.align, 'left');
   assert.equal(t.x, 1260); assert.equal(t.w, 24);
   assert.equal(w.scale, 3);
   assert.equal(sh.bg, '#dbeafe'); assert.equal(sh.shape, 'ellipse');
