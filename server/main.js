@@ -10,6 +10,7 @@ const { App, APP_SIGNATURE } = require('./api');
 const { Synchro } = require('./synchro');
 const { Backups } = require('./sauvegarde');
 const { protect, isWindows } = require('./secret');
+const { closeAllLive } = require('./live');
 
 const DEFAULT_PORT = 8787;
 // Le dossier de données est placé à côté du dossier de l'application, pour pouvoir tout copier d'un bloc.
@@ -80,6 +81,8 @@ async function main() {
     log(`données reprises depuis la sauvegarde ${name} ; le fichier illisible est gardé sous le nom donnees.corrompu-…json`);
     store = Store.load(dataFile);
   }
+  // Une séance ouverte aux participants ne survit pas à un redémarrage (plus d'écouteur ni de tunnel) : on la ferme, son état est gardé.
+  if (closeAllLive(store)) store.save();
   const first = backups.atStart();
   if (first) log(`sauvegarde ${first}`);
   store.onBackup = () => { const n = backups.afterSave(); if (n) log(`sauvegarde ${n}`); };
@@ -103,6 +106,7 @@ async function main() {
   const quit = () => {
     try { fs.unlinkSync(instanceFile); } catch (e) { /* déjà supprimé */ }
     log('arrêt demandé par le Scrum Master');
+    try { app.live.close().catch(() => {}); } catch (e) { /* rien d'ouvert */ }
     try { synchro.flush(); } catch (e) { log('dernière synchronisation entre postes impossible :', e.message); }
     logFile.end(() => process.exit(0));
   };

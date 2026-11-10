@@ -17,6 +17,8 @@ const RF = require('./retro-formats');
 const RT = require('./retro-themes');
 const RG = require('./retro-groupes');
 const SUP = require('./support');
+const V = require('./live');
+const { LiveControl } = require('./live-control');
 const TEN = require('./tendances');
 const { SyncError } = require('./synchro');
 const { BackupError } = require('./sauvegarde');
@@ -58,6 +60,7 @@ class App {
     this.lockUntil = 0;
     this.tokens = new Map(); // jetons déchiffrés en mémoire, par client (évite un appel DPAPI à chaque synchronisation)
     this.routes = [];
+    this.live = new LiveControl({ store, webDir: path.join(WEB_DIR, 'participant'), save: () => this.save() });
     this.setupRoutes();
   }
 
@@ -158,6 +161,12 @@ class App {
     r('POST', '/api/retro/sessions/{id}/notes', this.createRetroNote);
     r('PUT', '/api/retro/sessions/{id}/notes/{nid}', this.updateRetroNote);
     r('DELETE', '/api/retro/sessions/{id}/notes/{nid}', this.deleteRetroNote);
+    r('GET', '/api/retro/sessions/{id}/live', this.liveStatus);
+    r('PUT', '/api/retro/sessions/{id}/live', this.liveStep);
+    r('POST', '/api/retro/sessions/{id}/live/open', this.liveOpen);
+    r('POST', '/api/retro/sessions/{id}/live/close', this.liveClose);
+    r('POST', '/api/retro/sessions/{id}/live/reveal', this.liveReveal);
+    r('POST', '/api/retro/sessions/{id}/live/vote', this.liveVote);
     r('GET', '/api/retro/decks', this.retroDecks);
     r('POST', '/api/retro/decks', this.createRetroDeck);
     r('GET', '/api/retro/decks/{id}', ({ params }) => this.retroDeck(this.ctx().t, params.id));
@@ -203,6 +212,7 @@ class App {
       this.json(res, 200, out);
     } catch (e) {
       if (e instanceof HttpError) return this.json(res, e.status, { error: e.message });
+      if (e instanceof V.LiveError) return this.json(res, e.status, { error: e.message });
       if (e instanceof SUI.InvalidInput || e instanceof SyncError || e instanceof BackupError) return this.json(res, 400, { error: e.message });
       console.error(e);
       this.json(res, 500, { error: 'Erreur interne : ' + e.message });
@@ -1246,12 +1256,60 @@ class App {
     return s;
   }
 
-  deleteRetroSession({ params }) {
+  async deleteRetroSession({ params }) {
     const { t } = this.ctx();
     this.retroSession(t, params.id);
+    await this.live.closeIfSession(params.id);
     t.retroSessions = t.retroSessions.filter(x => x.id !== params.id);
     this.save();
     return { ok: true };
+  }
+
+  // ---------- séance ouverte aux participants (voir live.js, live-control.js, participants.js) ----------
+
+  liveView(s) {
+    const l = V.ensureLive(s), info = this.live.info();
+    const open = this.live.isOpen(s.id);
+    return { open, stepId: l.stepId, revealed: l.revealed, voteOpen: l.voteOpen,
+      participants: Object.entries(l.participants).map(([pid, p]) => ({ name: p.name, online: open && V.isOnline(l, pid) })),
+      localUrl: open ? info.localUrl : '', lanUrls: open ? info.lanUrls : [], publicUrl: open ? info.publicUrl : null, tunnelError: open ? info.tunnelError : '' };
+  }
+
+  liveStatus({ params }) { return this.liveView(this.retroSession(this.ctx().t, params.id)); }
+
+  async liveOpen({ params, body }) {
+    const { c, t } = this.ctx();
+    const s = this.retroSession(t, params.id);
+    await this.live.open(c.id, t, s, { tunnel: body.tunnel !== false });
+    return this.liveView(s);
+  }
+
+  async liveClose({ params }) {
+    const s = this.retroSession(this.ctx().t, params.id);
+    if (this.live.isOpen(s.id)) await this.live.close();
+    else { V.closeLive(s); this.save(); }
+    return this.liveView(s);
+  }
+
+  liveStep({ params, body }) {
+    const s = this.retroSession(this.ctx().t, params.id);
+    V.setLiveStep(s, trim(body.stepId));
+    this.save();
+    return this.liveView(s);
+  }
+
+  liveReveal({ params, body }) {
+    const s = this.retroSession(this.ctx().t, params.id);
+    V.setRevealed(s, trim(body.stepId), !!body.revealed);
+    this.save();
+    return this.liveView(s);
+  }
+
+  liveVote({ params, body }) {
+    const s = this.retroSession(this.ctx().t, params.id);
+    V.setVoteOpen(s, trim(body.stepId), !!body.open);
+    this.save();
+    return this.liveView(s);
   }
 
   createRetroNote({ params, body }) {
