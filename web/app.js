@@ -135,7 +135,7 @@ function modal(html, { wide = false, full = false, onClose } = {}) {
   ov.className = 'overlay' + (full ? ' full' : '');
   ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${full ? 'full' : ''}" role="dialog" aria-modal="true">${html}</div>`;
   const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); onClose && onClose(); };
-  const onKey = e => { if (e.key === 'Escape') close(); };
+  const onKey = e => { if (e.key === 'Escape' && ov === [...document.querySelectorAll('.overlay')].pop()) close(); };   // Échap ne ferme que la fenêtre du dessus
   document.addEventListener('keydown', onKey);
   ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
   $$('[data-close]', ov).forEach(b => b.addEventListener('click', close));

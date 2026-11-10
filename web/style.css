@@ -729,7 +729,7 @@ body.rs-open { overflow: hidden; }
 
 /* Animation « pro » : barre d'étapes nommées, en-têtes de colonnes en dégradé, vote en pastilles */
 .rs-top { flex-wrap: nowrap; }
-.rs-title { white-space: nowrap; }
+.rs-title { white-space: nowrap; min-width: 0; flex: 0 1 auto; max-width: 30%; overflow: hidden; text-overflow: ellipsis; }
 .rs-steps { display: flex; gap: 4px; flex: 1; min-width: 0; }
 .rs-seg { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; text-align: left; background: none; border: 0; border-top: 4px solid var(--line-strong);
   padding: 5px 4px 0; color: var(--muted); cursor: pointer; font: inherit; font-size: .78rem; }

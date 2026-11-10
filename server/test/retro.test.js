@@ -100,7 +100,7 @@ test('séance : retirer une étape supprime ses post-its, retirer une colonne le
 
 test('formats prédéfinis : thème, couleurs de colonnes, ice-breaker piochant dans le pool', () => {
   const all = R.builtinView();
-  assert.deepEqual([...new Set(all.map(b => b.theme))].sort(), ['cinema', 'espace', 'jungle', 'ocean', 'sobre']);
+  assert.deepEqual([...new Set(all.map(b => b.theme))], ['sobre']);   // le rendu par défaut est le cadre sobre ; les décors se choisissent à la création
   const ssc = all.find(b => b.id === 'builtin-ssc');
   assert.deepEqual(ssc.steps.find(s => s.kind === 'postits').columns.map(c => c.color), ['green', 'red', 'blue']);
   const draw = ssc.steps.find(s => s.kind === 'draw');
