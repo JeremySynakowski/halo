@@ -91,10 +91,6 @@ main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 /* Écran Rétrospective : en-tête fixe + onglets Bilan / Atelier / Suivi */
 .rt-head { position: sticky; top: var(--top-h, 0px); z-index: 6; background: var(--bg); padding: 4px 0 0; margin-bottom: 16px; border-bottom: 1px solid var(--line-strong); }
 .rt-head h2 { margin: 0; }
-.rt-tabs { display: flex; gap: 4px; margin-top: 10px; }
-.rt-tab { background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 14px; font: inherit; color: var(--muted); cursor: pointer; margin-bottom: -1px; }
-.rt-tab:hover { color: var(--text, inherit); }
-.rt-tab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .rt-panel > * { margin-bottom: 16px; }
 .rt-panel[hidden] { display: none; }
 .rt-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; align-items: start; }
