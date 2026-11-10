@@ -323,6 +323,11 @@ main { padding-bottom: 36px; }
 .done-tag.out { display: inline-block; font-size: 11px; font-weight: 600; color: #7a5600; background: #fff4d6; border-radius: var(--r-tag); padding: 0 6px; }
 .synthese .closed-at { color: #1e6b33; font-weight: 600; }
 .synthese .s-card.objs { margin-bottom: 16px; }
+.synthese .s-card.imps { margin-bottom: 16px; }
+.synthese .s-card.imps ul { margin: 0; padding-left: 18px; }
+.synthese .s-card.imps li { margin-bottom: 4px; }
+.synthese .imp-owner, .synthese .imp-age { color: #4a5568; font-size: 12px; }
+.synthese .imp-age.stale { color: #b42318; font-weight: 600; }
 .synthese .s-card.objs th { background: none; padding: 4px 8px; border-bottom: 1px solid #d9dee8; }
 .synthese .s-card.objs td { padding: 6px 8px; }
 .synthese .evo-col { text-align: right; width: 110px; }

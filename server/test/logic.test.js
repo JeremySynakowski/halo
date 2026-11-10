@@ -276,3 +276,14 @@ test('burndown : points restants par jour ouvré face à la droite idéale, sous
   assert.equal(L.burndown([], sprint, '2026-11-04'), null);
   assert.equal(L.burndown(subs, { start: '', end: '' }, '2026-11-04'), null);
 });
+
+test('photo du jour : les impediments ouverts sont figés, les plus anciens en tête, les levés exclus', () => {
+  const t = { sprint: { id: 1, name: 'S1', end: '2030-01-10' }, members: [], daily: {}, photos: [], subjects: [],
+    impediments: [
+      { id: 'i2', text: 'Récent', owner: 'Ana', key: '', openedAt: '2030-01-08', resolvedAt: '' },
+      { id: 'i1', text: 'Ancien', owner: '', key: 'PAY-1', openedAt: '2030-01-02', resolvedAt: '' },
+      { id: 'i3', text: 'Levé', openedAt: '2030-01-02', resolvedAt: '2030-01-04' }] };
+  const p = L.buildPhoto({ name: 'X' }, t, new Date(2030, 0, 9, 10), '');
+  assert.deepEqual(p.impediments.map(x => x.id), ['i1', 'i2']);
+  assert.equal(p.impediments[0].ageDays, 5);
+});

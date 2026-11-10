@@ -434,6 +434,10 @@ function buildPhoto(c, t, now, syncWarning) {
     if (!ph.replaced && ph.date < today && (!prev || ph.date > prev.date)) prev = ph;
   }
   p.objectives = objectivesSnapshot(t, prev);
+  // Impediments ouverts à cet instant, figés dans la photo : les plus anciens en tête.
+  p.impediments = (t.impediments || []).filter(x => !x.resolvedAt)
+    .sort((x, y) => (x.openedAt < y.openedAt ? -1 : x.openedAt > y.openedAt ? 1 : 0))
+    .map(x => ({ id: x.id, text: x.text, owner: x.owner || '', key: x.key || '', openedAt: x.openedAt, ageDays: workdaysSince(x.openedAt, today) }));
   // Burndown et vélocité figés à cet instant (carte de la synthèse).
   p.burndown = t.sprint ? burndown((t.subjects || []).filter(s => inSprint(s, t)), t.sprint, today) : null;
   p.velocity = t.velocity || null;
