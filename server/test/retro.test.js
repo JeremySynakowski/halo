@@ -269,38 +269,64 @@ test('réactions : 4 à l\'ajout ; une ancienne réaction reste retirable', () =
   assert.throws(() => R.updateNote(s, n.id, { unreact: '🤖' }), /Réaction/);
 });
 
-/* ---- ROTI : utilité de la rétro, votes de 1 à 5 ---- */
+/* ---- ROTI : utilité de la rétro, un vote de 1 à 5 par personne présente ---- */
 
-const rotiSession = () => R.createSession({ sprintId: 1, sprintName: 'S1' }, { name: 'T', steps: [
-  { kind: 'roti', title: 'ROTI', minutes: 3 },
-  { kind: 'text', title: 'Clôture', minutes: 2 },
-] });
+const rotiSession = (answers = { Alice: 'soleil', Bob: 'nuage' }) => {
+  const s = R.createSession({ sprintId: 1, sprintName: 'S1' }, { name: 'T', steps: [
+    { kind: 'checkin', title: 'Check-in', minutes: 3 },
+    { kind: 'roti', title: 'ROTI', minutes: 3 },
+    { kind: 'text', title: 'Clôture', minutes: 2 },
+  ] });
+  for (const [member, weather] of Object.entries(answers)) R.setCheckin(s, { stepId: s.steps[0].id, member, weather });
+  return s;
+};
 
 test('étape ROTI valide ; la séance démarre sans vote', () => {
   const s = rotiSession();
-  assert.equal(s.steps[0].kind, 'roti');
+  assert.equal(s.steps[1].kind, 'roti');
   assert.deepEqual(s.roti, {});
 });
 
-test('ROTI : ajoute et retire des votes, jamais sous zéro ; score, étape et pas contrôlés', () => {
-  const s = rotiSession(), id = s.steps[0].id;
-  assert.deepEqual(R.setRoti(s, { stepId: id, score: 4 }), { 1: 0, 2: 0, 3: 0, 4: 1, 5: 0 });
-  R.setRoti(s, { stepId: id, score: 4 });
-  assert.equal(R.setRoti(s, { stepId: id, score: 5, delta: 1 })[5], 1);
-  assert.equal(R.setRoti(s, { stepId: id, score: 4, delta: -1 })[4], 1);
-  assert.equal(R.setRoti(s, { stepId: id, score: 1, delta: -1 })[1], 0);
-  assert.throws(() => R.setRoti(s, { stepId: id, score: 0 }), /note/i);
-  assert.throws(() => R.setRoti(s, { stepId: id, score: 6 }), /note/i);
-  assert.throws(() => R.setRoti(s, { stepId: id, score: 2.5 }), /note/i);
-  assert.throws(() => R.setRoti(s, { stepId: 'nope', score: 3 }), /étape/i);
-  assert.throws(() => R.setRoti(s, { stepId: s.steps[1].id, score: 3 }), /ROTI/);
+test('personnes présentes : celles du check-in, sinon l\'équipe active', () => {
+  assert.deepEqual(R.rotiEligible(rotiSession(), ['Cara']), ['Alice', 'Bob']);
+  assert.deepEqual(R.rotiEligible(rotiSession({}), ['Cara', 'Dan']), ['Cara', 'Dan']);
+  assert.deepEqual(R.rotiEligible(rotiSession({}), []), []);
 });
 
-test('ROTI : séance ancienne sans champ roti acceptée ; retirer l\'étape efface les votes', () => {
-  const s = rotiSession();
+test('ROTI : un vote par présent (le second remplace le premier), retrait avec la note 0', () => {
+  const s = rotiSession(), id = s.steps[1].id;
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Alice', score: 4 }, []), { Alice: 4 });
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Alice', score: 2 }, []), { Alice: 2 });
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Bob', score: 5 }, []), { Alice: 2, Bob: 5 });
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Alice', score: 0 }, []), { Bob: 5 });
+  assert.equal(Object.keys(s.roti[id]).length <= R.rotiEligible(s, []).length, true);
+});
+
+test('ROTI : le nombre de votes est limité aux présents', () => {
+  const s = rotiSession(), id = s.steps[1].id;
+  assert.throws(() => R.setRoti(s, { stepId: id, member: 'Zed', score: 3 }, ['Zed']), /présent/i);   // absent du check-in : refusé même s'il est dans l'équipe
+  const t = rotiSession({});
+  assert.deepEqual(R.setRoti(t, { stepId: t.steps[1].id, member: 'Cara', score: 3 }, ['Cara']), { Cara: 3 });
+  assert.throws(() => R.setRoti(t, { stepId: t.steps[1].id, member: 'Alice', score: 3 }, ['Cara']), /présent/i);
+  assert.throws(() => R.setRoti(t, { stepId: t.steps[1].id, member: 'Cara', score: 3 }, []), /personne|présent/i);
+});
+
+test('ROTI : note, membre et étape contrôlés', () => {
+  const s = rotiSession(), id = s.steps[1].id;
+  assert.throws(() => R.setRoti(s, { stepId: id, member: 'Alice', score: 6 }, []), /note/i);
+  assert.throws(() => R.setRoti(s, { stepId: id, member: 'Alice', score: 2.5 }, []), /note/i);
+  assert.throws(() => R.setRoti(s, { stepId: id, member: ' ', score: 3 }, []), /membre/i);
+  assert.throws(() => R.setRoti(s, { stepId: 'nope', member: 'Alice', score: 3 }, []), /étape/i);
+  assert.throws(() => R.setRoti(s, { stepId: s.steps[2].id, member: 'Alice', score: 3 }, []), /ROTI/);
+});
+
+test('ROTI : séance ancienne sans champ roti acceptée, ancien format par comptage écarté ; retirer l\'étape efface les votes', () => {
+  const s = rotiSession(), id = s.steps[1].id;
+  s.roti = { [id]: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 0 } };   // première version de la branche : comptage par note
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Alice', score: 3 }, []), { Alice: 3 });
   delete s.roti;
-  R.setRoti(s, { stepId: s.steps[0].id, score: 3 });
-  assert.equal(s.roti[s.steps[0].id][3], 1);
-  R.updateSession(s, { steps: s.steps.slice(1) });
+  R.setRoti(s, { stepId: id, member: 'Bob', score: 3 }, []);
+  assert.deepEqual(s.roti[id], { Bob: 3 });
+  R.updateSession(s, { steps: s.steps.filter(x => x.kind !== 'roti') });
   assert.deepEqual(s.roti, {});
 });

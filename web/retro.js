@@ -604,18 +604,32 @@ function rsCheckinHTML(st) {
     <p class="muted small" style="text-align:center">${done} sur ${Math.max(members.length, done)} pointé${done > 1 ? 's' : ''}</p>`;
 }
 
-// ---- ROTI : « cette rétro valait-elle le temps passé ? » Le Scrum Master pointe les notes de 1 à 5 ; histogramme et moyenne en direct ----
+// ---- ROTI : « cette rétro valait-elle le temps passé ? » Un vote de 1 à 5 par personne présente (celles du check-in, sinon l'équipe) ;
+// le Scrum Master choisit la personne, puis sa note. L'histogramme est anonyme, la liste montre qui a voté et qui reste à voter. ----
 const RS_ROTI = ['Temps perdu', 'Peu utile', 'Correct', 'Utile', 'À refaire'];
+function rsRotiPresent() {
+  const names = new Set();
+  RS.s.steps.filter(x => x.kind === 'checkin').forEach(c => Object.keys(RS.s.checkins[c.id] || {}).forEach(n => names.add(n)));
+  return names.size ? [...names] : rsMembers();
+}
 function rsRotiHTML(st) {
-  const counts = RS.s.roti[st.id] || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, ks = [1, 2, 3, 4, 5];
-  const total = ks.reduce((n, k) => n + (counts[k] || 0), 0), avg = total ? ks.reduce((n, k) => n + k * (counts[k] || 0), 0) / total : null;
-  const max = Math.max(1, ...ks.map(k => counts[k] || 0));
-  return `${st.text ? `<p class="rs-hint" style="text-align:center">${rsBr(st.text)}</p>` : ''}
-    <div class="rs-roti">${ks.map(k => `<div class="rs-rcol${counts[k] && counts[k] === max ? ' top' : ''}"><b class="rs-rn">${counts[k] || 0}</b>
-      <div class="rs-rbar"><i style="height:${Math.round(((counts[k] || 0) / max) * 100)}%"></i></div>
-      <div class="rs-rbtn"><button class="btn small" data-roti="${k}" data-d="-1" aria-label="Retirer un vote ${k}">−</button><span class="rs-rk">${k}</span><button class="btn small primary" data-roti="${k}" data-d="1" aria-label="Ajouter un vote ${k}">+</button></div>
+  let votes = RS.s.roti[st.id] || {};
+  if ('1' in votes && '5' in votes) votes = {};   // ancien format par comptage
+  const present = rsRotiPresent(), pending = present.filter(n => !votes[n]), total = Object.keys(votes).length, ks = [1, 2, 3, 4, 5];
+  const counts = Object.fromEntries(ks.map(k => [k, Object.values(votes).filter(v => v === k).length]));
+  const avg = total ? Object.values(votes).reduce((n, v) => n + v, 0) / total : null, max = Math.max(1, ...ks.map(k => counts[k]));
+  if (!present.length && !total) return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<p class="muted" style="text-align:center">Aucune personne présente : faites d’abord le check-in.</p>`;
+  return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
+    <div class="rs-roti">${ks.map(k => `<div class="rs-rcol${counts[k] && counts[k] === max ? ' top' : ''}"><b class="rs-rn">${counts[k]}</b>
+      <div class="rs-rbar"><i style="height:${Math.round((counts[k] / max) * 100)}%"></i></div>
+      <button class="btn rs-rscorebtn${RS.pick ? ' primary' : ''}" data-roti="${k}" ${RS.pick ? '' : 'disabled'} aria-label="Note ${k}${RS.pick ? ` pour ${esc(RS.pick)}` : ''}">${k}</button>
       <small class="muted">${RS_ROTI[k - 1]}</small></div>`).join('')}</div>
-    <p class="rs-rscore">${avg == null ? '<span class="muted">Aucun vote pour l’instant.</span>' : `<b>${fmtAvg(avg)}</b> <span class="muted">/ 5 · ${plural(total, 'vote')}</span>`}</p>`;
+    <p class="rs-rscore">${avg == null ? '<span class="muted">Aucun vote pour l’instant.</span>' : `<b>${fmtAvg(avg)}</b> <span class="muted">/ 5</span>`}</p>
+    <div class="rs-rwho">
+      <div class="rs-tray"><span class="muted">${pending.length ? 'Reste à voter · choisissez une personne, puis sa note :' : 'Tout le monde a voté.'}</span>
+        ${pending.map(n => `<button class="chip rs-pick${RS.pick === n ? ' on' : ''}" data-pick="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+      <div class="rs-tray"><span class="muted">${total} sur ${Math.max(present.length, total)} ont voté :</span>
+        ${Object.keys(votes).map(n => `<button class="chip rs-voted" data-unvote="${esc(n)}" title="Retirer le vote de ${esc(n)}" aria-label="Retirer le vote de ${esc(n)}">${ico('check')}${esc(n)}</button>`).join('') || '<span class="muted small">personne pour l’instant</span>'}</div></div>`;
 }
 
 // ---- Ice-breaker : une question tirée dans le pool de l'équipe, puis la personne qui répond ----
@@ -742,10 +756,13 @@ function rsBind(st) {
   $('#rsPlus', el).addEventListener('click', () => { RS.secs += 60; rsTimerText(); });
   const sid = RS.s.id, api2 = (m, p, b) => api(m, `/retro/sessions/${sid}${p}`, b);
   if (st.kind === 'roti') {
-    $$('[data-roti]', el).forEach(b => b.addEventListener('click', () => run(async () => {
-      const r = await api2('PUT', '/roti', { stepId: st.id, score: Number(b.dataset.roti), delta: Number(b.dataset.d) });
-      RS.s.roti[st.id] = r.roti; rsRender();
-    })));
+    const vote = (member, score) => run(async () => {
+      const r = await api2('PUT', '/roti', { stepId: st.id, member, score });
+      RS.s.roti[st.id] = r.roti; RS.pick = ''; rsRender();
+    });
+    $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => { RS.pick = RS.pick === b.dataset.pick ? '' : b.dataset.pick; rsRender(); }));
+    $$('[data-roti]', el).forEach(b => b.addEventListener('click', () => { if (RS.pick) vote(RS.pick, Number(b.dataset.roti)); }));
+    $$('[data-unvote]', el).forEach(b => b.addEventListener('click', () => vote(b.dataset.unvote, 0)));
   }
   if (st.kind === 'checkin') {
     $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => { RS.pick = RS.pick === b.dataset.pick ? '' : b.dataset.pick; rsRender(); }));

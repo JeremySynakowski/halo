@@ -1108,7 +1108,9 @@ class App {
 
   updateRetroRoti({ params, body }) {
     const { t } = this.ctx();
-    const roti = RET.setRoti(this.retroSession(t, params.id), body);
+    const roster = (t.members || []).filter(m => m.active !== false).map(m => m.name);
+    const s = this.retroSession(t, params.id);
+    const roti = RET.setRoti(s, body, roster);
     this.save();
     return { roti };
   }

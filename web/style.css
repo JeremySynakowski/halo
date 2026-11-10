@@ -851,3 +851,10 @@ body.rs-open { overflow: hidden; }
 .rs-action-form input[name="text"] { grid-column: 1 / -1; font-size: 1.05rem; padding: 11px 12px; }
 .rs-action-form input { min-width: 0; padding: 9px 12px; }
 @media (max-width: 800px) { .rs-action-form { grid-template-columns: 1fr 1fr; } .rs-action-form .btn { grid-column: 1 / -1; } }
+
+/* ROTI par personne : boutons de note, liste de ceux qui ont voté ou doivent encore voter */
+.rs-rscorebtn { min-width: 64px; font-size: 1.5rem; font-weight: 800; padding: 6px 0; }
+.rs-rscorebtn:disabled { opacity: .45; cursor: not-allowed; }
+.rs-rwho { display: grid; gap: 8px; margin-top: 12px; }
+.rs-voted { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent); background: var(--ok-soft); color: var(--ok); font: inherit; }
+.rs-voted:hover { text-decoration: line-through; }

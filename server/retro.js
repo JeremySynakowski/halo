@@ -270,16 +270,33 @@ function setCheckin(s, body, now = L.nowISO()) {
   return cur;
 }
 
-// ROTI (utilité de la rétro) : un vote de 1 à 5 de plus (`delta` 1, par défaut) ou de moins (-1, jamais sous zéro). Renvoie { 1: n, … 5: n }.
-function setRoti(s, body, now = L.nowISO()) {
+// Personnes présentes à la séance : celles pointées au check-in ; sans check-in, l'équipe active (`roster`).
+function rotiEligible(s, roster = []) {
+  const names = new Set();
+  for (const st of s.steps.filter(x => x.kind === 'checkin')) for (const n of Object.keys((s.checkins || {})[st.id] || {})) names.add(n);
+  return names.size ? [...names] : [...roster];
+}
+
+// ROTI (utilité de la rétro) : un vote de 1 à 5 par personne présente (le second vote d'une personne remplace le premier ;
+// la note 0 retire son vote). Le nombre de votes ne dépasse donc jamais le nombre de présents. Renvoie { membre: note }.
+function setRoti(s, body, roster = [], now = L.nowISO()) {
   const st = s.steps.find(x => x.id === trim(body.stepId));
   if (!st) throw bad('Étape inconnue.');
   if (st.kind !== 'roti') throw bad('Cette étape n\u2019est pas un ROTI.');
+  const member = trim(body.member).slice(0, 60);
+  if (!member) throw bad('Indiquez le membre.');
   const score = Number(body.score);
-  if (!Number.isInteger(score) || score < 1 || score > 5) throw bad('La note est un entier de 1 à 5.');
+  if (!Number.isInteger(score) || score < 0 || score > 5) throw bad('La note est un entier de 1 à 5.');
   s.roti = s.roti || {};
-  const cur = s.roti[st.id] = s.roti[st.id] || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-  cur[score] = Math.max(0, cur[score] + (Number(body.delta) < 0 ? -1 : 1));
+  let cur = s.roti[st.id] || {};
+  if ('1' in cur && '5' in cur) cur = {};   // première version : comptage par note, sans les noms
+  if (score) {
+    const eligible = rotiEligible(s, roster);
+    if (!eligible.length) throw bad('Aucune personne présente : faites d\u2019abord le check-in.');
+    if (!eligible.includes(member)) throw bad('Ce membre ne fait pas partie des personnes présentes.');
+    cur[member] = score;
+  } else delete cur[member];
+  s.roti[st.id] = cur;
   s.updatedAt = now;
   return cur;
 }
@@ -296,5 +313,5 @@ module.exports = {
   KINDS, SLIDES, SCENES, THEMES, COLORS, REACTIONS, MAX_STEPS, MAX_COLUMNS,
   cleanSteps, copySteps, builtinView, formatView, findTemplate,
   createTemplate, updateTemplate, createSession, updateSession,
-  addNote, updateNote, removeNote, cleanImage, setCheckin, setRoti, recordAsked, CHECKIN_WEATHER,
+  addNote, updateNote, removeNote, cleanImage, setCheckin, setRoti, rotiEligible, recordAsked, CHECKIN_WEATHER,
 };
