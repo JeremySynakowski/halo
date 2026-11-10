@@ -224,6 +224,15 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.locator('.rs-gtheme').nth(1).locator('.rs-chip.sug').click();   // nom suggéré d'après le texte du post-it
       await page.locator('.rs-gtheme h3', { hasText: 'Performance' }).waitFor();
       await expectText(page.locator('.rs-grp-pool .count'), /^1$/, 'post-its restant à ranger');
+      await page.locator('.rs-gtheme').first().locator('[data-do=gedit]').click();   // thèmes courants : masquer « Outils », ajouter « Onboarding »
+      await page.locator('.rs-gpick [data-do=gmanage]').click();
+      await page.locator('#rtList li', { hasText: 'Outils' }).locator('[data-do=hide]').check();
+      await page.fill('#rtAdd input[name=name]', 'Onboarding');
+      await page.locator('#rtAdd button').click();
+      await page.locator('#rtList li', { hasText: 'Onboarding' }).waitFor();
+      await page.locator('.overlay [data-close]').click();
+      await page.locator('.rs-gpick .rs-chip', { hasText: /^Onboarding$/ }).waitFor();
+      if (await page.locator('.rs-gpick .rs-chip', { hasText: /^Outils$/ }).count()) throw new Error('un thème masqué ne doit plus être proposé');
       await page.locator('[data-gmode=voter]').click();
       const reu = page.locator('.rs-gvgroup', { hasText: 'Réunions' });
       await reu.locator('.rs-note', { hasText: 'Trop de réunions' }).locator('[data-do=vote]').click();

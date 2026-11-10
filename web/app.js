@@ -144,7 +144,7 @@ function modal(html, { wide = false, full = false, onClose } = {}) {
   document.addEventListener('keydown', onKey);
   ov.addEventListener('mousedown', e => { if (e.target === ov) close(); });
   $$('[data-close]', ov).forEach(b => b.addEventListener('click', close));
-  document.body.appendChild(ov);
+  (document.fullscreenElement || document.body).appendChild(ov);   // en plein écran (animation de rétro), seul le contenu de l'élément plein écran est visible
   const first = $('input, textarea, select', ov);
   if (first) first.focus();
   return { el: ov, close };

@@ -242,6 +242,34 @@ async function retroQuestionsModal() {
   draw();
 }
 
+// Thèmes courants de l'équipe : proposés pour nommer les groupes de post-its (masquer un thème intégré, ajouter les siens).
+async function retroThemesModal(onClose) {
+  let data;
+  try { data = await api('GET', '/retro/themes'); } catch (e) { return toast(e.message, true); }
+  const m = modal(`<h2>Thèmes courants</h2><p class="muted small" id="rtCount"></p><ul class="rs-qlist" id="rtList"></ul>
+    <form class="row" id="rtAdd" style="align-items:flex-end;margin-top:10px"><label class="field" style="margin:0;flex:1;min-width:240px"><span>Ajouter un thème</span><input type="text" name="name" maxlength="60" placeholder="Ex. : Onboarding" required></label>
+      <button class="btn primary">${ico('plus')}Ajouter</button></form>
+    <div class="actions"><button class="btn primary" data-close>Fermer</button></div>`, { wide: true, onClose });
+  const draw = () => {
+    const avail = data.themes.filter(t => !t.hidden).length;
+    $('#rtCount', m.el).textContent = `${avail} thème${avail > 1 ? 's' : ''} proposé${avail > 1 ? 's' : ''} sur ${data.themes.length}. Un thème masqué n’est jamais proposé ni suggéré.`;
+    $('#rtList', m.el).innerHTML = data.themes.map(t => `<li data-id="${esc(t.id)}"><label class="row small" style="gap:6px;flex:1"><input type="checkbox" data-do="hide" ${t.hidden ? 'checked' : ''}> <span${t.hidden ? ' class="muted"' : ''}>${esc(t.name)}</span> <span class="muted small">${t.hidden ? 'masqué' : ''}</span></label>
+      ${t.custom ? `<span class="chip">à vous</span><button class="btn link" data-do="del" aria-label="Supprimer le thème ${esc(t.name)}" title="Supprimer le thème">${ico('x')}</button>` : ''}</li>`).join('');
+    $$('li[data-id]', m.el).forEach(li => {
+      const id = li.dataset.id, t = data.themes.find(x => x.id === id);
+      $('[data-do="hide"]', li).addEventListener('change', e => run(async () => { await api('PUT', `/retro/themes/${id}`, { hidden: e.target.checked }); t.hidden = e.target.checked; draw(); }));
+      $('[data-do="del"]', li)?.addEventListener('click', () => run(async () => { await api('DELETE', `/retro/themes/${id}`); data.themes = data.themes.filter(x => x.id !== id); draw(); }));
+    });
+  };
+  $('#rtAdd', m.el).addEventListener('submit', e => {
+    e.preventDefault();
+    const name = e.target.elements.name.value.trim();
+    if (!name) return;
+    run(async () => { const t = await api('POST', '/retro/themes', { name }); data.themes.push({ ...t, keywords: [], custom: true, hidden: false }); e.target.reset(); draw(); });
+  });
+  draw();
+}
+
 async function retroTemplatesModal() {
   let tpl;
   try { tpl = await api('GET', '/retro/templates'); } catch (e) { return toast(e.message, true); }
@@ -294,7 +322,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
       ${s.kind === 'board' ? `<div class="row" style="align-items:flex-end"><label class="field" style="margin:0"><span>Décor</span><select data-f="scene">${Object.entries(RS_SCENES).map(([k, l]) => `<option value="${k}" ${s.scene === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         ${s.scene === 'custom' ? `<div class="rs-img"><span class="rs-img-prev" ${s.bgImage ? `style="background-image:url('${esc(s.bgImage)}')"` : 'hidden'}></span><label class="btn small">${ico('plus')}Choisir l’image<input type="file" data-f="boardimg" accept="image/png,image/jpeg,image/webp" hidden></label></div>` : ''}</div>` : ''}
       ${s.kind === 'group' ? `<label class="field"><span>Collecte à regrouper</span><select data-f="source">${work.slice(0, i).filter(x => x.kind === 'postits').map(x => `<option value="${esc(x.id)}" ${s.source === x.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('') || '<option value="">(ajoutez d’abord une collecte avant cette étape)</option>'}</select></label>
-        <p class="small muted">Le vote de la collecte se fait alors sur cette étape, post-its rangés par thème.</p>` : ''}
+        <p class="small muted">Le vote de la collecte se fait alors sur cette étape, post-its rangés par thème. <button class="btn link small" type="button" data-do="themes">Gérer les thèmes courants</button></p>` : ''}
       ${s.kind === 'postits' || s.kind === 'board' ? rsColsHTML(s) : ''}
       <label class="field"><span>${s.kind === 'text' ? 'Texte affiché' : 'Consigne affichée (facultative)'}</span><textarea data-f="text" rows="2" maxlength="2000">${esc(s.text)}</textarea></label>
     </div></div>`;
@@ -324,6 +352,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
         read();
         const k = b.dataset.do;
         if (k === 'questions') return void retroQuestionsModal();
+        if (k === 'themes') return void retroThemesModal();
         if (k === 'coladd') work[i].columns.push({ id: '', emoji: '', label: 'Nouvelle colonne', color: '' });
         else if (k === 'coldel') work[i].columns.splice(Number(b.closest('.rs-colrow').dataset.j), 1);
         else if (k === 'del') work.splice(i, 1);
@@ -823,6 +852,7 @@ function rsRender() {
     : st.kind === 'checkin' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsCheckinHTML(st)}`
     : st.kind === 'roti' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsRotiHTML(st)}`
     : st.kind === 'summary' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${rsSummaryHTML(st)}` : `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${rsActionsHTML(st)}`;
+  const overlays = $$('.overlay', RS.el);   // une fenêtre ouverte par-dessus l'animation survit au redessin
   RS.el.className = `rs th-${rsTheme(s.theme)}${s.bgImage ? ' has-img' : ''}`;
   RS.el.innerHTML = `<div class="rs-bgimg" aria-hidden="true"></div><header class="rs-top">
       <div class="rs-title"><span class="muted">${RS.i + 1} / ${n}</span> <b>${ic}${esc(st.kind === 'text' ? s.name : st.title)}</b></div>
@@ -835,6 +865,7 @@ function rsRender() {
     <main class="rs-body${['text', 'draw', 'checkin', 'roti', 'data', 'actions', 'summary', 'group'].includes(st.kind) ? ' rs-center' : ''}${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
     <footer class="rs-nav"><button class="btn" id="rsPrev" ${RS.i === 0 ? 'disabled' : ''}>← Précédent</button><span class="muted small rs-foot">Séance : ${left} min restantes · ${nextTitle}<br>Flèches ← → · Espace : minuteur · Échap : terminer</span>
       <button class="btn primary" id="rsNext" ${RS.i === n - 1 ? 'disabled' : ''}>Suivant →</button></footer>`;
+  overlays.forEach(o => RS.el.appendChild(o));
   RS.anim = false; RS.pop = '';
   if (s.bgImage) $('.rs-bgimg', RS.el).style.backgroundImage = `url("${s.bgImage}")`;
   rsTimerText();
@@ -879,7 +910,8 @@ function rsGThemeHTML(t, notes, src, themes) {
   const picker = editing ? `<div class="rs-gpick">
       ${sug && sug.name ? `<button class="rs-chip sug" data-do="gname" data-name="${esc(sug.name)}" title="Nom suggéré d’après les post-its">💡 ${esc(sug.name)}</button>` : ''}
       <div class="rs-gchips">${(RS.themeCat || []).filter(c => !used.has(rsNorm(c.name)) && !(sug && rsNorm(sug.name) === rsNorm(c.name))).map(c => `<button class="rs-chip" data-do="gname" data-name="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>
-      <form class="rs-grename"><input type="text" name="name" maxlength="60" value="${esc(t.name)}" aria-label="Nom du thème"><button class="btn primary">OK</button></form></div>`
+      <form class="rs-grename"><input type="text" name="name" maxlength="60" value="${esc(t.name)}" aria-label="Nom du thème"><button class="btn primary">OK</button></form>
+      <button class="btn link small" type="button" data-do="gmanage">Gérer les thèmes courants</button></div>`
     : sug && sug.name && rsNorm(sug.name) !== rsNorm(t.name) ? `<button class="rs-chip sug" data-do="gname" data-name="${esc(sug.name)}" title="Nom suggéré d’après les post-its">💡 ${esc(sug.name)}</button>` : '';
   return `<section class="rs-gtheme" data-drop="${esc(t.id)}" data-theme="${esc(t.id)}">
     <header><h3>${esc(t.name)}</h3><span class="count">${notes.length}</span>
@@ -997,6 +1029,7 @@ function rsGroupBind(st) {
       delete RS.gsug[t.id]; if (RS.gedit === t.id) RS.gedit = '';
       rsRender();
     }));
+    $('[data-do="gmanage"]', card)?.addEventListener('click', () => retroThemesModal(() => { RS.themeCat = undefined; if (RS.el) rsRender(); }));
     $$('[data-do="gname"]', card).forEach(b => b.addEventListener('click', () => rename(t, b.dataset.name)));
     $('.rs-grename', card)?.addEventListener('submit', e => { e.preventDefault(); rename(t, e.target.elements.name.value); });
   });
