@@ -11,7 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
 const MockJira = require('../server/test/helpers/mock-jira');
-const { startHalo } = require('../server/test/helpers/halo-process');
+const { startHalo, client } = require('../server/test/helpers/halo-process');
 
 const weekend = [0, 6].includes(new Date().getDay());
 const headless = !process.env.HALO_E2E_SHOW;
@@ -196,6 +196,85 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
     await step('Rétrospective et Historique s\'ouvrent sans erreur', async () => {
       await nav('Rétrospective'); await page.waitForTimeout(500);
       await nav('Historique'); await page.waitForTimeout(500);
+    });
+
+    await step('Rétro : regrouper les post-its par thèmes (glisser-déposer, nom courant et nom suggéré)', async () => {
+      const api = client(halo.url);
+      const sprintId = (await api('GET', '/state')).active.sprint.id;
+      const s = await api('POST', '/retro/sessions', { name: 'Rétro regroupement', sprintId, sprintName: 'Sprint 10', steps: [
+        { kind: 'text', title: 'Bienvenue', minutes: 1 },
+        { kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'Bien' }, { label: 'Moins bien' }] },
+        { kind: 'actions', title: 'Décider', minutes: 5 }] });
+      const c1 = s.steps[1].id;
+      for (const text of ['Trop de réunions inutiles', 'Les réunions durent trop', 'La CI est très lente', 'Teams est confus']) await api('POST', `/retro/sessions/${s.id}/notes`, { stepId: c1, text });
+      await nav('Rétrospective');
+      await page.click('nav.subtabs button:has-text("Atelier")');
+      await page.locator('li.rs-session', { hasText: 'Rétro regroupement' }).locator('[data-do=play]').click();
+      await page.locator('#rsNext').click();
+      await page.locator('#rsGroupAdd').click();
+      await expectText(page.locator('.rs-h1'), /Regrouper par thèmes/, 'étape Regrouper');
+      if (await page.locator('.rs-grp-pool .rs-gnote').count() !== 4) throw new Error('quatre post-its à ranger attendus');
+      await page.locator('[data-do=gnew]').click();
+      await page.locator('.rs-gtheme').waitFor();
+      await page.locator('.rs-gpick .rs-chip', { hasText: /^Réunions$/ }).click();
+      await page.locator('.rs-gtheme h3', { hasText: 'Réunions' }).waitFor();
+      for (const t of ['Trop de réunions inutiles', 'Les réunions durent trop']) await page.locator('.rs-grp-pool .rs-gnote', { hasText: t }).dragTo(page.locator('.rs-gtheme'), { sourcePosition: { x: 24, y: 10 } });
+      await expectText(page.locator('.rs-gtheme .count'), /^2$/, 'post-its du thème Réunions');
+      await page.locator('.rs-grp-pool .rs-gnote', { hasText: 'La CI est très lente' }).dragTo(page.locator('[data-do=gnew]'), { sourcePosition: { x: 24, y: 10 } });
+      await page.locator('.rs-gtheme').nth(1).locator('.rs-chip.sug').click();   // nom suggéré d'après le texte du post-it
+      await page.locator('.rs-gtheme h3', { hasText: 'Performance' }).waitFor();
+      await expectText(page.locator('.rs-grp-pool .count'), /^1$/, 'post-its restant à ranger');
+      await page.locator('.rs-gtheme').first().locator('[data-do=gedit]').click();   // thèmes courants : masquer « Outils », ajouter « Onboarding »
+      await page.locator('.rs-gpick [data-do=gmanage]').click();
+      await page.locator('#rtList li', { hasText: 'Outils' }).locator('[data-do=hide]').check();
+      await page.fill('#rtAdd input[name=name]', 'Onboarding');
+      await page.locator('#rtAdd button').click();
+      await page.locator('#rtList li', { hasText: 'Onboarding' }).waitFor();
+      if (await page.locator('.overlay').evaluate(o => getComputedStyle(o).position) !== 'fixed') throw new Error('la fenêtre ouverte pendant l\'animation doit être en position fixe');
+      await page.locator('.overlay [data-close]').click();
+      await page.locator('.rs-gpick .rs-chip', { hasText: /^Onboarding$/ }).waitFor();
+      if (await page.locator('.rs-gpick .rs-chip', { hasText: /^Outils$/ }).count()) throw new Error('un thème masqué ne doit plus être proposé');
+      await page.locator('[data-gmode=voter]').click();
+      const reu = page.locator('.rs-gvgroup', { hasText: 'Réunions' });
+      await reu.locator('.rs-note', { hasText: 'Trop de réunions' }).locator('[data-do=vote]').click();
+      await expectText(reu.locator('.rs-gtotal'), /^1 vote$/, 'total des votes du thème Réunions');
+      const titres = await page.locator('.rs-gvgroup h3').allInnerTexts();
+      if (titres.join('|') !== 'Réunions|Performance|Sans thème') throw new Error('thèmes affichés : ' + titres);
+      await page.locator('#rsPrev').click();   // la collecte ne propose plus le vote : il se fait à l'étape Regrouper
+      await expectText(page.locator('.rs-tools'), /le vote se fait à l’étape/, 'vote délégué');
+      if (await page.locator('.rs-note [data-do=vote]').count()) throw new Error('la collecte ne doit plus proposer le vote');
+      await page.locator('#rsNext').click(); await page.locator('#rsNext').click();
+      await page.locator('.rs-ideas .chip', { hasText: 'Réunions' }).first().waitFor();   // l'écran des actions mentionne le thème
+      await page.locator('#rsExit').click();
+      await expectText(page.locator('#retroReport'), /Réunions/, 'le bilan de la séance mentionne le thème');
+    });
+
+    await step('Rétro : cas limites (collecte vidée en mode Voter, éditeur qui déplace une étape Regrouper)', async () => {
+      const api = client(halo.url);
+      const sprintId = (await api('GET', '/state')).active.sprint.id;
+      const mk = (name, steps) => api('POST', '/retro/sessions', { name, sprintId, sprintName: 'Sprint 10', steps });
+      // collecte vidée en mode Voter : plus d'erreur
+      const v = await mk('Rétro vide', [{ id: 'cv', kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'Bien' }] }, { kind: 'group', title: 'Regrouper', minutes: 5, source: 'cv' }]);
+      await api('POST', `/retro/sessions/${v.id}/notes`, { stepId: v.steps[0].id, text: 'Seul post-it' });
+      await nav('Rétrospective'); await page.click('nav.subtabs button:has-text("Atelier")');
+      await page.locator('li.rs-session', { hasText: 'Rétro vide' }).locator('[data-do=play]').click();
+      await page.locator('#rsNext').click();
+      await page.locator('[data-gmode=voter]').click();
+      await page.locator('.rs-note [data-do=del]').click();
+      await expectText(page.locator('.rs-empty'), /Aucun post-it à regrouper/, 'collecte vide');
+      await page.waitForTimeout(300);
+      if (/Cannot read|null/.test(await page.locator('#toasts').innerText())) throw new Error('erreur affichée : ' + await page.locator('#toasts').innerText());
+      await page.locator('#rsExit').click();
+      // éditeur : monter l'étape Regrouper avant sa collecte ne doit pas la relier en silence à une autre collecte
+      const e = await mk('Rétro éditeur', [{ id: 'ca', kind: 'postits', title: 'Collecte A', minutes: 5, columns: [{ label: 'x' }] }, { id: 'cb', kind: 'postits', title: 'Collecte B', minutes: 5, columns: [{ label: 'x' }] }, { kind: 'group', title: 'Regrouper', minutes: 5, source: 'cb' }]);
+      await nav('Historique'); await nav('Rétrospective'); await page.click('nav.subtabs button:has-text("Atelier")');
+      await page.locator('li.rs-session', { hasText: 'Rétro éditeur' }).locator('[data-do=edit]').click();
+      await page.locator('.rs-ed-step[data-i="2"] [data-do=up]').click();
+      await page.click('#rsEdSave');
+      await toast(/collecte/i);
+      const after = (await api('GET', '/retro/sessions')).find(x => x.id === e.id);
+      if (after.steps[2].source !== after.steps[1].id) throw new Error('la séance ne doit pas être modifiée : l\'étape Regrouper reste liée à la collecte B');
+      await page.keyboard.press('Escape');
     });
   } catch (e) {
     failed = true;

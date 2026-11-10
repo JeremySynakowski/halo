@@ -6,7 +6,7 @@
 // Les règles (validation, votes, colonnes) sont côté serveur (server/retro.js) ; ici, affichage et saisies.
 // Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
 
-const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
+const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)', group: 'Regroupement par thèmes' };
 const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', ...Object.fromEntries(Object.entries(RS_SCENES_EXT).filter(([, v]) => v.name).map(([k, v]) => [k, v.name])), custom: 'Mon image' };
 const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
 const RS_THEMES = { sobre: 'Sobre (suit le mode clair ou sombre)', graphite: 'Graphite', papier: 'Papier (clair)', blueprint: 'Plan technique', zen: 'Zen', ocean: 'Océan', espace: 'Espace', aurore: 'Aurore boréale', jungle: 'Forêt', montagne: 'Montagnes', dunes: 'Dunes', sunset: 'Coucher de soleil', ville: 'Ville de nuit', volcan: 'Volcan', cinema: 'Cinéma' };
@@ -22,6 +22,7 @@ const RS_SLIDES = {
   unfinished: 'Tickets non terminés', impediments: 'Impediments', lastActions: 'Actions des rétros précédentes',
 };
 const RS_NEW = {
+  group: { kind: 'group', title: 'Regrouper par thèmes', minutes: 5, icon: '🧩', text: 'Faites glisser les post-its sous un thème, puis nommez-le.', source: '' },
   summary: { kind: 'summary', title: 'Clôture et résumé', minutes: 3, text: 'Un mot chacun sur cette rétro, puis relisez ensemble ce qui a été décidé.', icon: '🎉' },
   roti: { kind: 'roti', title: 'ROTI', minutes: 3, text: 'Cette rétro valait-elle le temps passé ? 1 = temps perdu · 5 = à refaire tel quel.', icon: '📈' },
   checkin: { kind: 'checkin', title: 'Check-in météo', minutes: 3, text: 'Chacun donne sa météo du moment, sans discours.', icon: '🌦️' },
@@ -36,6 +37,12 @@ const RS_NEW = {
 };
 const rsMinutes = steps => steps.reduce((n, s) => n + (s.minutes || 0), 0);
 const rsBr = t => esc(t).replace(/\n/g, '<br>');
+// Nom du thème d'un post-it ('' s'il n'est rangé nulle part) ; `sess` : la séance, par défaut celle de l'animation.
+const rsThemeName = (n, sess = RS.s) => { const t = ((sess && sess.themes || {})[n.stepId] || []).find(x => x.id === n.theme); return t ? t.name : ''; };
+const rsNewId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
+// Étape « Regrouper » rattachée à une collecte (et donc porteuse de son vote), ou null.
+const rsGroupOf = (steps, collectId) => steps.find(x => x.kind === 'group' && x.source === collectId) || null;
+const rsVoteHost = st => (st.kind === 'postits' && RS.s ? rsGroupOf(RS.s.steps, st.id) : null);
 const rsColorOf = (st, c) => c.color || RS_COLORS[st.columns.indexOf(c) % RS_COLORS.length];
 const rsColsHTML = s => `<div class="rs-colrows"><span class="small muted">Colonnes (couleur, émoji, titre)</span>${s.columns.map((c, j) => `<div class="rs-colrow" data-id="${esc(c.id)}" data-j="${j}">
     <select data-c="color" aria-label="Couleur de la colonne">${Object.entries(RS_COLOR_NAMES).map(([k, l]) => `<option value="${k}" ${(c.color || '') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -143,7 +150,7 @@ async function retroReportFill(cur, sessions) {
       return `<h4 class="act-sub">${esc(st.title)}</h4><div class="rs-report-cols">${st.columns.map(c => {
         const list = notes.filter(n => n.col === c.id).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1));
         return `<div><b>${c.emoji ? esc(c.emoji) + ' ' : ''}${esc(c.label)}</b> <span class="muted small">(${list.length})</span>
-          ${list.length ? `<ul class="retro-list">${list.map(n => `<li>${esc(n.text)}${st.vote && n.votes ? ` <span class="chip">${n.votes} vote${n.votes > 1 ? 's' : ''}</span>` : ''}${n.author ? ` <span class="muted small">· ${esc(n.author)}</span>` : ''}${n.actionId ? ' <span class="chip done">→ action</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted small">Aucun post-it.</p>'}</div>`;
+          ${list.length ? `<ul class="retro-list">${list.map(n => `<li>${esc(n.text)}${st.vote && n.votes ? ` <span class="chip">${n.votes} vote${n.votes > 1 ? 's' : ''}</span>` : ''}${rsThemeName(n, s) ? ` <span class="chip">${esc(rsThemeName(n, s))}</span>` : ''}${n.author ? ` <span class="muted small">· ${esc(n.author)}</span>` : ''}${n.actionId ? ' <span class="chip done">→ action</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted small">Aucun post-it.</p>'}</div>`;
       }).join('')}</div>`;
     }).join('')}</div>`).join('');
 }
@@ -237,6 +244,34 @@ async function retroQuestionsModal() {
   draw();
 }
 
+// Thèmes courants de l'équipe : proposés pour nommer les groupes de post-its (masquer un thème intégré, ajouter les siens).
+async function retroThemesModal(onClose) {
+  let data;
+  try { data = await api('GET', '/retro/themes'); } catch (e) { return toast(e.message, true); }
+  const m = modal(`<h2>Thèmes courants</h2><p class="muted small" id="rtCount"></p><ul class="rs-qlist" id="rtList"></ul>
+    <form class="row" id="rtAdd" style="align-items:flex-end;margin-top:10px"><label class="field" style="margin:0;flex:1;min-width:240px"><span>Ajouter un thème</span><input type="text" name="name" maxlength="60" placeholder="Ex. : Onboarding" required></label>
+      <button class="btn primary">${ico('plus')}Ajouter</button></form>
+    <div class="actions"><button class="btn primary" data-close>Fermer</button></div>`, { wide: true, onClose });
+  const draw = () => {
+    const avail = data.themes.filter(t => !t.hidden).length;
+    $('#rtCount', m.el).textContent = `${avail} thème${avail > 1 ? 's' : ''} proposé${avail > 1 ? 's' : ''} sur ${data.themes.length}. Un thème masqué n’est jamais proposé ni suggéré.`;
+    $('#rtList', m.el).innerHTML = data.themes.map(t => `<li data-id="${esc(t.id)}"><label class="row small" style="gap:6px;flex:1"><input type="checkbox" data-do="hide" ${t.hidden ? 'checked' : ''}> <span${t.hidden ? ' class="muted"' : ''}>${esc(t.name)}</span> <span class="muted small">${t.hidden ? 'masqué' : ''}</span></label>
+      ${t.custom ? `<span class="chip">à vous</span><button class="btn link" data-do="del" aria-label="Supprimer le thème ${esc(t.name)}" title="Supprimer le thème">${ico('x')}</button>` : ''}</li>`).join('');
+    $$('li[data-id]', m.el).forEach(li => {
+      const id = li.dataset.id, t = data.themes.find(x => x.id === id);
+      $('[data-do="hide"]', li).addEventListener('change', e => run(async () => { await api('PUT', `/retro/themes/${id}`, { hidden: e.target.checked }); t.hidden = e.target.checked; draw(); }));
+      $('[data-do="del"]', li)?.addEventListener('click', () => run(async () => { await api('DELETE', `/retro/themes/${id}`); data.themes = data.themes.filter(x => x.id !== id); draw(); }));
+    });
+  };
+  $('#rtAdd', m.el).addEventListener('submit', e => {
+    e.preventDefault();
+    const name = e.target.elements.name.value.trim();
+    if (!name) return;
+    run(async () => { const t = await api('POST', '/retro/themes', { name }); data.themes.push({ ...t, keywords: [], custom: true, hidden: false }); e.target.reset(); draw(); });
+  });
+  draw();
+}
+
 async function retroTemplatesModal() {
   let tpl;
   try { tpl = await api('GET', '/retro/templates'); } catch (e) { return toast(e.message, true); }
@@ -288,6 +323,8 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
         ${s.draw === 'question' ? `<label class="field"><span>Questions (une par ligne)</span><textarea data-f="questions" rows="${Math.min(8, Math.max(3, (s.questions || []).length))}">${esc((s.questions || []).join('\n'))}</textarea></label>` : ''}` : ''}
       ${s.kind === 'board' ? `<div class="row" style="align-items:flex-end"><label class="field" style="margin:0"><span>Décor</span><select data-f="scene">${Object.entries(RS_SCENES).map(([k, l]) => `<option value="${k}" ${s.scene === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         ${s.scene === 'custom' ? `<div class="rs-img"><span class="rs-img-prev" ${s.bgImage ? `style="background-image:url('${esc(s.bgImage)}')"` : 'hidden'}></span><label class="btn small">${ico('plus')}Choisir l’image<input type="file" data-f="boardimg" accept="image/png,image/jpeg,image/webp" hidden></label></div>` : ''}</div>` : ''}
+      ${s.kind === 'group' ? `<label class="field"><span>Collecte à regrouper</span><select data-f="source">${(cands => (cands.some(x => x.id === s.source) ? '' : `<option value="" selected>${cands.length ? '(collecte introuvable ou placée après : choisissez-en une)' : '(ajoutez d’abord une collecte avant cette étape)'}</option>`) + cands.map(x => `<option value="${esc(x.id)}" ${s.source === x.id ? 'selected' : ''}>${esc(x.title)}</option>`).join(''))(work.slice(0, i).filter(x => x.kind === 'postits'))}</select></label>
+        <p class="small muted">Le vote de la collecte se fait alors sur cette étape, post-its rangés par thème. <button class="btn link small" type="button" data-do="themes">Gérer les thèmes courants</button></p>` : ''}
       ${s.kind === 'postits' || s.kind === 'board' ? rsColsHTML(s) : ''}
       <label class="field"><span>${s.kind === 'text' ? 'Texte affiché' : 'Consigne affichée (facultative)'}</span><textarea data-f="text" rows="2" maxlength="2000">${esc(s.text)}</textarea></label>
     </div></div>`;
@@ -300,6 +337,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
       if (f('seconds')) { s.categories = $$('[data-f="cat"]', el).filter(c => c.checked).map(c => c.value); s.seconds = Math.min(120, Math.max(10, Number(f('seconds').value) || 30)); }   // absent juste après un changement de type de tirage
     } else if (s.kind === 'draw') { s.draw = f('draw').value; if (s.draw === 'question') s.questions = f('questions') ? f('questions').value.split('\n').map(q => q.trim()).filter(Boolean) : (s.questions || []); }
     if (s.kind === 'data') s.slide = f('slide').value;
+    if (s.kind === 'group') s.source = f('source').value;
     if (s.kind === 'board') s.scene = f('scene').value;
     if (s.kind === 'postits' || s.kind === 'board') {
       s.columns = $$('.rs-colrow', el).map(r => ({ id: r.dataset.id, color: $('[data-c="color"]', r).value, emoji: $('[data-c="emoji"]', r).value.trim(), label: $('[data-c="label"]', r).value }));
@@ -307,6 +345,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
     }
   });
   const draw = () => {
+    work.forEach(x => { if (x.kind === 'postits' && !x.id) x.id = rsNewId(); });   // une étape Regrouper doit pouvoir désigner sa collecte avant l'enregistrement
     $('#rsSteps', m.el).innerHTML = work.map(stepHTML).join('');
     $('#rsTotal', m.el).textContent = `${plural(work.length, 'étape')} · ${rsMinutes(work)} min`;
     $$('.rs-ed-step', m.el).forEach(el => {
@@ -315,6 +354,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
         read();
         const k = b.dataset.do;
         if (k === 'questions') return void retroQuestionsModal();
+        if (k === 'themes') return void retroThemesModal();
         if (k === 'coladd') work[i].columns.push({ id: '', emoji: '', label: 'Nouvelle colonne', color: '' });
         else if (k === 'coldel') work[i].columns.splice(Number(b.closest('.rs-colrow').dataset.j), 1);
         else if (k === 'del') work.splice(i, 1);
@@ -338,7 +378,9 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
     <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="rsEdSave">Enregistrer</button></div>`, { wide: true });
   draw();
   rsBindLook(m.el, look);
-  $('#rsAdd', m.el).addEventListener('click', () => { read(); work.push(JSON.parse(JSON.stringify(RS_NEW[$('#rsAddKind', m.el).value]))); draw(); $$('.rs-ed-step', m.el).pop().scrollIntoView({ block: 'nearest' }); });
+  $('#rsAdd', m.el).addEventListener('click', () => { read(); const st = JSON.parse(JSON.stringify(RS_NEW[$('#rsAddKind', m.el).value])); work.push(st);
+    if (st.kind === 'group') { const c = [...work].reverse().find(x => x.kind === 'postits'); st.source = c ? (c.id = c.id || rsNewId()) : ''; }
+    draw(); $$('.rs-ed-step', m.el).pop().scrollIntoView({ block: 'nearest' }); });
   $('#rsEdSave', m.el).addEventListener('click', () => run(async () => {
     read();
     await onSave($('#rsEdName', m.el).value, work, mode === 'session' ? $('#rsAsTpl', m.el).value.trim() : '', { ...look });
@@ -357,7 +399,7 @@ const RING = 2 * Math.PI * 19;   // circonférence de l'anneau du minuteur (rayo
 function retroStage(session, cur) {
   if (RS.el) return;
   Object.assign(RS, { s: session, cur, ctx: S.retroCtx || { cur, ps: [], rows: [], objRows: [], isCurrentSprint: false, goal: '' }, i: 0, running: false, sort: false, touched: false, focus: '',
-    closed: new Set(), drawn: {}, anim: false, rolling: false, pick: '', ice: {}, resp: 0 });
+    closed: new Set(), drawn: {}, anim: false, rolling: false, pick: '', ice: {}, resp: 0, gmode: {}, gedit: '', gsug: {}, themeCat: undefined });
   session.checkins = session.checkins || {}; session.roti = session.roti || {};
   RS.secs = (session.steps[0].minutes || 0) * 60;
   RS.el = document.createElement('div');
@@ -385,6 +427,7 @@ async function retroStageClose() {
   RS.el.remove(); RS.el = null;
   document.body.classList.remove('rs-open');
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (done) { try { await api('POST', `/retro/sessions/${done.s.id}/themes/prune`); } catch (e) { /* thèmes vides conservés : sans conséquence */ } }
   if (done) { try { await dkAuto(done); } catch (e) { toast(`Support non créé : ${e.message}`, true); } }
   if (RS.touched) await load();   // des actions ont été créées : le reste de l'outil les relit
   else { retroAnimFill(RS.cur); }
@@ -509,26 +552,26 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
   return '';
 }
 
-function rsNoteHTML(n, st, win) {
-  const closed = RS.closed.has(st.id), react = n.reactions || {}, free = st.kind === 'board';
+function rsNoteHTML(n, st, win, voteCtx) {   // voteCtx : { closed } quand le post-it est voté depuis l'étape Regrouper
+  const host = voteCtx ? null : rsVoteHost(st), closed = voteCtx ? voteCtx.closed : RS.closed.has(st.id), react = n.reactions || {}, free = st.kind === 'board';
   const col = free ? st.columns.find(c => c.id === n.col) || st.columns[0] : null;
   return `<div class="rs-note${win ? ' win' : ''}${free ? ` rs-bnote pc-${rsColorOf(st, col)}` : ''}" data-note="${esc(n.id)}" style="--tilt:${(parseInt(n.id.slice(0, 2), 16) % 5 - 2) * 0.45}deg${free ? `;left:${n.x ?? 10}%;top:${n.y ?? 10}%` : ''}">${win ? '<span class="rs-best">Le plus voté</span>' : ''}<div class="rs-note-text">${esc(n.text)}</div>
     <div class="rs-reacts">${Object.entries(react).map(([e, k]) => `<button class="rs-chip${RS.pop === n.id + e ? ' pop' : ''}" data-do="unreact" data-e="${e}" title="Retirer une réaction" aria-label="Retirer une réaction ${e}">${e} ${k}</button>`).join('')}
       <span class="rs-palette">${RS_REACTS.map(e => `<button data-do="react" data-e="${e}" aria-label="Réagir ${e}">${e}</button>`).join('')}</span></div>
     <div class="rs-note-meta">${n.author ? `<span class="small">${esc(n.author)}</span>` : ''}<span class="spacer"></span>
-      ${st.vote ? `<span class="rs-votes">${closed ? '' : '<button class="btn small" data-do="unvote" aria-label="Retirer un vote">−</button>'}<span class="rs-dotsv" role="img" aria-label="${plural(n.votes, 'vote')}" title="${plural(n.votes, 'vote')}">${n.votes ? Array.from({ length: Math.min(n.votes, 10) }, () => '<i></i>').join('') + (n.votes > 10 ? `<small>+${n.votes - 10}</small>` : '') : '<i class="e"></i>'}</span>${closed ? '' : '<button class="btn small" data-do="vote" aria-label="Ajouter un vote">+</button>'}</span>` : ''}
-      ${st.columns.length > 1 ? '<button class="btn link small" data-do="move" title="Déplacer dans la colonne suivante" aria-label="Déplacer dans la colonne suivante">⇥</button>' : ''}
+      ${st.vote && (!host || n.votes) ? `<span class="rs-votes">${closed || host ? '' : '<button class="btn small" data-do="unvote" aria-label="Retirer un vote">−</button>'}<span class="rs-dotsv" role="img" aria-label="${plural(n.votes, 'vote')}" title="${plural(n.votes, 'vote')}">${n.votes ? Array.from({ length: Math.min(n.votes, 10) }, () => '<i></i>').join('') + (n.votes > 10 ? `<small>+${n.votes - 10}</small>` : '') : '<i class="e"></i>'}</span>${closed || host ? '' : '<button class="btn small" data-do="vote" aria-label="Ajouter un vote">+</button>'}</span>` : ''}
+      ${st.columns.length > 1 && !voteCtx ? '<button class="btn link small" data-do="move" title="Déplacer dans la colonne suivante" aria-label="Déplacer dans la colonne suivante">⇥</button>' : ''}
       <button class="btn link small" data-do="del" title="Supprimer le post-it" aria-label="Supprimer le post-it">${ico('x')}</button></div></div>`;
 }
 
 function rsPostitsHTML(st) {
-  const notes = RS.s.notes.filter(n => n.stepId === st.id), closed = RS.closed.has(st.id);
+  const notes = RS.s.notes.filter(n => n.stepId === st.id), host = rsVoteHost(st), closed = !host && RS.closed.has(st.id);
   const max = Math.max(0, ...notes.map(n => n.votes));
-  const byVotes = RS.sort || closed;
+  const byVotes = !host && (RS.sort || closed);
   const sorted = list => byVotes ? [...list].sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)) : list;
   return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
-    <div class="rs-tools"><span class="muted">${plural(notes.length, 'post-it')}${st.vote ? ` · ${closed ? 'vote clos' : plural(st.votes, 'vote') + ' par personne'}` : ''}</span>
-      <span class="row" style="gap:12px">${st.vote ? `${closed ? '' : `<label class="row small" style="gap:6px"><input type="checkbox" id="rsSort" ${RS.sort ? 'checked' : ''}> Trier par votes</label>`}
+    <div class="rs-tools"><span class="muted">${plural(notes.length, 'post-it')}${host ? ` · le vote se fait à l’étape « ${esc(host.title)} »` : st.vote ? ` · ${closed ? 'vote clos' : plural(st.votes, 'vote') + ' par personne'}` : ''}</span>
+      <span class="row" style="gap:12px">${!host && notes.length ? `<button class="btn ${notes.length >= 10 ? 'primary' : ''}" id="rsGroupAdd" title="Ajouter une étape pour ranger ces post-its par thèmes">${ico('plus')}Regrouper</button>` : ''}${st.vote && !host ? `${closed ? '' : `<label class="row small" style="gap:6px"><input type="checkbox" id="rsSort" ${RS.sort ? 'checked' : ''}> Trier par votes</label>`}
         <button class="btn ${closed ? '' : 'primary'}" id="rsCloseVote">${closed ? 'Rouvrir le vote' : ico('flag') + 'Clore le vote'}</button>` : ''}</span></div>
     <div class="rs-cols" style="--n:${st.columns.length}">${st.columns.map(c => `<section class="rs-col pc-${rsColorOf(st, c)}" data-col="${esc(c.id)}">
       <h3>${c.emoji ? `<span class="rs-emoji">${esc(c.emoji)}</span> ` : ''}${esc(c.label)} <span class="count">${notes.filter(n => n.col === c.id).length}</span></h3>
@@ -678,7 +721,7 @@ function rsLastActionsHTML() {
 function rsSummaryData() {
   const s = RS.s, notes = s.notes, votes = notes.reduce((n, x) => n + (x.votes || 0), 0);
   const colOf = n => { const sp = s.steps.find(x => x.id === n.stepId); const c = sp && sp.columns && sp.columns.find(x => x.id === n.col); return c ? `${c.emoji || ''} ${c.label}`.trim() : ''; };
-  const top = notes.filter(n => n.votes > 0).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)).slice(0, 5).map(n => ({ text: n.text, col: colOf(n), votes: n.votes }));
+  const top = notes.filter(n => n.votes > 0).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)).slice(0, 5).map(n => ({ text: n.text, col: colOf(n), theme: rsThemeName(n), votes: n.votes }));
   const weather = {};
   s.steps.filter(x => x.kind === 'checkin').forEach(c => Object.values(s.checkins[c.id] || {}).forEach(w => { weather[w] = (weather[w] || 0) + 1; }));
   const rotiStep = s.steps.find(x => x.kind === 'roti'), rv = rotiStep ? Object.values(s.roti[rotiStep.id] || {}).filter(v => typeof v === 'number' && v >= 1 && v <= 5) : [];
@@ -692,7 +735,7 @@ function rsSummaryText(d) {
   L.push(`${plural(d.notes, 'post-it')}, ${plural(d.votes, 'vote')}, ${plural(d.actions.length, 'action')} décidée${d.actions.length > 1 ? 's' : ''}.`);
   const w = ORDER.filter(k => d.weather[k]).map(k => `${W[k].i} ${W[k].l} ×${d.weather[k]}`);
   if (w.length) L.push('', `Météo du jour : ${w.join(', ')}`);
-  if (d.top.length) L.push('', 'Idées les plus votées :', ...d.top.map(t => `- ${t.text}${t.col ? ` (${t.col})` : ''} : ${plural(t.votes, 'vote')}`));
+  if (d.top.length) L.push('', 'Idées les plus votées :', ...d.top.map(t => `- ${t.text}${t.col || t.theme ? ` (${[t.col, t.theme].filter(Boolean).join(' · ')})` : ''} : ${plural(t.votes, 'vote')}`));
   L.push('', 'Actions décidées :', ...(d.actions.length ? d.actions.map(x => `- ${x.text}${x.owner ? ` · ${x.owner}` : ''}${x.due ? ` · pour le ${fmtShort(x.due)}` : ''}`) : ['- aucune']));
   if (d.roti) L.push('', `ROTI : ${fmtAvg(d.roti.avg)} / 5 (${plural(d.roti.total, 'vote')})`);
   return L.join('\n');
@@ -707,7 +750,7 @@ function rsSummaryHTML(st) {
         <div class="rs-stats">${tile(d.notes, 'post-its')}${tile(d.votes, 'votes')}${tile(d.actions.length, d.actions.length > 1 ? 'actions décidées' : 'action décidée')}${tile(d.roti ? fmtAvg(d.roti.avg) + ' / 5' : '—', 'ROTI')}</div>
         ${weather.length ? `<div class="rs-sumwx">${weather.map(k => `<span class="chip">${W[k].i} ${esc(W[k].l)} · ${d.weather[k]}</span>`).join('')}</div>` : ''}</section>
       <section class="rs-acard"><header><h3>Idées les plus votées</h3></header>
-        ${d.top.length ? `<ul class="rs-ideas">${d.top.map(t => `<li><span class="rs-idea-main"><span class="rs-idea-text">${esc(t.text)}</span><span class="rs-idea-meta">${t.col ? `<span class="chip">${esc(t.col)}</span>` : ''}<span class="chip">${plural(t.votes, 'vote')}</span></span></span></li>`).join('')}</ul>`
+        ${d.top.length ? `<ul class="rs-ideas">${d.top.map(t => `<li><span class="rs-idea-main"><span class="rs-idea-text">${esc(t.text)}</span><span class="rs-idea-meta">${t.col ? `<span class="chip">${esc(t.col)}</span>` : ''}${t.theme ? `<span class="chip">${esc(t.theme)}</span>` : ''}<span class="chip">${plural(t.votes, 'vote')}</span></span></span></li>`).join('')}</ul>`
           : `<div class="rs-empty">${ico('idea')}<p>Aucun vote.</p></div>`}</section>
       <section class="rs-acard main"><header><h3>Actions décidées</h3><span class="rs-acount">${d.actions.length}</span></header>
         ${d.actions.length ? `<ul class="rs-ideas done">${d.actions.map(x => `<li><span class="rs-idea-main"><span class="rs-idea-text">${ico('check')}${esc(x.text)}</span><span class="rs-idea-meta">${x.owner ? `<span class="chip">${esc(x.owner)}</span>` : ''}${x.due ? `<span class="chip">${ico('sprint')}pour le ${fmtShort(x.due)}</span>` : ''}</span></span></li>`).join('')}</ul>`
@@ -785,7 +828,7 @@ function rsActionsHTML(st) {
         <header><h3>Idées de l’atelier</h3><span class="rs-acount" aria-label="${plural(ideas.length, 'idée')}">${ideas.length}</span></header>
         <p class="rs-asub">Les plus votées d’abord</p>
         ${ideas.length ? `<ul class="rs-ideas">${ideas.map(n => `<li data-note="${esc(n.id)}"><span class="rs-idea-main"><span class="rs-idea-text">${esc(n.text)}</span>
-          <span class="rs-idea-meta">${colOf(n) ? `<span class="chip">${esc(colOf(n))}</span>` : ''}${n.votes ? `<span class="chip">${plural(n.votes, 'vote')}</span>` : ''}</span></span>
+          <span class="rs-idea-meta">${colOf(n) ? `<span class="chip">${esc(colOf(n))}</span>` : ''}${rsThemeName(n) ? `<span class="chip">${esc(rsThemeName(n))}</span>` : ''}${n.votes ? `<span class="chip">${plural(n.votes, 'vote')}</span>` : ''}</span></span>
           <button class="btn small" data-do="toaction">En faire une action</button></li>`).join('')}</ul>`
           : `<div class="rs-empty">${ico('idea')}<p>Aucune idée en attente.</p><small>Saisissez directement l’action dans la colonne de droite.</small></div>`}</section>
       <section class="rs-acard main">
@@ -806,10 +849,12 @@ function rsRender() {
     : st.kind === 'data' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<div class="rs-data">${st.slide === 'lastActions' ? rsLastActionsHTML() : rsSlide(st.slide)}</div>`
     : st.kind === 'postits' ? rsPostitsHTML(st)
     : st.kind === 'board' ? rsBoardHTML(st)
+    : st.kind === 'group' ? rsGroupHTML(st)
     : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${st.draw === 'icebreaker' ? rsIcebreakerHTML(st) : rsDrawHTML(st)}`
     : st.kind === 'checkin' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsCheckinHTML(st)}`
     : st.kind === 'roti' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsRotiHTML(st)}`
     : st.kind === 'summary' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${rsSummaryHTML(st)}` : `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${rsActionsHTML(st)}`;
+  const overlays = $$('.overlay', RS.el);   // une fenêtre ouverte par-dessus l'animation survit au redessin
   RS.el.className = `rs th-${rsTheme(s.theme)}${s.bgImage ? ' has-img' : ''}`;
   RS.el.innerHTML = `<div class="rs-bgimg" aria-hidden="true"></div><header class="rs-top">
       <div class="rs-title"><span class="muted">${RS.i + 1} / ${n}</span> <b>${ic}${esc(st.kind === 'text' ? s.name : st.title)}</b></div>
@@ -819,14 +864,193 @@ function rsRender() {
         <button class="btn small" id="rsSound" title="${rsSound() ? 'Couper le son de fin de temps' : 'Activer le son de fin de temps'}" aria-label="Son de fin de temps">${ico(rsSound() ? 'bell' : 'bellOff')}</button></div>
       <button class="btn" id="rsParty" title="Lancer des confettis" aria-label="Lancer des confettis">${ico('party')}</button>
       <button class="btn" id="rsExit">Terminer</button></header>
-    <main class="rs-body${['text', 'draw', 'checkin', 'roti', 'data', 'actions', 'summary'].includes(st.kind) ? ' rs-center' : ''}${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
+    <main class="rs-body${['text', 'draw', 'checkin', 'roti', 'data', 'actions', 'summary', 'group'].includes(st.kind) ? ' rs-center' : ''}${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
     <footer class="rs-nav"><button class="btn" id="rsPrev" ${RS.i === 0 ? 'disabled' : ''}>← Précédent</button><span class="muted small rs-foot">Séance : ${left} min restantes · ${nextTitle}<br>Flèches ← → · Espace : minuteur · Échap : terminer</span>
       <button class="btn primary" id="rsNext" ${RS.i === n - 1 ? 'disabled' : ''}>Suivant →</button></footer>`;
+  overlays.forEach(o => RS.el.appendChild(o));
   RS.anim = false; RS.pop = '';
   if (s.bgImage) $('.rs-bgimg', RS.el).style.backgroundImage = `url("${s.bgImage}")`;
   rsTimerText();
   rsBind(st);
   if (RS.focus) { const f = $(`[data-col-input="${RS.focus}"]`, RS.el); if (f) f.focus(); RS.focus = ''; }
+}
+
+// Insère, juste après une collecte, l'étape « Regrouper par thèmes » et s'y rend (les post-its déjà saisis restent en place).
+function rsInsertGroup(st) {
+  const steps = RS.s.steps.map(x => ({ ...x })), at = steps.findIndex(x => x.id === st.id) + 1;
+  steps.splice(at, 0, { ...RS_NEW.group, source: st.id });
+  run(async () => {
+    const saved = await api('PUT', `/retro/sessions/${RS.s.id}`, { steps });
+    RS.s.steps = saved.steps; RS.s.themes = saved.themes || {};
+    RS.i = at; RS.running = false; RS.secs = (RS.s.steps[at].minutes || 0) * 60; RS.anim = 1;
+    rsRender();
+  });
+}
+
+/* ----------------------------- Étape « Regrouper par thèmes » ----------------------------- */
+
+const rsApi = (m, p, b) => api(m, `/retro/sessions/${RS.s.id}${p}`, b);
+const rsNorm = v => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const rsThemesOf = src => ((RS.s.themes = RS.s.themes || {})[src.id] = RS.s.themes[src.id] || []);
+
+// Thèmes courants de l'équipe (visibles), chargés une fois à la première ouverture d'une étape Regrouper.
+function rsLoadThemeCat() {
+  if (RS.themeCat !== undefined) return;
+  RS.themeCat = null;
+  api('GET', '/retro/themes').then(r => { RS.themeCat = r.themes.filter(t => !t.hidden); if (RS.el) rsRender(); }).catch(() => { RS.themeCat = []; });
+}
+
+function rsGNoteHTML(n, src, themes) {
+  const col = src.columns.find(c => c.id === n.col) || src.columns[0];
+  return `<div class="rs-gnote pc-${rsColorOf(src, col)}" draggable="true" data-note="${esc(n.id)}"><span class="rs-gtext">${esc(n.text)}</span>${n.author ? `<span class="small">${esc(n.author)}</span>` : ''}
+    <select class="rs-gmove" data-do="gmove" aria-label="Ranger ce post-it dans un thème"><option value="">Ranger dans…</option>${n.theme ? '<option value="-">À ranger</option>' : ''}${themes.filter(t => t.id !== n.theme).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></div>`;
+}
+
+function rsGThemeHTML(t, notes, src, themes) {
+  const sug = RS.gsug[t.id], editing = RS.gedit === t.id;
+  const used = new Set(themes.map(x => rsNorm(x.name)));
+  const picker = editing ? `<div class="rs-gpick">
+      ${sug && sug.name ? `<button class="rs-chip sug" data-do="gname" data-name="${esc(sug.name)}" title="Nom suggéré d’après les post-its">💡 ${esc(sug.name)}</button>` : ''}
+      <div class="rs-gchips">${(RS.themeCat || []).filter(c => !used.has(rsNorm(c.name)) && !(sug && rsNorm(sug.name) === rsNorm(c.name))).map(c => `<button class="rs-chip" data-do="gname" data-name="${esc(c.name)}">${esc(c.name)}</button>`).join('')}</div>
+      <form class="rs-grename"><input type="text" name="name" maxlength="60" value="${esc(t.name)}" aria-label="Nom du thème"><button class="btn primary">OK</button></form>
+      <button class="btn link small" type="button" data-do="gmanage">Gérer les thèmes courants</button></div>`
+    : sug && sug.name && rsNorm(sug.name) !== rsNorm(t.name) ? `<button class="rs-chip sug" data-do="gname" data-name="${esc(sug.name)}" title="Nom suggéré d’après les post-its">💡 ${esc(sug.name)}</button>` : '';
+  return `<section class="rs-gtheme" data-drop="${esc(t.id)}" data-theme="${esc(t.id)}">
+    <header><h3>${esc(t.name)}</h3><span class="count">${notes.length}</span>
+      <button class="btn link small" data-do="gedit" aria-label="Nommer le thème ${esc(t.name)}" title="Nommer">✎</button>
+      <button class="btn link small" data-do="gdel" aria-label="Supprimer le thème ${esc(t.name)}" title="Supprimer le thème (ses post-its repassent à ranger)">${ico('x')}</button></header>
+    ${picker}
+    <div class="rs-gdrop">${notes.map(n => rsGNoteHTML(n, src, themes)).join('') || '<p class="muted small">Glissez des post-its ici.</p>'}</div></section>`;
+}
+
+
+// Mode « Voter » : post-its rangés par thème, total des votes dans l'en-tête de chaque thème, « Sans thème » en dernier.
+function rsGVoteHTML(st, src, notes, themes) {
+  const closed = RS.closed.has(st.id), byVotes = RS.sort || closed, total = g => g.notes.reduce((n, x) => n + (x.votes || 0), 0);
+  const sortN = list => byVotes ? [...list].sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)) : list;
+  let groups = themes.map(t => ({ name: t.name, notes: notes.filter(n => n.theme === t.id) })).filter(g => g.notes.length);
+  if (byVotes) groups.sort((a, b) => total(b) - total(a));
+  const free = notes.filter(n => !n.theme || !themes.some(t => t.id === n.theme));
+  if (free.length) groups.push({ name: 'Sans thème', notes: free });
+  const max = Math.max(0, ...notes.map(n => n.votes));
+  return `<div class="rs-tools"><span class="muted">${plural(notes.length, 'post-it')} · ${closed ? 'vote clos' : plural(src.votes, 'vote') + ' par personne'}</span>
+      <span class="row" style="gap:12px">${closed ? '' : `<label class="row small" style="gap:6px"><input type="checkbox" id="rsSort" ${RS.sort ? 'checked' : ''}> Trier par votes</label>`}
+        <button class="btn ${closed ? '' : 'primary'}" id="rsCloseVote">${closed ? 'Rouvrir le vote' : ico('flag') + 'Clore le vote'}</button></span></div>
+    <div class="rs-gvote">${groups.map(g => `<section class="rs-gvgroup"><header><h3>${esc(g.name)}</h3><span class="rs-gtotal" aria-label="${plural(total(g), 'vote')} pour ce thème">${plural(total(g), 'vote')}</span></header>
+      <div class="rs-notes">${sortN(g.notes).map(n => rsNoteHTML(n, src, closed && max > 0 && n.votes === max, { closed })).join('')}</div></section>`).join('')}</div>`;
+}
+
+function rsGroupHTML(st) {
+  rsLoadThemeCat();
+  const src = RS.s.steps.find(x => x.id === st.source);
+  const head = `<h1 class="rs-h1">${esc(st.icon || '')} ${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}`;
+  if (!src) return `${head}<div class="rs-empty"><p>La collecte à regrouper n’existe plus : corrigez le déroulé.</p></div>`;
+  const notes = RS.s.notes.filter(n => n.stepId === src.id), themes = rsThemesOf(src);
+  if (!notes.length) return `${head}<div class="rs-empty"><p>Aucun post-it à regrouper : retournez à la collecte.</p></div>`;
+  const free = notes.filter(n => !n.theme || !themes.some(t => t.id === n.theme));
+  const voting = src.vote && RS.gmode[st.id] === 'voter';
+  const modes = src.vote ? `<div class="rs-gmodes" role="group" aria-label="Mode"><button class="btn ${voting ? '' : 'primary'}" data-gmode="ranger" aria-pressed="${!voting}">Ranger</button><button class="btn ${voting ? 'primary' : ''}" data-gmode="voter" aria-pressed="${voting}">Voter</button></div>` : '';
+  if (voting) return `${head}${modes}${rsGVoteHTML(st, src, notes, themes)}`;
+  return `${head}${modes}<div class="rs-grp">
+    <section class="rs-grp-pool" data-drop=""><h3>À ranger <span class="count">${free.length}</span></h3>
+      <div class="rs-gdrop">${free.map(n => rsGNoteHTML(n, src, themes)).join('') || '<p class="muted small">Tout est rangé.</p>'}</div></section>
+    <div class="rs-gthemes">${themes.map(t => rsGThemeHTML(t, notes.filter(n => n.theme === t.id), src, themes)).join('')}
+      <button class="rs-gnew" data-do="gnew" data-drop="__new">${ico('plus')} Nouveau thème<small>ou déposez un post-it ici</small></button></div></div>`;
+}
+
+// Crée un thème au nom provisoire et ouvre sa saisie de nom.
+async function rsNewTheme(src) {
+  const used = new Set(rsThemesOf(src).map(t => rsNorm(t.name)));
+  let k = rsThemesOf(src).length + 1;
+  while (used.has(rsNorm(`Nouveau thème ${k}`))) k++;
+  const t = await rsApi('POST', '/themes', { stepId: src.id, name: `Nouveau thème ${k}` });
+  rsThemesOf(src).push(t);
+  RS.gedit = t.id;
+  return t;
+}
+
+async function rsRefreshSuggest(themeId) {
+  if (!themeId) return;
+  const r = await rsApi('POST', `/themes/${themeId}/suggest`);
+  if (r && r.name) RS.gsug[themeId] = r; else delete RS.gsug[themeId];
+}
+
+// Range un post-it : `target` = id de thème, '' (à ranger) ou '__new' (nouveau thème).
+function rsAssign(src, noteId, target) {
+  run(async () => {
+    const n = RS.s.notes.find(x => x.id === noteId);
+    if (!n) return;
+    const before = n.theme || '';
+    const theme = target === '__new' ? (await rsNewTheme(src)).id : target;
+    if (theme === before) return;
+    Object.assign(n, await rsApi('PUT', `/notes/${noteId}`, { theme }));
+    await Promise.all([rsRefreshSuggest(theme), rsRefreshSuggest(before)]);
+    rsRender();
+  });
+}
+
+function rsGroupBind(st) {
+  const el = RS.el, src = RS.s.steps.find(x => x.id === st.source);
+  if (!src) return;
+  const themes = rsThemesOf(src);
+  $$('[data-gmode]', el).forEach(b => b.addEventListener('click', () => { RS.gmode[st.id] = b.dataset.gmode; rsRender(); }));
+  if (src.vote && RS.gmode[st.id] === 'voter' && RS.s.notes.some(n => n.stepId === src.id)) {   // sans post-it, l'écran « Aucun post-it » n'a pas de barre de vote
+    $('#rsSort', el)?.addEventListener('change', e => { RS.sort = e.target.checked; rsRender(); });
+    $('#rsCloseVote', el).addEventListener('click', () => {
+      const closing = !RS.closed.has(st.id);
+      if (closing) RS.closed.add(st.id); else RS.closed.delete(st.id);
+      rsRender();
+      if (closing && RS.s.notes.some(n => n.stepId === src.id && n.votes > 0)) rsConfetti();
+    });
+    rsBindNotes(el, src);
+    return;
+  }
+  $$('.rs-gnote', el).forEach(d => {
+    d.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', d.dataset.note); e.dataTransfer.effectAllowed = 'move'; d.classList.add('drag'); });
+    d.addEventListener('dragend', () => d.classList.remove('drag'));
+    $('[data-do="gmove"]', d).addEventListener('change', e => { const v = e.target.value; if (v) rsAssign(src, d.dataset.note, v === '-' ? '' : v); });
+  });
+  $$('[data-drop]', el).forEach(z => {
+    z.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; z.classList.add('over'); });
+    z.addEventListener('dragleave', e => { if (!z.contains(e.relatedTarget)) z.classList.remove('over'); });
+    z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('over'); const id = e.dataTransfer.getData('text/plain'); if (id) rsAssign(src, id, z.dataset.drop); });
+  });
+  const rename = (t, name) => run(async () => {
+    Object.assign(t, await rsApi('PUT', `/themes/${t.id}`, { name }));
+    RS.gedit = ''; rsRender();
+  });
+  $('[data-do="gnew"]', el)?.addEventListener('click', () => run(async () => { await rsNewTheme(src); rsRender(); }));
+  $$('.rs-gtheme', el).forEach(card => {
+    const t = themes.find(x => x.id === card.dataset.theme);
+    $('[data-do="gedit"]', card).addEventListener('click', () => run(async () => { RS.gedit = RS.gedit === t.id ? '' : t.id; if (RS.gedit) await rsRefreshSuggest(t.id); rsRender(); }));
+    $('[data-do="gdel"]', card).addEventListener('click', () => run(async () => {
+      await rsApi('DELETE', `/themes/${t.id}`);
+      RS.s.themes[src.id] = themes.filter(x => x.id !== t.id);
+      RS.s.notes.forEach(n => { if (n.theme === t.id) n.theme = ''; });
+      delete RS.gsug[t.id]; if (RS.gedit === t.id) RS.gedit = '';
+      rsRender();
+    }));
+    $('[data-do="gmanage"]', card)?.addEventListener('click', () => retroThemesModal(() => { RS.themeCat = undefined; if (RS.el) rsRender(); }));
+    $$('[data-do="gname"]', card).forEach(b => b.addEventListener('click', () => rename(t, b.dataset.name)));
+    $('.rs-grename', card)?.addEventListener('submit', e => { e.preventDefault(); rename(t, e.target.elements.name.value); });
+  });
+}
+
+function rsBindNotes(el, st) {
+  const api2 = (m, p, b) => rsApi(m, p, b);
+  $$('.rs-note', el).forEach(div => {
+    const id = div.dataset.note, note = RS.s.notes.find(x => x.id === id);
+    $$('[data-do]', div).forEach(b => b.addEventListener('click', () => run(async () => {
+      const k = b.dataset.do, e = b.dataset.e;
+      if (k === 'del') { await api2('DELETE', `/notes/${id}`); RS.s.notes = RS.s.notes.filter(x => x.id !== id); }
+      else {
+        const body = k === 'vote' ? { vote: 1 } : k === 'unvote' ? { vote: -1 } : k === 'react' ? (RS.pop = id + e, { react: e }) : k === 'unreact' ? { unreact: e }
+          : { col: st.columns[(st.columns.findIndex(c => c.id === note.col) + 1) % st.columns.length].id };
+        Object.assign(note, await api2('PUT', `/notes/${id}`, body));
+      }
+      rsRender();
+    })));
+  });
 }
 
 function rsBind(st) {
@@ -841,6 +1065,7 @@ function rsBind(st) {
   $('#rsReset', el).addEventListener('click', () => { RS.secs = (st.minutes || 0) * 60; rsTimerText(); });
   $('#rsPlus', el).addEventListener('click', () => { RS.secs += 60; rsTimerText(); });
   const sid = RS.s.id, api2 = (m, p, b) => api(m, `/retro/sessions/${sid}${p}`, b);
+  if (st.kind === 'group') rsGroupBind(st);
   if (st.kind === 'summary') {
     $('#rsCopySum', el).addEventListener('click', async e => {
       const b = e.currentTarget;
@@ -918,6 +1143,7 @@ function rsBind(st) {
   }
   if (st.kind === 'postits' || st.kind === 'board') {
     $('#rsSort', el)?.addEventListener('change', e => { RS.sort = e.target.checked; rsRender(); });
+    $('#rsGroupAdd', el)?.addEventListener('click', () => rsInsertGroup(st));
     $('#rsCloseVote', el)?.addEventListener('click', () => {
       const closing = !RS.closed.has(st.id);
       if (closing) RS.closed.add(st.id); else RS.closed.delete(st.id);
@@ -931,19 +1157,7 @@ function rsBind(st) {
       if (!text) return;
       run(async () => { RS.s.notes.push(await api2('POST', '/notes', { stepId: st.id, col, text, author: RS.author })); RS.focus = col; rsRender(); });
     }));
-    $$('.rs-note', el).forEach(div => {
-      const id = div.dataset.note, note = RS.s.notes.find(x => x.id === id);
-      $$('[data-do]', div).forEach(b => b.addEventListener('click', () => run(async () => {
-        const k = b.dataset.do, e = b.dataset.e;
-        if (k === 'del') { await api2('DELETE', `/notes/${id}`); RS.s.notes = RS.s.notes.filter(x => x.id !== id); }
-        else {
-          const body = k === 'vote' ? { vote: 1 } : k === 'unvote' ? { vote: -1 } : k === 'react' ? (RS.pop = id + e, { react: e }) : k === 'unreact' ? { unreact: e }
-            : { col: st.columns[(st.columns.findIndex(c => c.id === note.col) + 1) % st.columns.length].id };
-          Object.assign(note, await api2('PUT', `/notes/${id}`, body));
-        }
-        rsRender();
-      })));
-    });
+    rsBindNotes(el, st);
   }
   if (st.kind === 'actions') {
     const f = $('#rsAction', el);
