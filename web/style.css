@@ -895,3 +895,22 @@ body.rs-open { overflow: hidden; }
 .rs-theme-pick { display: flex; gap: 8px; align-items: center; }
 .rs-theme-pick select { flex: 1; }
 .rs-swatch { flex: none; width: 36px; height: 26px; border-radius: 7px; border: 1px solid var(--line-strong); background: var(--sw, var(--panel2)); }
+
+/* Diapos de données de l'animation : listes en cartes, chiffres colorés, actions précédentes */
+.rs-data .rs-big-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; }
+.rs-data .rs-big-list > li { margin: 0; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--rs-accent); border-radius: 12px; }
+.rs-data .summary .card { background: var(--panel); border-color: var(--line); }
+.rs-stat.ok b { color: var(--ok); }
+.rs-stat.warn b { color: var(--danger); }
+.rs-la-stats { max-width: 760px; margin: 0 auto 18px; }
+.rs-sub { margin: 20px 0 10px; font-size: 1.05rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); text-align: center; }
+.rs-alist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.rs-ac { display: grid; gap: 10px; align-content: space-between; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--rs-accent); border-radius: 12px; }
+.rs-ac.late { border-left-color: var(--danger); }
+.rs-ac-text { font-size: 1.2rem; line-height: 1.3; overflow-wrap: anywhere; }
+.rs-ac .chip { display: inline-flex; align-items: center; gap: 6px; }
+.rs-av.tiny { width: 20px; height: 20px; font-size: .6rem; margin: 0 -2px 0 -6px; cursor: default; border-width: 0; }
+.rs-adone { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-width: 760px; margin: 0 auto; }
+.rs-adone li { display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 10px; background: var(--panel2); color: var(--muted); }
+.rs-adone .ico { color: var(--ok); flex: none; }
+.rs-adone li span:first-of-type { flex: 1; color: var(--text); }

@@ -639,6 +639,28 @@ function rsRotiHTML(st) {
         ${Object.keys(votes).map(n => `<button class="chip rs-voted" data-unvote="${esc(n)}" title="Retirer le vote de ${esc(n)}" aria-label="Retirer le vote de ${esc(n)}">${ico('check')}${esc(n)}</button>`).join('') || '<span class="muted small">personne pour l’instant</span>'}</div></div>`;
 }
 
+// ---- Actions des rétros précédentes : où en est-on ? Chiffres, actions encore ouvertes (en retard d'abord), dernières réalisées ----
+function rsLastActionsHTML() {
+  const cur = RS.ctx.cur, today = S.state.today;
+  const all = (active().actions || []).filter(x => !cur.id || !x.sprintId || x.sprintId < cur.id);
+  if (!all.length) return `<div class="rs-empty">${ico('check')}<p>Aucune action décidée aux rétrospectives précédentes.</p><small>Vous en déciderez de nouvelles à la fin de la séance.</small></div>`;
+  const open = all.filter(x => x.status === 'open').sort((p, q) => (p.due || '9999').localeCompare(q.due || '9999'));
+  const made = all.filter(x => x.status === 'done').sort((p, q) => (q.closedAt || '').localeCompare(p.closedAt || ''));
+  const dropped = all.filter(x => x.status === 'dropped');
+  const late = open.filter(x => x.due && x.due < today).length;
+  const stat = (n, label, cls = '') => `<div class="rs-stat ${cls}"><b>${n}</b><span class="muted">${label}</span></div>`;
+  const card = x => {
+    const isLate = x.due && x.due < today;
+    return `<li class="rs-ac${isLate ? ' late' : ''}"><span class="rs-ac-text">${esc(x.text)}</span>
+      <span class="rs-idea-meta">${x.owner ? `<span class="chip"><span class="rs-av tiny" aria-hidden="true">${esc(rsInitials(x.owner))}</span>${esc(x.owner)}</span>` : '<span class="chip">sans responsable</span>'}
+        ${x.due ? (isLate ? `<span class="chip late">${ico('warn')}En retard · ${fmtShort(x.due)}</span>` : `<span class="chip">${ico('sprint')}pour le ${fmtShort(x.due)}</span>`) : '<span class="chip">sans échéance</span>'}</span></li>`;
+  };
+  return `<div class="rs-stats rs-la-stats">${stat(open.length, open.length > 1 ? 'en cours' : 'en cours')}${stat(late, 'en retard', late ? 'warn' : '')}${stat(made.length, made.length > 1 ? 'réalisées' : 'réalisée', 'ok')}${dropped.length ? stat(dropped.length, dropped.length > 1 ? 'abandonnées' : 'abandonnée') : ''}</div>
+    ${open.length ? `<h3 class="rs-sub">À suivre</h3><ul class="rs-alist">${open.map(card).join('')}</ul>`
+      : `<div class="rs-empty">${ico('check')}<p>Plus aucune action en cours.</p><small>Tout ce qui avait été décidé est réglé.</small></div>`}
+    ${made.length ? `<h3 class="rs-sub">Dernières réalisées</h3><ul class="rs-adone">${made.slice(0, 4).map(x => `<li>${ico('check')}<span>${esc(x.text)}</span>${x.owner ? `<span class="muted small">${esc(x.owner)}</span>` : ''}</li>`).join('')}</ul>` : ''}`;
+}
+
 // ---- Résumé de clôture : ce que la séance a produit (météo du jour, idées votées, actions, ROTI, questions posées) ----
 function rsSummaryData() {
   const s = RS.s, notes = s.notes, votes = notes.reduce((n, x) => n + (x.votes || 0), 0);
@@ -768,7 +790,7 @@ function rsRender() {
   const ic = st.icon ? `${esc(st.icon)} ` : '';
   const left = s.steps.slice(RS.i).reduce((m, x) => m + (x.minutes || 0), 0), nextTitle = RS.i < n - 1 ? `Suite : ${esc(s.steps[RS.i + 1].title)}` : 'Dernière étape';
   const body = st.kind === 'text' ? `<div class="rs-text">${st.icon ? `<div class="rs-bigicon" aria-hidden="true">${esc(st.icon)}</div>` : ''}<h1>${esc(st.title)}</h1><p>${rsBr(st.text)}</p></div>`
-    : st.kind === 'data' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<div class="rs-data">${rsSlide(st.slide)}</div>`
+    : st.kind === 'data' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<div class="rs-data">${st.slide === 'lastActions' ? rsLastActionsHTML() : rsSlide(st.slide)}</div>`
     : st.kind === 'postits' ? rsPostitsHTML(st)
     : st.kind === 'board' ? rsBoardHTML(st)
     : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${st.draw === 'icebreaker' ? rsIcebreakerHTML(st) : rsDrawHTML(st)}`
