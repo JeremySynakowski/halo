@@ -711,7 +711,7 @@ function rsRender() {
         <button class="btn small" id="rsSound" title="${rsSound() ? 'Couper le son de fin de temps' : 'Activer le son de fin de temps'}" aria-label="Son de fin de temps">${ico(rsSound() ? 'bell' : 'bellOff')}</button></div>
       <button class="btn" id="rsParty" title="Lancer des confettis" aria-label="Lancer des confettis">${ico('party')}</button>
       <button class="btn" id="rsExit">Terminer</button></header>
-    <main class="rs-body${['text', 'draw', 'checkin', 'roti'].includes(st.kind) ? ' rs-center' : ''}${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
+    <main class="rs-body${['text', 'draw', 'checkin', 'roti', 'data', 'actions'].includes(st.kind) ? ' rs-center' : ''}${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
     <footer class="rs-nav"><button class="btn" id="rsPrev" ${RS.i === 0 ? 'disabled' : ''}>← Précédent</button><span class="muted small rs-foot">Séance : ${left} min restantes · ${nextTitle}<br>Flèches ← → · Espace : minuteur · Échap : terminer</span>
       <button class="btn primary" id="rsNext" ${RS.i === n - 1 ? 'disabled' : ''}>Suivant →</button></footer>`;
   RS.anim = false; RS.pop = '';
