@@ -951,3 +951,9 @@ body.rs-open { overflow: hidden; }
 .rs-grename { display: flex; gap: 6px; }
 .rs-grename input { flex: 1; min-width: 0; }
 @media (max-width: 900px) { .rs-grp { grid-template-columns: 1fr; } }
+.rs-gmodes { display: flex; gap: 8px; justify-content: center; margin-bottom: 14px; }
+.rs-gvote { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.rs-gvgroup { background: var(--panel); border: 1px solid var(--line); border-top: 6px solid var(--accent); border-radius: var(--r-card); padding: 12px; display: grid; gap: 10px; }
+.rs-gvgroup header { display: flex; align-items: center; gap: 8px; }
+.rs-gvgroup h3 { flex: 1; margin: 0; font-size: 1.3rem; overflow-wrap: anywhere; }
+.rs-gtotal { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 2px 10px; font-weight: 700; white-space: nowrap; }

@@ -224,6 +224,18 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.locator('.rs-gtheme').nth(1).locator('.rs-chip.sug').click();   // nom suggéré d'après le texte du post-it
       await page.locator('.rs-gtheme h3', { hasText: 'Performance' }).waitFor();
       await expectText(page.locator('.rs-grp-pool .count'), /^1$/, 'post-its restant à ranger');
+      await page.locator('[data-gmode=voter]').click();
+      const reu = page.locator('.rs-gvgroup', { hasText: 'Réunions' });
+      await reu.locator('.rs-note', { hasText: 'Trop de réunions' }).locator('[data-do=vote]').click();
+      await expectText(reu.locator('.rs-gtotal'), /^1 vote$/, 'total des votes du thème Réunions');
+      const titres = await page.locator('.rs-gvgroup h3').allInnerTexts();
+      if (titres.join('|') !== 'Réunions|Performance|Sans thème') throw new Error('thèmes affichés : ' + titres);
+      await page.locator('#rsPrev').click();   // la collecte ne propose plus le vote : il se fait à l'étape Regrouper
+      await expectText(page.locator('.rs-tools'), /le vote se fait à l’étape/, 'vote délégué');
+      if (await page.locator('.rs-note [data-do=vote]').count()) throw new Error('la collecte ne doit plus proposer le vote');
+      await page.locator('#rsNext').click(); await page.locator('#rsNext').click();
+      await page.locator('.rs-ideas .chip', { hasText: 'Réunions' }).first().waitFor();   // l'écran des actions mentionne le thème
+      await page.locator('#rsExit').click();
     });
   } catch (e) {
     failed = true;
