@@ -32,7 +32,7 @@ test('chaque format : fil conducteur valide, 30 étapes max, 6 colonnes max, ord
     assert.ok(at('actions') > collect, v.id);
     assert.ok(at('roti') > at('actions'), v.id);
     assert.equal(v.steps[v.steps.length - 2].kind, 'roti', v.id);   // le ROTI précède la clôture
-    assert.equal(v.steps[v.steps.length - 1].kind, 'text', v.id);
+    assert.equal(v.steps[v.steps.length - 1].kind, 'summary', v.id);   // la clôture présente le résumé de la séance
     assert.equal(v.steps[0].kind, 'text', v.id);
   }
 });

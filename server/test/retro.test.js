@@ -330,3 +330,9 @@ test('ROTI : séance ancienne sans champ roti acceptée, ancien format par compt
   R.updateSession(s, { steps: s.steps.filter(x => x.kind !== 'roti') });
   assert.deepEqual(s.roti, {});
 });
+
+test('étape résumé de clôture valide, sans champ propre', () => {
+  const [st] = R.cleanSteps([{ kind: 'summary', title: 'Clôture', minutes: 3, text: 'Merci à toutes et à tous.' }]);
+  assert.equal(st.kind, 'summary');
+  assert.equal(st.text, 'Merci à toutes et à tous.');
+});

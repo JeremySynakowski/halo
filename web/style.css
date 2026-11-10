@@ -858,3 +858,13 @@ body.rs-open { overflow: hidden; }
 .rs-rwho { display: grid; gap: 8px; margin-top: 12px; }
 .rs-voted { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; border: 1px solid color-mix(in srgb, var(--ok) 50%, transparent); background: var(--ok-soft); color: var(--ok); font: inherit; }
 .rs-voted:hover { text-decoration: line-through; }
+
+/* Résumé de clôture */
+.rs-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; width: 100%; max-width: 1100px; margin: 0 auto; align-items: start; }
+.rs-sum .wide { grid-column: 1 / -1; }
+@media (max-width: 800px) { .rs-sum { grid-template-columns: 1fr; } }
+.rs-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.rs-stat { display: grid; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--panel2); text-align: center; }
+.rs-stat b { font-size: 2rem; line-height: 1.1; color: var(--rs-accent); }
+.rs-sumwx { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.rs-asked { margin: 0; padding-left: 20px; display: grid; gap: 4px; }

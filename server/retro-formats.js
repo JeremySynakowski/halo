@@ -130,8 +130,8 @@ function buildFlow(format) {
       text: 'Retenez peu d’actions, concrètes, avec un responsable et une échéance.' },
     { kind: 'roti', title: 'ROTI', minutes: 3, icon: '📈',
       text: 'Cette rétro valait-elle le temps passé ? 1 = temps perdu · 5 = à refaire tel quel.' },
-    { kind: 'text', title: 'Clôture', minutes: 3, icon: '🎉',
-      text: 'Un mot chacun sur cette rétro : utile, à améliorer ?' },
+    { kind: 'summary', title: 'Clôture et résumé', minutes: 3, icon: '🎉',
+      text: 'Un mot chacun sur cette rétro, puis relisez ensemble ce qui a été décidé.' },
   ];
 }
 

@@ -2,7 +2,7 @@
 // Animation de rétrospective : déroulés (modèles réutilisables), séances par sprint et post-its collectés en direct.
 // Stockés par équipe (t.retroTemplates, t.retroSessions) ; ce module ne contient que les règles, sans accès disque.
 //
-//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw' | 'board' | 'checkin', title, minutes, text, icon,
+//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw' | 'board' | 'checkin' | 'roti' | 'summary', title, minutes, text, icon,
 //              slide (kind data), columns [{ id, label, emoji, color }] + vote + votes (kind postits),
 //              draw 'question' | 'member' | 'icebreaker' + questions (question) ou categories + seconds (icebreaker) (kind draw),
 //              scene 'route' | 'voilier' | 'montagne' | 'custom' + bgImage + columns + vote (kind board : post-its placés librement) }
@@ -21,7 +21,7 @@ const { InvalidInput } = require('./suivi');
 const trim = v => String(v ?? '').trim();
 const bad = msg => new InvalidInput(msg);
 
-const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin', 'roti'];
+const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin', 'roti', 'summary'];
 const SCENES = ['route', 'voilier', 'montagne', 'custom'];
 // Diapos de données du sprint, calculées côté navigateur à partir des photos et de Jira.
 const SLIDES = ['goal', 'stats', 'trend', 'journeys', 'unfinished', 'impediments', 'lastActions'];
