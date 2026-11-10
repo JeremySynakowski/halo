@@ -162,6 +162,7 @@ class App {
     r('PUT', '/api/retro/sessions/{id}/notes/{nid}', this.updateRetroNote);
     r('DELETE', '/api/retro/sessions/{id}/notes/{nid}', this.deleteRetroNote);
     r('GET', '/api/retro/sessions/{id}/live', this.liveStatus);
+    r('GET', '/api/retro/sessions/{id}/live/data', this.liveData);
     r('PUT', '/api/retro/sessions/{id}/live', this.liveStep);
     r('POST', '/api/retro/sessions/{id}/live/open', this.liveOpen);
     r('POST', '/api/retro/sessions/{id}/live/close', this.liveClose);
@@ -1273,6 +1274,12 @@ class App {
     return { open, stepId: l.stepId, revealed: l.revealed, voteOpen: l.voteOpen,
       participants: Object.entries(l.participants).map(([pid, p]) => ({ name: p.name, online: open && V.isOnline(l, pid) })),
       localUrl: open ? info.localUrl : '', lanUrls: open ? info.lanUrls : [], publicUrl: open ? info.publicUrl : null, tunnelError: open ? info.tunnelError : '' };
+  }
+
+  // Ce que le navigateur du SM relit pendant la séance : ce que les participants ont ajouté (post-its, météo, ROTI).
+  liveData({ params }) {
+    const s = this.retroSession(this.ctx().t, params.id);
+    return { notes: s.notes, checkins: s.checkins || {}, roti: s.roti || {}, themes: s.themes || {} };
   }
 
   liveStatus({ params }) { return this.liveView(this.retroSession(this.ctx().t, params.id)); }

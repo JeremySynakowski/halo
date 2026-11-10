@@ -329,6 +329,44 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await live('/close', 'POST', {});
       await A.context().close(); await B.context().close();
     });
+
+    await step('Rétro multi-participants côté Scrum Master : ouverture depuis l\'animation, relecture en direct, révélation, vote, prénom rattaché, fermeture', async () => {
+      const api = client(halo.url);
+      const sprintId = (await api('GET', '/state')).active.sprint.id;
+      await api('POST', '/retro/sessions', { name: 'Rétro pilotée', sprintId, sprintName: 'Sprint 10', steps: [
+        { kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'Bien' }] },
+        { kind: 'text', title: 'Merci', minutes: 1, text: 'Merci à tous' }] });
+      await nav('Historique'); await nav('Rétrospective'); await page.click('nav.subtabs button:has-text("Atelier")');
+      await page.locator('li.rs-session', { hasText: 'Rétro pilotée' }).locator('[data-do=play]').click();
+      await page.click('#rsLive');
+      await page.click('#rlOpen');
+      await page.locator('#rlLocal').waitFor({ timeout: 10000 });
+      const url = await page.locator('#rlLocal').inputValue();
+      await page.locator('#rlBody ~ * [data-close], .overlay [data-close]').first().click();
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+      const P = await ctx.newPage();
+      P.on('pageerror', e => problems.push('participant, erreur JavaScript : ' + e.message));
+      await P.goto(url);
+      await P.selectOption('#who', 'Alice');
+      await P.click('button[data-act=enter]');
+      await P.locator('#draft').waitFor({ timeout: 5000 });      // le participant suit l'étape du SM
+      await P.fill('#draft', 'Idée de la salle');
+      await P.click('button[data-act=addnote]');
+      await expectText(page.locator('.rs-note'), /Idée de la salle/, 'post-it du participant chez le SM, sans recharger');
+      await page.click('#rlReveal');
+      await expectText(P.locator('.note'), /Idée de la salle/, 'post-it révélé chez le participant');
+      await page.click('#rlVote');
+      await P.locator('button[data-act=vote][data-d="1"]').waitFor({ timeout: 5000 });
+      await P.click('button[data-act=vote][data-d="1"]');
+      page.once('dialog', d => d.accept('Alice'));
+      await page.locator('[data-rl-author]').first().click();
+      await expectText(page.locator('.rs-note'), /Alice/, 'prénom rattaché par le SM');
+      await page.click('#rsNext');
+      await P.getByText('Merci à tous').waitFor({ timeout: 5000 });
+      await page.click('#rsExit');
+      await P.getByText(/séance est peut-être terminée|séance est fermée/).waitFor({ timeout: 20000 });
+      await ctx.close();
+    });
   } catch (e) {
     failed = true;
   } finally {

@@ -44,6 +44,8 @@ test('séance ouverte : post-it caché, révélation anonyme, fermeture, nouveau
   await api('POST', `/retro/sessions/${s.id}/live/reveal`, { stepId: coll, revealed: true });
   const seen = (await pcall(u1, 'GET', '/state', undefined, b)).json;
   assert.equal(seen.notes[0].text, 'TROP-DE-REUNIONS'); assert.ok(!('author' in seen.notes[0]));
+  const data = await api('GET', `/retro/sessions/${s.id}/live/data`);
+  assert.equal(data.notes.length, 1); assert.ok(data.checkins && data.roti && data.themes);
   const st = await api('GET', `/retro/sessions/${s.id}/live`);
   assert.deepEqual(st.participants.map(p => p.name).sort(), ['Jérémy', 'Sam']);
   const c = await api('POST', `/retro/sessions/${s.id}/live/close`);

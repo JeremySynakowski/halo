@@ -77,12 +77,13 @@ L'équipe ne se connecte pas à l'outil : elle le voit lorsque le Scrum Master l
 | INS-03 | Événementielle | Quand le Scrum Master lance le lanceur par un double-clic, le système doit démarrer et ouvrir automatiquement l'interface dans un nouvel onglet du navigateur web par défaut, en moins de 10 secondes. |
 | INS-04 | Permanente | Le système doit présenter toute son interface dans le navigateur web, sans fenêtre applicative propre ni fenêtre de console visible. |
 | INS-05 | Tant que | Tant que l'outil est en cours d'exécution, le système doit continuer de fonctionner si l'onglet du navigateur est fermé, jusqu'à ce que le Scrum Master clique sur « Quitter ». |
-| INS-06 | Permanente | Le système doit n'être accessible que depuis le poste du Scrum Master (écoute sur l'adresse locale 127.0.0.1 uniquement), et jamais depuis le réseau. |
+| INS-06 | Permanente | Le système doit n'être accessible que depuis le poste du Scrum Master (écoute sur l'adresse locale 127.0.0.1 uniquement), et jamais depuis le réseau, sauf pour la séance de rétrospective ouverte aux participants (INS-12). |
 | INS-07 | Permanente | Le système doit stocker toutes ses données (profils client, sujets, photos, synthèses) dans un unique dossier de données sur le poste, sauvegardable et transférable par simple copie. |
 | INS-08 | Si / alors | Si le port réseau local par défaut est déjà utilisé, alors le système doit choisir automatiquement un autre port libre. |
 | INS-09 | Si / alors | Si le Scrum Master lance le lanceur alors que l'outil tourne déjà, alors le système doit ouvrir l'interface existante dans un nouvel onglet du navigateur au lieu de démarrer une seconde instance. |
 | INS-10 | Événementielle | Quand le Scrum Master clique sur « Quitter », le système doit enregistrer les données et s'arrêter proprement. |
 | INS-11 | Événementielle | Quand le Scrum Master remplace les fichiers de l'application par une nouvelle version, le système doit conserver le dossier de données et le mettre à jour automatiquement au premier lancement. |
+| INS-12 | Si / alors | Si le Scrum Master ouvre une séance de rétrospective aux participants, alors le système doit démarrer, le temps de la séance, un écouteur distinct ne servant que la page et les routes des participants, protégé par un code aléatoire propre à la séance ; il ne doit exposer ni les autres routes de l'outil, ni les données des autres séances, et doit se couper à la fermeture de la séance ou au redémarrage de l'outil. |
 
 ### 4.2 Accès (ACC)
 

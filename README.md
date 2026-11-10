@@ -96,6 +96,16 @@ La carte **Animer la rétrospective** (onglet Rétrospective, sous-onglet Atelie
 8. **Ambiance** : un cadre sobre, des post-its et des colonnes colorés. Chaque séance a un décor (15 au choix : Sobre par défaut ; Graphite, Papier clair, Plan technique, Zen ; Océan, Espace, Aurore boréale, Forêt, Montagnes, Dunes, Coucher de soleil, Ville de nuit, Volcan, Cinéma), avec un aperçu en couleur à côté de la liste et, si vous le souhaitez, une **image de fond** à vous. Le minuteur est un anneau qui se vide, avec un petit son en fin de temps (bouton cloche pour le couper). Les **confettis** ne partent plus tout seuls : bouton de fête en haut, ou à la clôture d'un vote.
 9. Les post-its et votes apparaissent ensuite dans la rétrospective, sous la carte, et dans son PDF.
 
+#### Ouvrir la rétro aux participants (chacun depuis son poste)
+
+Pendant l'animation, le bouton **👥 Participants** ouvre la séance aux membres de l'équipe, en présentiel, en hybride ou à distance. Vous restez seul à piloter le déroulé.
+
+1. **Ouvrir** : cliquez sur **Participants**, puis **Ouvrir aux participants**. Halo affiche un **lien** à copier dans Teams. Il contient un code aléatoire propre à la séance ; il se coupe quand vous fermez la séance (le bouton *Fermer aux participants*, ou la fin du déroulé). Rouvrir donne un nouveau lien.
+2. **Arrivée** : le participant ouvre le lien, choisit son prénom dans la liste de l'équipe (ou s'ajoute s'il n'y figure pas : Halo propose d'abord les prénoms proches), et suit automatiquement l'étape que vous affichez.
+3. **Ce que chacun fait** : sa **météo** et son **ROTI** (visibles en direct par tous), ses **post-its** (cachés aux autres jusqu'à ce que vous cliquiez **Révéler les post-its**, puis anonymes), et son **vote** (3 voix par personne, ouvert par vous avec *Ouvrir le vote aux participants*, totaux visibles à la clôture du vote). Les post-its des participants s'ajoutent à votre écran en direct. **👤 Prénom** sur un post-it révélé rattache un prénom (vous seul pouvez le faire).
+4. **Tunnel gratuit** : pour joindre des participants hors de votre réseau, Halo lance le programme gratuit **cloudflared** (« quick tunnel » de Cloudflare : sans compte, sans frais, adresse temporaire à chaque ouverture). Il n'est pas fourni avec Halo : téléchargez-le sur le site de Cloudflare et placez `cloudflared.exe` (ou `cloudflared`) dans le dossier **`outils`** de Halo, ou installez-le pour qu'il soit dans le PATH. S'il est absent ou bloqué, un message l'indique et Halo affiche l'**adresse du réseau local** : elle suffit aux participants sur le même réseau ou en VPN.
+5. **Sécurité et anonymat** : seul le port des participants est exposé (jamais le reste de Halo : Jira, réglages, autres équipes, sauvegardes), et seulement pendant que la séance est ouverte. L'anonymat est **d'affichage** : ni vous ni l'équipe ne voyez les auteurs des post-its ni qui a voté quoi, mais l'identité reste enregistrée dans `donnees.json` et ses sauvegardes (pour tenir la limite de 3 voix). Ne le présentez pas à l'équipe comme un anonymat cryptographique.
+
 #### Couleur des colonnes et tableau libre
 
 - Dans l'éditeur de déroulé, chaque colonne d'une collecte se règle sur sa propre ligne : **couleur**, émoji et titre, avec **Ajouter une colonne** (six au plus).
@@ -180,7 +190,7 @@ Prérequis : Node.js 22.15+ (aucune dépendance npm).
 
 Variables utiles : `METEO_DATA_DIR` (dossier de données), `METEO_NO_BROWSER=1` (ne pas ouvrir le navigateur).
 
-Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js`, `jira.js`, `store.js`, `secret.js`, `synchro.js`, `suivi.js`, `sauvegarde.js`, `tendances.js`) qui sert l'interface web (`web/`). Le serveur n'écoute que sur 127.0.0.1.
+Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js`, `jira.js`, `store.js`, `secret.js`, `synchro.js`, `suivi.js`, `sauvegarde.js`, `tendances.js`) qui sert l'interface web (`web/`). Le serveur de l'interface n'écoute que sur 127.0.0.1 ; seule une séance ouverte aux participants démarre, le temps de la séance, un second écouteur limité à la page et aux routes des participants (`participants.js`).
 
 ---
 

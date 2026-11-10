@@ -17,7 +17,7 @@ const store = {
   del() { try { localStorage.removeItem(KEY); } catch (e) { /* rien */ } },
 };
 
-let me = null, state = null, last = '', timer = null, draft = { text: '', col: '' }, errorMsg = '', lostConnection = false;
+let me = null, state = null, last = '', timer = null, draft = { text: '', col: '' }, errorMsg = '', lostConnection = false, fails = 0;
 
 async function call(method, path, body) {
   const r = await fetch('api/' + path, { method, headers: { 'Content-Type': 'application/json', ...(me ? { 'X-Participant': me.token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -62,13 +62,14 @@ function stop() { if (timer) clearInterval(timer); timer = null; }
 async function tick() {
   try {
     const s = await call('GET', 'state');
-    lostConnection = false; state = s;
+    lostConnection = false; fails = 0; state = s;
     const sig = JSON.stringify(s) + errorMsg;
     const typing = app.contains(document.activeElement) && ['TEXTAREA', 'INPUT'].includes(document.activeElement.tagName);
     if (sig !== last && !typing) { last = sig; render(); }
   } catch (e) {
     if (e.status === 401 || e.status === 404) { store.del(); me = null; await welcome(e.status === 404 ? 'La séance est fermée.' : 'Rejoignez à nouveau la séance.'); return; }
-    if (!lostConnection) { lostConnection = true; last = ''; render(); }
+    fails++;
+    if (!lostConnection || fails === 5) { lostConnection = true; last = ''; render(); }
   }
 }
 
@@ -88,7 +89,7 @@ function render() {
   else if (st.kind === 'roti') body = rotiHTML(s, st);
   else if ((st.kind === 'postits' || st.kind === 'group') && s.step && (s.notes.length || st.kind === 'postits' || s.revealed || s.themes.length)) body = notesHTML(s, st);
   else body = `<div class="card wait"><div class="ico" aria-hidden="true">${esc(st.icon || '⏳')}</div><h2>${esc(st.title)}</h2>${st.text ? `<p>${br(st.text)}</p>` : '<p class="muted">Suivez l’animation, rien à faire pour le moment.</p>'}</div>`;
-  app.innerHTML = (lostConnection ? '<div class="err" role="alert">Connexion perdue, nouvelle tentative…</div>' : '') + header(s) + (errorMsg ? `<div class="err" role="alert">${esc(errorMsg)}</div>` : '') + body;
+  app.innerHTML = (lostConnection ? `<div class="err" role="alert">${fails >= 5 ? 'La connexion est perdue : la séance est peut-être terminée. Demandez le nouveau lien au Scrum Master.' : 'Connexion perdue, nouvelle tentative…'}</div>` : '') + header(s) + (errorMsg ? `<div class="err" role="alert">${esc(errorMsg)}</div>` : '') + body;
   const ta = app.querySelector('#draft');
   if (ta) { ta.value = draft.text; const sel = app.querySelector('#col'); if (sel && draft.col) sel.value = draft.col; }
 }
