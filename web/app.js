@@ -1746,6 +1746,17 @@ function bindRetroShell(pdfName) {
   }));
 }
 
+// Signaux du sprint affiché pour la suggestion d'atelier (voir /api/retro/suggest) : jours de météo d'équipe brumeuse ou orageuse,
+// impediments encore ouverts, objectif manqué (null si aucun objectif suivi). Sans photo, pas de donnée : aucune suggestion.
+function retroSignals(ctx) {
+  if (!ctx || !ctx.ps || !ctx.ps.length) return { hasData: false, stormDays: 0, openImpediments: 0, goalMissed: null };
+  const st = sprintStats(ctx.ps, ctx.rows || []);
+  const bad = st.avgs.filter(x => ['brouillard', 'orage'].includes(avgWeather(x.avg))).length;
+  const imps = (active().impediments || []).filter(x => !x.resolvedAt && (x.sprintId === ctx.cur.id || ctx.isCurrentSprint)).length;
+  const objs = ctx.objRows || [];
+  return { hasData: true, stormDays: bad, openImpediments: imps, goalMissed: objs.length ? objs.some(o => o.missedAt) : null };
+}
+
 // Rétrospective d'un sprint sans photo du jour : pas de météo, mais ce que Jira a permis d'enregistrer
 // (tickets terminés ou non, points, vélocité) et le suivi de Halo (actions, impediments).
 async function renderRetroSansPhoto(cur, sprints) {

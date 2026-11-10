@@ -781,3 +781,20 @@ body.rs-open { overflow: hidden; }
 .rs-ed-cats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
 .rs-qlist { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; max-height: 46vh; overflow: auto; }
 .rs-qlist li { display: flex; gap: 8px; align-items: center; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--r-ctl); }
+
+/* Choix de l'atelier */
+.rs-why { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; padding: 9px 12px; border-radius: var(--r-ctl); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); font-size: .92rem; }
+.rs-why .ico { flex: none; margin-top: 2px; color: var(--warn); }
+.rs-fmt-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 10px; }
+.rs-fmt-tab { padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.rs-fmt-tab.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.rs-fmts { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; max-height: 46vh; overflow: auto; padding: 8px 4px 4px; margin-bottom: 8px; }
+.rs-fmt { position: relative; display: grid; gap: 6px; align-content: start; text-align: left; padding: 11px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font: inherit; cursor: pointer; }
+.rs-fmt:hover { border-color: var(--accent); }
+.rs-fmt.sel { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.rs-fmt small { color: var(--muted); line-height: 1.35; }
+.rs-pv { display: flex; gap: 4px; }
+.rs-pv i { flex: 1; height: 20px; border-radius: 5px; background: var(--pi-head, var(--line)); display: block; }
+.rs-fmeta { font-size: .78rem; color: var(--muted); }
+.rs-fmeta .used { color: var(--warn); }
+.rs-rec { position: absolute; top: -8px; right: 10px; background: linear-gradient(135deg, #ffb04a, #ff7a59); color: #3a1500; font-size: .68rem; font-weight: 800; border-radius: 999px; padding: 1px 9px; }

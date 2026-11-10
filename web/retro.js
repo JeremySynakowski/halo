@@ -146,22 +146,41 @@ async function retroReportFill(cur, sessions) {
 
 const rsTplSummary = t => `${plural(t.steps.length, 'étape')} · ${rsMinutes(t.steps)} min`;
 
+const RS_FMT_TABS = [['classique', 'Classiques'], ['creatif', 'Créatifs'], ['donnees', 'Données du sprint'], ['custom', 'Mes ateliers']];
+
+// Nouvelle séance : choix de l'atelier dans le catalogue (onglets, aperçu des colonnes, usage récent), avec la suggestion de Halo.
 async function retroNewSession(cur) {
-  let tpl;
-  try { tpl = await api('GET', '/retro/templates'); } catch (e) { return toast(e.message, true); }
-  const all = [...tpl.custom.map(t => ({ ...t, description: 'Votre déroulé' })), ...tpl.builtin];
+  let tpl, fm, sug = {};
+  try { [tpl, fm] = await Promise.all([api('GET', '/retro/templates'), api('GET', '/retro/formats')]); } catch (e) { return toast(e.message, true); }
+  try { sug = await api('POST', '/retro/suggest', retroSignals(S.retroCtx)); } catch (e) { /* pas de suggestion : le catalogue reste utilisable */ }
+  const colsOf = t => (t.steps.find(x => x.columns) || { columns: [] }).columns;
+  const items = [...fm.formats.map(f => ({ ...f, tab: f.category })),
+    ...tpl.custom.map(t => ({ id: t.id, name: t.name, tab: 'custom', description: 'Votre déroulé enregistré.', minutes: rsMinutes(t.steps), columns: colsOf(t), usage: null, theme: t.theme }))];
+  let sel = (items.find(x => x.id === sug.formatId) || items[0]).id, tab = items.find(x => x.id === sel).tab;
   const m = modal(`<h2>${ico('present')} Nouvelle séance de rétrospective</h2>
-    <label class="field"><span>Nom de la séance</span><input type="text" id="rsName" maxlength="100" value="Rétro ${esc(cur.name)}"></label>
-    <label class="field"><span>Décor de l’animation</span><select id="rsTheme">${Object.entries(RS_THEMES).map(([k, l]) => `<option value="${k}" ${rsTheme(all[0].theme) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <div class="rs-tpls" role="radiogroup" aria-label="Déroulé">${all.map((t, i) => `<label class="rs-tpl"><input type="radio" name="tpl" value="${esc(t.id)}" ${i === 0 ? 'checked' : ''}>
-      <span><b>${esc(t.name)}</b> <span class="muted small">· ${rsTplSummary(t)}</span><br><span class="muted small">${esc(t.description || '')}</span></span></label>`).join('')}</div>
-    <p class="muted small">Vous pourrez ajuster le déroulé de la séance (étapes, durées, colonnes) sans changer le modèle.</p>
-    <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="rsCreate">Créer la séance</button></div>`);
-  // Choisir un déroulé propose son décor (modifiable ensuite).
-  $$('input[name="tpl"]', m.el).forEach(r => r.addEventListener('change', () => { $('#rsTheme', m.el).value = rsTheme(all.find(t => t.id === r.value).theme); }));
+    <div class="row" style="align-items:flex-end"><label class="field" style="margin:0;flex:2;min-width:220px"><span>Nom de la séance</span><input type="text" id="rsName" maxlength="100" value="Rétro ${esc(cur.name)}"></label>
+      <label class="field" style="margin:0;flex:1;min-width:160px"><span>Décor de l’animation</span><select id="rsTheme">${Object.entries(RS_THEMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
+    ${sug.formatId ? `<div class="rs-why">${ico('idea')} <span><b>Suggestion :</b> ${esc(sug.reason)}</span></div>` : ''}
+    <nav class="rs-fmt-tabs" role="tablist" aria-label="Familles d’ateliers">${RS_FMT_TABS.map(([k, l]) => `<button class="rs-fmt-tab" role="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
+    <div class="rs-fmts" role="radiogroup" aria-label="Atelier" id="rsFmts"></div>
+    <p class="muted small">Le fil conducteur (check-in, ice-breaker, actions précédentes, décision des actions, clôture) est ajouté autour des ateliers du catalogue. Vous pourrez ajuster le déroulé de la séance sans changer le modèle.</p>
+    <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="rsCreate">Créer la séance</button></div>`, { wide: true });
+  const draw = () => {
+    $$('.rs-fmt-tab', m.el).forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    const list = items.filter(x => x.tab === tab);
+    $('#rsFmts', m.el).innerHTML = list.map(f => `<button class="rs-fmt${f.id === sel ? ' sel' : ''}" role="radio" aria-checked="${f.id === sel}" data-id="${esc(f.id)}">
+      ${f.id === sug.formatId ? '<span class="rs-rec">Suggéré</span>' : ''}<b>${esc(f.name)}</b>
+      <span class="rs-pv" aria-hidden="true">${f.columns.map((c, j) => `<i class="pc-${c.color || RS_COLORS[j % RS_COLORS.length]}" title="${esc(c.label)}"></i>`).join('')}</span>
+      <small>${esc(f.description || '')}</small>
+      <span class="rs-fmeta">${f.minutes} min · ${plural(f.columns.length, 'colonne')}${f.usage ? ` · <span class="used">utilisé au ${esc(f.usage.sprintName || 'sprint précédent')}</span>` : ''}</span></button>`).join('')
+      || '<p class="muted small">Aucun atelier enregistré : personnalisez-en un depuis « Mes déroulés ».</p>';
+    $$('.rs-fmt', m.el).forEach(b => b.addEventListener('click', () => { sel = b.dataset.id; $('#rsTheme', m.el).value = rsTheme(items.find(x => x.id === sel).theme); draw(); }));
+  };
+  $$('.rs-fmt-tab', m.el).forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; draw(); }));
+  $('#rsTheme', m.el).value = rsTheme(items.find(x => x.id === sel).theme);
+  draw();
   $('#rsCreate', m.el).addEventListener('click', () => run(async () => {
-    const templateId = $('input[name="tpl"]:checked', m.el).value;
-    const s = await api('POST', '/retro/sessions', { templateId, name: $('#rsName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name, theme: $('#rsTheme', m.el).value });
+    const s = await api('POST', '/retro/sessions', { templateId: sel, name: $('#rsName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name, theme: $('#rsTheme', m.el).value });
     m.close();
     await retroAnimFill(cur);
     retroStage(s, cur);
