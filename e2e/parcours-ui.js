@@ -11,7 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright-core');
 const MockJira = require('../server/test/helpers/mock-jira');
-const { startHalo } = require('../server/test/helpers/halo-process');
+const { startHalo, client } = require('../server/test/helpers/halo-process');
 
 const weekend = [0, 6].includes(new Date().getDay());
 const headless = !process.env.HALO_E2E_SHOW;
@@ -196,6 +196,34 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
     await step('Rétrospective et Historique s\'ouvrent sans erreur', async () => {
       await nav('Rétrospective'); await page.waitForTimeout(500);
       await nav('Historique'); await page.waitForTimeout(500);
+    });
+
+    await step('Rétro : regrouper les post-its par thèmes (glisser-déposer, nom courant et nom suggéré)', async () => {
+      const api = client(halo.url);
+      const sprintId = (await api('GET', '/state')).active.sprint.id;
+      const s = await api('POST', '/retro/sessions', { name: 'Rétro regroupement', sprintId, sprintName: 'Sprint 10', steps: [
+        { kind: 'text', title: 'Bienvenue', minutes: 1 },
+        { kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'Bien' }, { label: 'Moins bien' }] },
+        { kind: 'actions', title: 'Décider', minutes: 5 }] });
+      const c1 = s.steps[1].id;
+      for (const text of ['Trop de réunions inutiles', 'Les réunions durent trop', 'La CI est très lente', 'Teams est confus']) await api('POST', `/retro/sessions/${s.id}/notes`, { stepId: c1, text });
+      await nav('Rétrospective');
+      await page.click('nav.subtabs button:has-text("Atelier")');
+      await page.locator('li.rs-session', { hasText: 'Rétro regroupement' }).locator('[data-do=play]').click();
+      await page.locator('#rsNext').click();
+      await page.locator('#rsGroupAdd').click();
+      await expectText(page.locator('.rs-h1'), /Regrouper par thèmes/, 'étape Regrouper');
+      if (await page.locator('.rs-grp-pool .rs-gnote').count() !== 4) throw new Error('quatre post-its à ranger attendus');
+      await page.locator('[data-do=gnew]').click();
+      await page.locator('.rs-gtheme').waitFor();
+      await page.locator('.rs-gpick .rs-chip', { hasText: /^Réunions$/ }).click();
+      await page.locator('.rs-gtheme h3', { hasText: 'Réunions' }).waitFor();
+      for (const t of ['Trop de réunions inutiles', 'Les réunions durent trop']) await page.locator('.rs-grp-pool .rs-gnote', { hasText: t }).dragTo(page.locator('.rs-gtheme'), { sourcePosition: { x: 24, y: 10 } });
+      await expectText(page.locator('.rs-gtheme .count'), /^2$/, 'post-its du thème Réunions');
+      await page.locator('.rs-grp-pool .rs-gnote', { hasText: 'La CI est très lente' }).dragTo(page.locator('[data-do=gnew]'), { sourcePosition: { x: 24, y: 10 } });
+      await page.locator('.rs-gtheme').nth(1).locator('.rs-chip.sug').click();   // nom suggéré d'après le texte du post-it
+      await page.locator('.rs-gtheme h3', { hasText: 'Performance' }).waitFor();
+      await expectText(page.locator('.rs-grp-pool .count'), /^1$/, 'post-its restant à ranger');
     });
   } catch (e) {
     failed = true;
