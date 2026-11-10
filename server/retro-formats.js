@@ -1,6 +1,7 @@
 'use strict';
 // Catalogue des ateliers (formats) de la rétrospective et fil conducteur qui les entoure.
-// Un format décrit surtout sa collecte (colonnes, consigne, durée, décor) ; buildFlow() ajoute autour l'ouverture
+// Un format décrit surtout sa collecte (colonnes, consigne, durée, décor). Le support suit le format : colonnes de post-its quand elles
+// s'y prêtent (Start/Stop/Continue, Mad/Sad/Glad, 4L, Lean Coffee…), sinon décor illustré où chaque colonne a sa zone (voilier, étoile de mer, SWOT…) ; buildFlow() ajoute autour l'ouverture
 // (cadrage, check-in, ice-breaker, actions précédentes, chiffres du sprint), les diapos de données propres au format
 // (`lead`), la décision des actions et la clôture. Ce module ne contient que des données et des règles pures.
 //
@@ -12,6 +13,8 @@
 const c = (label, emoji, color) => ({ label, emoji, color });
 const posts = (title, text, minutes, columns, vote = true) => ({ kind: 'postits', title, text, minutes, columns, vote });
 const board = (title, text, minutes, scene, columns) => ({ kind: 'board', title, text, minutes, scene, columns, vote: true });
+// Collecte sur un décor illustré : une zone par colonne (décors et zones dans web/retro-scenes.js), à l'ordre des colonnes.
+const scn = (scene, title, text, minutes, columns, vote = true) => ({ kind: 'board', title, text, minutes, scene, columns, vote });
 const fmt = (id, name, category, tags, theme, description, collect, lead = []) => ({ id, name, category, description, tags, theme, collect, lead });
 
 const FORMATS = [
@@ -26,7 +29,7 @@ const FORMATS = [
     posts('Collecte', 'Qu’avez-vous aimé, appris, manqué, désiré ?', 10,
       [c('Liked', '❤️', 'pink'), c('Learned', '💡', 'yellow'), c('Lacked', '🕳️', 'purple'), c('Longed for', '✨', 'teal')])),
   fmt('starfish', 'Étoile de mer', 'classique', ['serein'], 'sobre', 'Cinq directions : continuer, faire moins, faire plus, arrêter, commencer.',
-    posts('Collecte', 'Pour chaque direction, qu’est-ce que l’équipe devrait faire ?', 12,
+    scn('etoile', 'Collecte', 'Pour chaque direction, qu’est-ce que l’équipe devrait faire ?', 12,
       [c('Continuer', '🟢', 'green'), c('Faire moins', '➖', 'yellow'), c('Faire plus', '➕', 'blue'), c('Arrêter', '🛑', 'red'), c('Commencer', '🚀', 'purple')])),
   fmt('plus-delta', 'Plus / Delta', 'classique', ['serein'], 'sobre', 'Le plus simple : ce qui est bien à garder, ce qu’on veut changer.',
     posts('Collecte', 'Qu’est-ce qui a bien marché (plus) ? Qu’est-ce qu’on changerait (delta) ?', 8,
@@ -38,18 +41,18 @@ const FORMATS = [
     posts('Collecte', 'Qu’est-ce qui a marché ? Pas marché ? Qu’aimeriez-vous essayer au prochain sprint ?', 10,
       [c('A marché', '✅', 'green'), c('N’a pas marché', '❌', 'red'), c('À essayer', '🧪', 'blue')])),
   fmt('rose-bud-thorn', 'Rose / Bourgeon / Épine', 'classique', ['ressentis'], 'sobre', 'Ce qui a fleuri, ce qui promet, ce qui pique.',
-    posts('Collecte', 'Quelle est votre rose (réussite), votre bourgeon (promesse), votre épine (difficulté) ?', 10,
+    scn('rose', 'Collecte', 'Quelle est votre rose (réussite), votre bourgeon (promesse), votre épine (difficulté) ?', 10,
       [c('Rose', '🌹', 'pink'), c('Bourgeon', '🌱', 'green'), c('Épine', '🌵', 'orange')])),
   fmt('lean-coffee', 'Lean Coffee', 'classique', ['serein', 'probleme'], 'sobre', 'L’équipe propose des sujets, vote, et on discute dans l’ordre des votes.',
     posts('Sujets à discuter', 'Proposez des sujets, votez, puis on discute dans l’ordre des votes (quelques minutes chacun).', 20,
       [c('À discuter', '💬', 'blue'), c('En discussion', '☕', 'orange'), c('Terminé', '✅', 'green')])),
   fmt('swot', 'Forces / Faiblesses / Opportunités / Menaces', 'classique', ['probleme'], 'sobre', 'Un regard d’ensemble sur l’équipe, utile pour prendre du recul.',
-    posts('Collecte', 'Quelles sont nos forces, faiblesses, les opportunités et les menaces ?', 12,
+    scn('swot', 'Collecte', 'Quelles sont nos forces, faiblesses, les opportunités et les menaces ?', 12,
       [c('Forces', '💪', 'green'), c('Faiblesses', '🧱', 'orange'), c('Opportunités', '🌟', 'blue'), c('Menaces', '⚠️', 'red')])),
 
   // --- Créatifs
   fmt('builtin-voilier', 'Voilier', 'creatif', ['ressentis', 'probleme', 'creatif'], 'sobre', 'Le vent nous pousse, les ancres nous freinent, les rochers nous menacent.',
-    posts('Collecte', 'Qu’est-ce qui nous fait avancer ? Qu’est-ce qui nous freine ? Quels risques voyez-vous devant ?', 12,
+    scn('voilier', 'Collecte', 'Qu’est-ce qui nous fait avancer ? Qu’est-ce qui nous freine ? Quels risques voyez-vous devant ?', 12,
       [c('Vent', '🌬️', 'teal'), c('Ancres', '⚓', 'blue'), c('Rochers', '🪨', 'orange')])),
   fmt('builtin-route', 'La route du sprint', 'creatif', ['serein', 'creatif'], 'sobre', 'On place les post-its sur la route : ce qui nous a fait avancer, les obstacles, les idées.',
     board('La route du sprint', 'Placez vos post-its sur la route, du départ à l’arrivée.', 12, 'route',
@@ -58,22 +61,22 @@ const FORMATS = [
     board('L’ascension', 'Placez vos post-its sur la montagne : où en est-on, qu’est-ce qui nous porte, qu’est-ce qui nous ralentit ?', 12, 'montagne',
       [c('Ce qui nous porte', '🧗', 'blue'), c('Ce qui nous ralentit', '🪨', 'orange'), c('Pour le sommet', '🚩', 'purple')])),
   fmt('montgolfiere', 'Montgolfière', 'creatif', ['creatif', 'probleme'], 'sobre', 'L’air chaud qui nous fait monter, le lest qui nous retient, le ciel visé.',
-    posts('Collecte', 'Qu’est-ce qui nous fait monter ? Qu’est-ce qui nous retient ? Où voulons-nous aller ?', 12,
+    scn('montgolfiere', 'Collecte', 'Qu’est-ce qui nous fait monter ? Qu’est-ce qui nous retient ? Où voulons-nous aller ?', 12,
       [c('Air chaud', '🎈', 'green'), c('Lest', '🪨', 'red'), c('Le ciel visé', '☁️', 'blue')])),
   fmt('speedboat', 'Speedboat', 'creatif', ['creatif', 'probleme'], 'sobre', 'Le moteur, les ancres, les rochers et l’île à atteindre.',
-    posts('Collecte', 'Qu’est-ce qui nous propulse ? Qu’est-ce qui nous freine ? Quels écueils ? Quelle est notre destination ?', 12,
+    scn('speedboat', 'Collecte', 'Qu’est-ce qui nous propulse ? Qu’est-ce qui nous freine ? Quels écueils ? Quelle est notre destination ?', 12,
       [c('Moteur', '🚤', 'green'), c('Ancres', '⚓', 'red'), c('Rochers', '🪨', 'orange'), c('Destination', '🏝️', 'blue')])),
   fmt('cochons', 'Les trois petits cochons', 'creatif', ['creatif', 'probleme'], 'sobre', 'Qu’est-ce qui était fragile comme la paille, correct comme le bois, solide comme la brique ?',
-    posts('Collecte', 'Classez ce que nous avons construit : paille (fragile), bois (correct), brique (solide).', 12,
+    scn('cochons', 'Collecte', 'Classez ce que nous avons construit : paille (fragile), bois (correct), brique (solide).', 12,
       [c('Paille', '🌾', 'yellow'), c('Bois', '🪵', 'orange'), c('Brique', '🧱', 'red')])),
   fmt('journal', 'Titre de journal', 'creatif', ['creatif', 'ressentis'], 'sobre', 'Le sprint en une du journal : titre, bonnes et mauvaises nouvelles.',
-    posts('Collecte', 'Quelle serait la une du journal sur ce sprint ? Quelles bonnes et mauvaises nouvelles ?', 12,
+    scn('journal', 'Collecte', 'Quelle serait la une du journal sur ce sprint ? Quelles bonnes et mauvaises nouvelles ?', 12,
       [c('À la une', '📰', 'blue'), c('Bonnes nouvelles', '🌞', 'green'), c('Mauvaises nouvelles', '🌧️', 'red'), c('Courrier des lecteurs', '✉️', 'purple')])),
   fmt('film', 'Le film du sprint', 'creatif', ['creatif', 'ressentis'], 'sobre', 'Genre, scène culte, rôles, suite : racontez le sprint comme un film.',
-    posts('Collecte', 'Si ce sprint était un film : son genre, sa scène culte, le rôle de chacun, la suite à écrire ?', 12,
+    scn('film', 'Collecte', 'Si ce sprint était un film : son genre, sa scène culte, le rôle de chacun, la suite à écrire ?', 12,
       [c('Genre', '🎬', 'purple'), c('Scène culte', '⭐', 'yellow'), c('Les rôles', '🎭', 'pink'), c('La suite', '📽️', 'blue')])),
   fmt('chapeaux', 'Les six chapeaux', 'creatif', ['creatif', 'ressentis'], 'sobre', 'Six façons de regarder le sprint : faits, ressentis, risques, bénéfices, idées, méthode.',
-    posts('Collecte', 'Mettez chaque chapeau à tour de rôle : faits, ressentis, risques, bénéfices, idées, méthode.', 15,
+    scn('chapeaux', 'Collecte', 'Mettez chaque chapeau à tour de rôle : faits, ressentis, risques, bénéfices, idées, méthode.', 15,
       [c('Faits', '🤍', 'blue'), c('Ressentis', '❤️', 'red'), c('Risques', '🖤', 'purple'), c('Bénéfices', '💛', 'yellow'), c('Idées', '💚', 'green'), c('Méthode', '💙', 'teal')])),
   fmt('gratitude', 'Gratitude', 'creatif', ['ressentis', 'serein', 'creatif'], 'sobre', 'Remercier, partager ses fiertés, offrir un cadeau à l’équipe.',
     posts('Collecte', 'À qui dire merci ? De quoi êtes-vous fier ? Quel cadeau feriez-vous à l’équipe ?', 10,
@@ -84,22 +87,22 @@ const FORMATS = [
 
   // --- Données du sprint
   fmt('builtin-meteo', 'Météo', 'donnees', ['ressentis', 'donnees'], 'sobre', 'Au diapason de Halo : soleil, nuages, orages.',
-    posts('Collecte', 'Qu’est-ce qui nous a fait du bien, qui a fait de l’ombre, qui a fait de l’orage ?', 10,
+    scn('meteo', 'Collecte', 'Qu’est-ce qui nous a fait du bien, qui a fait de l’ombre, qui a fait de l’orage ?', 10,
       [c('Soleil', '☀️', 'yellow'), c('Nuages', '☁️', 'blue'), c('Orages', '⛈️', 'purple')]), ['trend', 'journeys']),
   fmt('data-first', 'Rétro orientée données', 'donnees', ['donnees', 'probleme'], 'sobre', 'On regarde d’abord les faits du sprint, puis on cherche ce qu’ils nous disent.',
     posts('Collecte', 'Quels faits vous marquent ? Pourquoi, à votre avis ? Qu’en tire-t-on ?', 12,
       [c('Faits marquants', '📌', 'blue'), c('Pourquoi ?', '🔍', 'purple'), c('Ce qu’on en tire', '💡', 'green')]), ['goal', 'trend', 'unfinished']),
   fmt('timeline', 'Ligne de temps du sprint', 'donnees', ['donnees', 'ressentis'], 'sobre', 'Revivre le sprint du début à la fin pour repérer les moments clés.',
-    posts('Collecte', 'Quels moments ont marqué le début, le milieu, la fin du sprint ?', 12,
+    scn('frise', 'Collecte', 'Quels moments ont marqué le début, le milieu, la fin du sprint ?', 12,
       [c('Début', '🟢', 'green'), c('Milieu', '🟡', 'yellow'), c('Fin', '🔴', 'red')], false), ['trend']),
   fmt('five-whys', 'Cinq pourquoi', 'donnees', ['probleme', 'donnees'], 'sobre', 'Remonter à la cause racine d’un problème en demandant « pourquoi ? » cinq fois.',
-    posts('Collecte', 'Choisissez un problème, puis demandez « pourquoi ? » jusqu’à la cause racine, et proposez des contre-mesures.', 15,
+    scn('pourquoi', 'Collecte', 'Choisissez un problème, puis demandez « pourquoi ? » jusqu’à la cause racine, et proposez des contre-mesures.', 15,
       [c('Le problème', '🎯', 'red'), c('Pourquoi ?', '❓', 'orange'), c('Cause racine', '🌳', 'purple'), c('Contre-mesure', '🛠️', 'green')]), ['unfinished']),
   fmt('impediments-focus', 'Obstacles d’abord', 'donnees', ['donnees', 'probleme'], 'sobre', 'On part des impediments et des tickets non terminés pour débloquer.',
     posts('Collecte', 'Qu’est-ce qui nous a bloqués ? Qu’est-ce qui nous a aidés ? Qu’est-ce qu’il faut débloquer ?', 12,
       [c('Bloqués', '🚧', 'red'), c('Ce qui a aidé', '🤝', 'green'), c('À débloquer', '🔓', 'blue')]), ['impediments', 'unfinished']),
   fmt('health-check', 'Health check de l’équipe', 'donnees', ['donnees', 'ressentis'], 'sobre', 'Faire le point sur la santé de l’équipe : au vert, à surveiller, au rouge.',
-    posts('Collecte', 'Qu’est-ce qui va bien (vert), qu’il faut surveiller (orange), qui ne va pas (rouge) ?', 10,
+    scn('feux', 'Collecte', 'Qu’est-ce qui va bien (vert), qu’il faut surveiller (orange), qui ne va pas (rouge) ?', 10,
       [c('Au vert', '🟢', 'green'), c('À surveiller', '🟠', 'orange'), c('Au rouge', '🔴', 'red')]), ['trend']),
 ];
 

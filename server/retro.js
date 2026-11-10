@@ -5,7 +5,7 @@
 //  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw' | 'board' | 'checkin' | 'roti' | 'summary', title, minutes, text, icon,
 //              slide (kind data), columns [{ id, label, emoji, color }] + vote + votes (kind postits),
 //              draw 'question' | 'member' | 'icebreaker' + questions (question) ou categories + seconds (icebreaker) (kind draw),
-//              scene 'route' | 'voilier' | 'montagne' | 'custom' + bgImage + columns + vote (kind board : post-its placés librement) }
+//              scene 'route' | 'voilier' | 'montagne' | … | 'custom' (liste SCENES) + bgImage + columns + vote (kind board : post-its placés librement) }
 //  - Déroulé (modèle) : { id, name, steps, theme, bgImage, createdAt }. Les formats prédéfinis (BUILTIN) ne sont pas stockés.
 //  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, checkins, roti, asked, createdAt, updatedAt }
 //    checkins : { idÉtape: { membre: 'soleil'|'nuage'|'brouillard'|'orage' } } ; asked : [{ q: idQuestion, text, at }] (questions posées au brise-glace)
@@ -22,7 +22,7 @@ const trim = v => String(v ?? '').trim();
 const bad = msg => new InvalidInput(msg);
 
 const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin', 'roti', 'summary'];
-const SCENES = ['route', 'voilier', 'montagne', 'custom'];
+const SCENES = ['route', 'voilier', 'montagne', 'etoile', 'montgolfiere', 'speedboat', 'cochons', 'journal', 'film', 'chapeaux', 'rose', 'swot', 'meteo', 'frise', 'pourquoi', 'feux', 'custom'];
 // Diapos de données du sprint, calculées côté navigateur à partir des photos et de Jira.
 const SLIDES = ['goal', 'stats', 'trend', 'journeys', 'unfinished', 'impediments', 'lastActions'];
 const MAX_STEPS = 30, MAX_COLUMNS = 6, MAX_NOTES = 500, MAX_MINUTES = 180, MAX_QUESTIONS = 40;
@@ -124,7 +124,7 @@ function cleanImage(v, max = MAX_IMAGE) {
 const formatView = f => {
   const steps = cleanSteps(buildFlow(f));
   return { id: f.id, name: f.name, description: f.description, builtin: true, theme: f.theme, bgImage: '', category: f.category, tags: f.tags,
-    minutes: steps.reduce((n, x) => n + x.minutes, 0), columns: f.collect.columns.map(x => ({ ...x })), steps };
+    minutes: steps.reduce((n, x) => n + x.minutes, 0), columns: f.collect.columns.map(x => ({ ...x })), scene: f.collect.scene || '', steps };
 };
 const builtinView = () => FORMATS.map(formatView);
 

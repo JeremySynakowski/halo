@@ -118,3 +118,21 @@ test('suggestion : préfère un format jamais utilisé, sinon le moins récemmen
   assert.equal(F.suggestFormat({ signals: sig({ stormDays: 3 }), usage: all }).formatId, ress[ress.length - 1].id);
   assert.equal(F.suggestFormat({ signals: sig({ stormDays: 3 }), usage: {} }).formatId, ress[0].id);
 });
+
+test('le support suit le format : décor illustré pour les métaphores, colonnes pour les formats qui s\'y prêtent', () => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+  const src = fs.readFileSync(path.join(__dirname, '../../web/retro-scenes.js'), 'utf8');
+  const EXT = vm.runInNewContext(src + '\nRS_SCENES_EXT');
+  const boards = F.FORMATS.filter(f => f.collect.kind === 'board');
+  assert.ok(boards.length >= 14, `seulement ${boards.length} formats sur décor`);
+  for (const f of boards) {
+    assert.ok(R.SCENES.includes(f.collect.scene), `${f.id} : décor ${f.collect.scene} inconnu du serveur`);
+    const sc = EXT[f.collect.scene];
+    assert.ok(sc && sc.zones.length >= f.collect.columns.length, `${f.id} : une zone par colonne`);
+    if (sc.svg) assert.ok(sc.svg.length > 100 && sc.name, f.id);
+    for (const z of sc.zones) assert.ok(z.x >= 0 && z.y >= 0 && z.x + z.w <= 100 && z.y + z.h <= 100, `${f.id} : zone hors du tableau`);
+  }
+  for (const id of ['builtin-ssc', 'builtin-msg', 'builtin-4l', 'lean-coffee', 'plus-delta', 'kdai', 'www']) assert.equal(F.FORMATS.find(f => f.id === id).collect.kind, 'postits', id);
+  for (const id of ['starfish', 'builtin-voilier', 'swot', 'montgolfiere', 'builtin-meteo']) assert.equal(F.FORMATS.find(f => f.id === id).collect.kind, 'board', id);
+  assert.equal(R.builtinView().find(v => v.id === 'starfish').scene, 'etoile');
+});
