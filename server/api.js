@@ -1048,7 +1048,7 @@ class App {
   retroFormats() {
     const { t } = this.ctx();
     const usage = RF.formatUsage(t.retroSessions || []);
-    return { formats: RET.builtinView().map(v => ({ id: v.id, name: v.name, category: v.category, theme: v.theme, description: v.description, tags: v.tags, minutes: v.minutes, columns: v.columns,
+    return { formats: RET.builtinView().map(v => ({ id: v.id, name: v.name, category: v.category, theme: v.theme, description: v.description, tags: v.tags, minutes: v.minutes, columns: v.columns, scene: v.scene,
       usage: usage[v.id] ? { sprintId: usage[v.id].sprintId, sprintName: usage[v.id].sprintName, count: usage[v.id].count } : null })) };
   }
 

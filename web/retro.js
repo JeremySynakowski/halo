@@ -154,6 +154,15 @@ const rsTplSummary = t => `${plural(t.steps.length, 'étape')} · ${rsMinutes(t.
 
 const RS_FMT_TABS = [['classique', 'Classiques'], ['creatif', 'Créatifs'], ['donnees', 'Données du sprint'], ['custom', 'Mes ateliers']];
 
+// Vignette 16/9 d'un atelier du catalogue : le décor illustré, ou des colonnes de post-its, avec une pastille qui dit lequel des deux.
+function rsFmtThumb(f) {
+  const svg = f.scene && f.scene !== 'custom' ? RS_SCENE_SVG[f.scene] || (RS_SCENES_EXT[f.scene] || {}).svg : '';
+  const colors = f.columns.map((c, j) => c.color || RS_COLORS[j % RS_COLORS.length]);
+  return svg
+    ? `<span class="rs-pv scn" aria-hidden="true"><svg viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice">${svg}</svg><em>Illustration</em></span>`
+    : `<span class="rs-pv cols" aria-hidden="true" style="--n:${f.columns.length}">${f.columns.map((c, j) => `<span class="pc-${colors[j]}" title="${esc(c.label)}"><b>${esc(c.label)}</b><i></i><i></i></span>`).join('')}<em>Colonnes</em></span>`;
+}
+
 // Nouvelle séance : choix de l'atelier dans le catalogue (onglets, aperçu des colonnes, usage récent), avec la suggestion de Halo.
 async function retroNewSession(cur) {
   let tpl, fm, sug = {};
@@ -176,7 +185,7 @@ async function retroNewSession(cur) {
     const list = items.filter(x => x.tab === tab);
     $('#rsFmts', m.el).innerHTML = list.map(f => `<button class="rs-fmt${f.id === sel ? ' sel' : ''}" role="radio" aria-checked="${f.id === sel}" data-id="${esc(f.id)}">
       ${f.id === sug.formatId ? '<span class="rs-rec">Suggéré</span>' : ''}<b>${esc(f.name)}</b>
-      <span class="rs-pv${f.scene && RS_SCENES_EXT[f.scene] && RS_SCENES_EXT[f.scene].svg ? ' scn' : ''}" aria-hidden="true">${f.scene && RS_SCENES_EXT[f.scene] && RS_SCENES_EXT[f.scene].svg ? `<svg viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice">${RS_SCENES_EXT[f.scene].svg}</svg>` : ''}${f.columns.map((c, j) => `<i class="pc-${c.color || RS_COLORS[j % RS_COLORS.length]}" title="${esc(c.label)}"></i>`).join('')}</span>
+      ${rsFmtThumb(f)}
       <small>${esc(f.description || '')}</small>
       <span class="rs-fmeta">${f.minutes} min · ${f.scene ? 'décor illustré' : plural(f.columns.length, 'colonne')}${f.usage ? ` · <span class="used">utilisé au ${esc(f.usage.sprintName || 'sprint précédent')}</span>` : ''}</span></button>`).join('')
       || '<p class="muted small">Aucun atelier enregistré : personnalisez-en un depuis « Mes déroulés ».</p>';
