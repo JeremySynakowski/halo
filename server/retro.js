@@ -7,7 +7,7 @@
 //              draw 'question' | 'member' | 'icebreaker' + questions (question) ou categories + seconds (icebreaker) (kind draw),
 //              scene 'route' | 'voilier' | 'montagne' | 'custom' + bgImage + columns + vote (kind board : post-its placés librement) }
 //  - Déroulé (modèle) : { id, name, steps, theme, bgImage, createdAt }. Les formats prédéfinis (BUILTIN) ne sont pas stockés.
-//  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, checkins, asked, createdAt, updatedAt }
+//  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, checkins, roti, asked, createdAt, updatedAt }
 //    checkins : { idÉtape: { membre: 'soleil'|'nuage'|'brouillard'|'orage' } } ; asked : [{ q: idQuestion, text, at }] (questions posées au brise-glace)
 //    theme : décor de l'animation ; bgImage : image de fond importée (data URL réduite par le navigateur).
 //    Elle copie les étapes du déroulé choisi : modifier la séance ne change pas le modèle, et inversement.
@@ -21,7 +21,7 @@ const { InvalidInput } = require('./suivi');
 const trim = v => String(v ?? '').trim();
 const bad = msg => new InvalidInput(msg);
 
-const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin'];
+const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin', 'roti'];
 const SCENES = ['route', 'voilier', 'montagne', 'custom'];
 // Diapos de données du sprint, calculées côté navigateur à partir des photos et de Jira.
 const SLIDES = ['goal', 'stats', 'trend', 'journeys', 'unfinished', 'impediments', 'lastActions'];
@@ -157,7 +157,7 @@ function createSession(body, source, now = L.nowISO()) {
   const sprintId = Number(body.sprintId) || 0, sprintName = trim(body.sprintName);
   const name = trim(body.name).slice(0, 100) || `Rétro ${sprintName || 'du sprint'}`;
   return { id: L.newID(), name, sprintId, sprintName, templateName: source.name, steps: copySteps(cleanSteps(source.steps)),
-    theme: cleanTheme(body.theme !== undefined ? body.theme : source.theme), bgImage: cleanImage(body.bgImage !== undefined ? body.bgImage : source.bgImage), notes: [], checkins: {}, asked: [], createdAt: now, updatedAt: now };
+    theme: cleanTheme(body.theme !== undefined ? body.theme : source.theme), bgImage: cleanImage(body.bgImage !== undefined ? body.bgImage : source.bgImage), notes: [], checkins: {}, roti: {}, asked: [], createdAt: now, updatedAt: now };
 }
 
 // Modifie le nom ou les étapes. Les post-its d'une étape supprimée disparaissent ; ceux d'une colonne supprimée passent dans la première.
@@ -179,6 +179,8 @@ function updateSession(s, body, now = L.nowISO()) {
     }
     const checkinIds = new Set(s.steps.filter(x => x.kind === 'checkin').map(x => x.id));
     for (const id of Object.keys(s.checkins || {})) if (!checkinIds.has(id)) delete s.checkins[id];
+    const rotiIds = new Set(s.steps.filter(x => x.kind === 'roti').map(x => x.id));
+    for (const id of Object.keys(s.roti || {})) if (!rotiIds.has(id)) delete s.roti[id];
   }
   s.updatedAt = now;
   return s;
@@ -268,6 +270,20 @@ function setCheckin(s, body, now = L.nowISO()) {
   return cur;
 }
 
+// ROTI (utilité de la rétro) : un vote de 1 à 5 de plus (`delta` 1, par défaut) ou de moins (-1, jamais sous zéro). Renvoie { 1: n, … 5: n }.
+function setRoti(s, body, now = L.nowISO()) {
+  const st = s.steps.find(x => x.id === trim(body.stepId));
+  if (!st) throw bad('Étape inconnue.');
+  if (st.kind !== 'roti') throw bad('Cette étape n\u2019est pas un ROTI.');
+  const score = Number(body.score);
+  if (!Number.isInteger(score) || score < 1 || score > 5) throw bad('La note est un entier de 1 à 5.');
+  s.roti = s.roti || {};
+  const cur = s.roti[st.id] = s.roti[st.id] || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  cur[score] = Math.max(0, cur[score] + (Number(body.delta) < 0 ? -1 : 1));
+  s.updatedAt = now;
+  return cur;
+}
+
 // Garde la trace des questions posées (texte compris, la question peut être masquée ou supprimée ensuite).
 function recordAsked(s, question, now = L.nowISO()) {
   s.asked = s.asked || [];
@@ -280,5 +296,5 @@ module.exports = {
   KINDS, SLIDES, SCENES, THEMES, COLORS, REACTIONS, MAX_STEPS, MAX_COLUMNS,
   cleanSteps, copySteps, builtinView, formatView, findTemplate,
   createTemplate, updateTemplate, createSession, updateSession,
-  addNote, updateNote, removeNote, cleanImage, setCheckin, recordAsked, CHECKIN_WEATHER,
+  addNote, updateNote, removeNote, cleanImage, setCheckin, setRoti, recordAsked, CHECKIN_WEATHER,
 };

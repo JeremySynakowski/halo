@@ -128,6 +128,8 @@ function buildFlow(format) {
     { ...format.collect, columns: format.collect.columns.map(col), icon: format.collect.kind === 'board' ? '🗺️' : '📝' },
     { kind: 'actions', title: 'Décider des actions', minutes: 10, icon: '🎯',
       text: 'Retenez peu d’actions, concrètes, avec un responsable et une échéance.' },
+    { kind: 'roti', title: 'ROTI', minutes: 3, icon: '📈',
+      text: 'Cette rétro valait-elle le temps passé ? 1 = temps perdu · 5 = à refaire tel quel.' },
     { kind: 'text', title: 'Clôture', minutes: 3, icon: '🎉',
       text: 'Un mot chacun sur cette rétro : utile, à améliorer ?' },
   ];

@@ -133,6 +133,7 @@ class App {
     r('DELETE', '/api/retro/questions/{id}', this.deleteRetroQuestion);
     r('POST', '/api/retro/sessions/{id}/draw', this.drawRetroQuestion);
     r('PUT', '/api/retro/sessions/{id}/checkin', this.updateRetroCheckin);
+    r('PUT', '/api/retro/sessions/{id}/roti', this.updateRetroRoti);
     r('GET', '/api/retro/sessions', this.retroSessions);
     r('POST', '/api/retro/sessions', this.createRetroSession);
     r('PUT', '/api/retro/sessions/{id}', this.updateRetroSession);
@@ -1103,6 +1104,13 @@ class App {
     const checkin = RET.setCheckin(this.retroSession(t, params.id), body);
     this.save();
     return { checkin };
+  }
+
+  updateRetroRoti({ params, body }) {
+    const { t } = this.ctx();
+    const roti = RET.setRoti(this.retroSession(t, params.id), body);
+    this.save();
+    return { roti };
   }
 
   // Séances de l'équipe, les plus récentes d'abord ; `sprintId` limite à un sprint.

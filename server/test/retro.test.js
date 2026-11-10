@@ -268,3 +268,39 @@ test('réactions : 4 à l\'ajout ; une ancienne réaction reste retirable', () =
   assert.equal(n.reactions['❤️'], undefined);
   assert.throws(() => R.updateNote(s, n.id, { unreact: '🤖' }), /Réaction/);
 });
+
+/* ---- ROTI : utilité de la rétro, votes de 1 à 5 ---- */
+
+const rotiSession = () => R.createSession({ sprintId: 1, sprintName: 'S1' }, { name: 'T', steps: [
+  { kind: 'roti', title: 'ROTI', minutes: 3 },
+  { kind: 'text', title: 'Clôture', minutes: 2 },
+] });
+
+test('étape ROTI valide ; la séance démarre sans vote', () => {
+  const s = rotiSession();
+  assert.equal(s.steps[0].kind, 'roti');
+  assert.deepEqual(s.roti, {});
+});
+
+test('ROTI : ajoute et retire des votes, jamais sous zéro ; score, étape et pas contrôlés', () => {
+  const s = rotiSession(), id = s.steps[0].id;
+  assert.deepEqual(R.setRoti(s, { stepId: id, score: 4 }), { 1: 0, 2: 0, 3: 0, 4: 1, 5: 0 });
+  R.setRoti(s, { stepId: id, score: 4 });
+  assert.equal(R.setRoti(s, { stepId: id, score: 5, delta: 1 })[5], 1);
+  assert.equal(R.setRoti(s, { stepId: id, score: 4, delta: -1 })[4], 1);
+  assert.equal(R.setRoti(s, { stepId: id, score: 1, delta: -1 })[1], 0);
+  assert.throws(() => R.setRoti(s, { stepId: id, score: 0 }), /note/i);
+  assert.throws(() => R.setRoti(s, { stepId: id, score: 6 }), /note/i);
+  assert.throws(() => R.setRoti(s, { stepId: id, score: 2.5 }), /note/i);
+  assert.throws(() => R.setRoti(s, { stepId: 'nope', score: 3 }), /étape/i);
+  assert.throws(() => R.setRoti(s, { stepId: s.steps[1].id, score: 3 }), /ROTI/);
+});
+
+test('ROTI : séance ancienne sans champ roti acceptée ; retirer l\'étape efface les votes', () => {
+  const s = rotiSession();
+  delete s.roti;
+  R.setRoti(s, { stepId: s.steps[0].id, score: 3 });
+  assert.equal(s.roti[s.steps[0].id][3], 1);
+  R.updateSession(s, { steps: s.steps.slice(1) });
+  assert.deepEqual(s.roti, {});
+});

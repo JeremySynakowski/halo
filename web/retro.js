@@ -6,10 +6,10 @@
 // Les règles (validation, votes, colonnes) sont côté serveur (server/retro.js) ; ici, affichage et saisies.
 // Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
 
-const RS_KINDS = { text: 'Texte', checkin: 'Check-in météo', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
+const RS_KINDS = { text: 'Texte', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
 const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', custom: 'Mon image' };
 const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
-const RS_THEMES = { sobre: 'Sobre', ocean: 'Océan', espace: 'Espace', cinema: 'Cinéma', jungle: 'Jungle' };
+const RS_THEMES = { sobre: 'Sobre', ocean: 'Océan', espace: 'Espace', cinema: 'Cinéma', jungle: 'Forêt' };
 const RS_COLORS = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple', 'red', 'teal'];   // même ordre que server/retro.js
 const RS_REACTS = ['👍', '🔥', '👏', '💡'];
 const rsTheme = v => (v in RS_THEMES ? v : 'sobre');
@@ -18,6 +18,7 @@ const RS_SLIDES = {
   unfinished: 'Tickets non terminés', impediments: 'Impediments', lastActions: 'Actions des rétros précédentes',
 };
 const RS_NEW = {
+  roti: { kind: 'roti', title: 'ROTI', minutes: 3, text: 'Cette rétro valait-elle le temps passé ? 1 = temps perdu · 5 = à refaire tel quel.', icon: '📈' },
   checkin: { kind: 'checkin', title: 'Check-in météo', minutes: 3, text: 'Chacun donne sa météo du moment, sans discours.', icon: '🌦️' },
   icebreaker: { kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', minutes: 4, text: 'Une question pour libérer la parole.', icon: '🎲', categories: [], seconds: 30 },
   text: { kind: 'text', title: 'Nouvelle étape', minutes: 5, text: '', icon: '💬' },
@@ -341,7 +342,7 @@ function retroStage(session, cur) {
   if (RS.el) return;
   Object.assign(RS, { s: session, cur, ctx: S.retroCtx || { cur, ps: [], rows: [], objRows: [], isCurrentSprint: false, goal: '' }, i: 0, running: false, sort: false, touched: false, focus: '',
     closed: new Set(), drawn: {}, anim: false, rolling: false, pick: '', ice: {}, resp: 0 });
-  session.checkins = session.checkins || {};
+  session.checkins = session.checkins || {}; session.roti = session.roti || {};
   RS.secs = (session.steps[0].minutes || 0) * 60;
   RS.el = document.createElement('div');
   RS.el.setAttribute('role', 'dialog');
@@ -603,6 +604,20 @@ function rsCheckinHTML(st) {
     <p class="muted small" style="text-align:center">${done} sur ${Math.max(members.length, done)} pointé${done > 1 ? 's' : ''}</p>`;
 }
 
+// ---- ROTI : « cette rétro valait-elle le temps passé ? » Le Scrum Master pointe les notes de 1 à 5 ; histogramme et moyenne en direct ----
+const RS_ROTI = ['Temps perdu', 'Peu utile', 'Correct', 'Utile', 'À refaire'];
+function rsRotiHTML(st) {
+  const counts = RS.s.roti[st.id] || { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, ks = [1, 2, 3, 4, 5];
+  const total = ks.reduce((n, k) => n + (counts[k] || 0), 0), avg = total ? ks.reduce((n, k) => n + k * (counts[k] || 0), 0) / total : null;
+  const max = Math.max(1, ...ks.map(k => counts[k] || 0));
+  return `${st.text ? `<p class="rs-hint" style="text-align:center">${rsBr(st.text)}</p>` : ''}
+    <div class="rs-roti">${ks.map(k => `<div class="rs-rcol${counts[k] && counts[k] === max ? ' top' : ''}"><b class="rs-rn">${counts[k] || 0}</b>
+      <div class="rs-rbar"><i style="height:${Math.round(((counts[k] || 0) / max) * 100)}%"></i></div>
+      <div class="rs-rbtn"><button class="btn small" data-roti="${k}" data-d="-1" aria-label="Retirer un vote ${k}">−</button><span class="rs-rk">${k}</span><button class="btn small primary" data-roti="${k}" data-d="1" aria-label="Ajouter un vote ${k}">+</button></div>
+      <small class="muted">${RS_ROTI[k - 1]}</small></div>`).join('')}</div>
+    <p class="rs-rscore">${avg == null ? '<span class="muted">Aucun vote pour l’instant.</span>' : `<b>${fmtAvg(avg)}</b> <span class="muted">/ 5 · ${plural(total, 'vote')}</span>`}</p>`;
+}
+
 // ---- Ice-breaker : une question tirée dans le pool de l'équipe, puis la personne qui répond ----
 const RS_QCATS = { culture: 'Culture générale', fun: 'Fun', humour: 'Humour', equipe: 'Équipe', sprint: 'Sprint', connaitre: 'Pour se connaître' };   // même clés que server/retro-questions.js
 const rsIce = st => (RS.ice[st.id] = RS.ice[st.id] || { q: null, cats: null, used: [], who: '', msg: '' });
@@ -685,7 +700,8 @@ function rsRender() {
     : st.kind === 'postits' ? rsPostitsHTML(st)
     : st.kind === 'board' ? rsBoardHTML(st)
     : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${st.draw === 'icebreaker' ? rsIcebreakerHTML(st) : rsDrawHTML(st)}`
-    : st.kind === 'checkin' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsCheckinHTML(st)}` : rsActionsHTML(st);
+    : st.kind === 'checkin' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsCheckinHTML(st)}`
+    : st.kind === 'roti' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsRotiHTML(st)}` : rsActionsHTML(st);
   RS.el.className = `rs th-${rsTheme(s.theme)}${s.bgImage ? ' has-img' : ''}`;
   RS.el.innerHTML = `<div class="rs-bgimg" aria-hidden="true"></div><header class="rs-top">
       <div class="rs-title"><span class="muted">${RS.i + 1} / ${n}</span> <b>${ic}${esc(st.kind === 'text' ? s.name : st.title)}</b></div>
@@ -695,7 +711,7 @@ function rsRender() {
         <button class="btn small" id="rsSound" title="${rsSound() ? 'Couper le son de fin de temps' : 'Activer le son de fin de temps'}" aria-label="Son de fin de temps">${ico(rsSound() ? 'bell' : 'bellOff')}</button></div>
       <button class="btn" id="rsParty" title="Lancer des confettis" aria-label="Lancer des confettis">${ico('party')}</button>
       <button class="btn" id="rsExit">Terminer</button></header>
-    <main class="rs-body${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
+    <main class="rs-body${['text', 'draw', 'checkin', 'roti'].includes(st.kind) ? ' rs-center' : ''}${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
     <footer class="rs-nav"><button class="btn" id="rsPrev" ${RS.i === 0 ? 'disabled' : ''}>← Précédent</button><span class="muted small rs-foot">Séance : ${left} min restantes · ${nextTitle}<br>Flèches ← → · Espace : minuteur · Échap : terminer</span>
       <button class="btn primary" id="rsNext" ${RS.i === n - 1 ? 'disabled' : ''}>Suivant →</button></footer>`;
   RS.anim = false; RS.pop = '';
@@ -717,6 +733,12 @@ function rsBind(st) {
   $('#rsReset', el).addEventListener('click', () => { RS.secs = (st.minutes || 0) * 60; rsTimerText(); });
   $('#rsPlus', el).addEventListener('click', () => { RS.secs += 60; rsTimerText(); });
   const sid = RS.s.id, api2 = (m, p, b) => api(m, `/retro/sessions/${sid}${p}`, b);
+  if (st.kind === 'roti') {
+    $$('[data-roti]', el).forEach(b => b.addEventListener('click', () => run(async () => {
+      const r = await api2('PUT', '/roti', { stepId: st.id, score: Number(b.dataset.roti), delta: Number(b.dataset.d) });
+      RS.s.roti[st.id] = r.roti; rsRender();
+    })));
+  }
   if (st.kind === 'checkin') {
     $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => { RS.pick = RS.pick === b.dataset.pick ? '' : b.dataset.pick; rsRender(); }));
     const setWeather = (member, weather) => run(async () => {
