@@ -133,4 +133,47 @@ function buildFlow(format) {
   ];
 }
 
-module.exports = { FORMATS, buildFlow, LEAD_STEPS };
+// Usage de chaque format par l'équipe, déduit des séances (une séance enregistre le nom du format d'origine) :
+// { idFormat: { sprintId, sprintName, count, lastAt } } ; un format jamais utilisé est absent.
+function formatUsage(sessions, formats = FORMATS) {
+  const out = {};
+  for (const s of sessions || []) {
+    const f = formats.find(x => x.name === s.templateName);
+    if (!f) continue;
+    const u = out[f.id];
+    if (!u) out[f.id] = { sprintId: s.sprintId, sprintName: s.sprintName, count: 1, lastAt: s.createdAt };
+    else {
+      u.count++;
+      if (s.createdAt > u.lastAt) Object.assign(u, { sprintId: s.sprintId, sprintName: s.sprintName, lastAt: s.createdAt });
+    }
+  }
+  return out;
+}
+
+// Atelier conseillé selon le sprint, avec la raison en une phrase. signals : { hasData, stormDays (photos où la météo moyenne
+// de l'équipe est brouillard ou orage), openImpediments, goalMissed (true | false | null si inconnu) }.
+function suggestFormat({ signals, formats = FORMATS, usage = {} }) {
+  if (!signals || !signals.hasData) return null;
+  const { stormDays = 0, openImpediments = 0, goalMissed } = signals;
+  let tag, reason;
+  if (stormDays >= 2 || openImpediments >= 2) {
+    tag = 'ressentis';
+    const parts = [];
+    if (stormDays) parts.push(`${stormDays} jour${stormDays > 1 ? 's' : ''} d’orage ou de brouillard`);
+    if (openImpediments) parts.push(`${openImpediments} impediment${openImpediments > 1 ? 's' : ''} ouvert${openImpediments > 1 ? 's' : ''}`);
+    reason = `${parts.join(' et ')} : un format centré sur les ressentis aide à les exprimer.`;
+  } else if (goalMissed === true) {
+    tag = 'donnees';
+    reason = 'L’objectif du sprint n’a pas été atteint : partez des données.';
+  } else {
+    tag = 'serein';
+    reason = 'Sprint plutôt serein : un format simple pour décider de peu d’actions.';
+  }
+  const candidates = formats.filter(f => f.tags.includes(tag));
+  if (!candidates.length) return null;
+  const rank = f => (usage[f.id] ? usage[f.id].lastAt : '');   // '' (jamais utilisé) passe avant toute date
+  const best = candidates.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+  return { formatId: best.id, tag, reason };
+}
+
+module.exports = { FORMATS, buildFlow, LEAD_STEPS, formatUsage, suggestFormat };
