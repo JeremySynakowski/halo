@@ -54,6 +54,11 @@ const ICONS = {
 };
 const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'} focusable="false">${ICONS[n] || ''}</svg>`;
 
+// Bande de sous-onglets, la même pour le Daily et la Rétrospective : sous la barre des sections, pastilles, pastille de compteur,
+// sémantique d'onglets. items : [clé, libellé, compteur]. attr : nom de l'attribut data-* qui porte la clé.
+const subtabsHTML = (label, items, current, attr, id = '') => `<nav class="subtabs"${id ? ` id="${id}"` : ''} role="tablist" aria-label="${label}">${items.map(([k, l, n]) =>
+  `<button role="tab" data-${attr}="${k}" class="${k === current ? 'active' : ''}" aria-selected="${k === current}">${l}${n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}</nav>`;
+
 // Sous-onglets de l'onglet « Daily » : ce qui sert pendant le daily (et seul visible en mode présentation).
 const DAILY_VIEWS = [{ k: 'board', label: 'Tableau' }, { k: 'objectives', label: 'Objectifs' }, { k: 'impediments', label: 'Impediments' }, { k: 'team', label: 'Météo équipe' }];
 const S = { state: null, view: 'home', lastDaily: ['board', 'objectives', 'impediments', 'team'].includes(pref('dailyView', 'board')) ? pref('dailyView', 'board') : 'board', presenting: false, showClosed: false, showOut: false, filter: '', statusFilter: '', group: pref('groupe', '') === '1', byEpic: pref('parEpic', '1') === '1', typeFilter: pref('typeFilter', ''), sort: pref('tri', 'jira'), missingMembers: [], historySprint: null, sprints: {}, synced: false };
@@ -260,7 +265,8 @@ function render() {
       <button class="btn ghost icon cfg" id="quitBtn" title="Arrêter l'outil" aria-label="Quitter">${ico('power')}</button>
     </div>
   </header>
-  ${DAILY_VIEWS.some(v => v.k === S.view) ? `<nav class="subtabs" aria-label="Daily">${DAILY_VIEWS.map(v => `<button data-sv="${v.k}">${v.label}${v.k === 'impediments' && openImpediments(a) ? ` <span class="count">${openImpediments(a)}</span>` : ''}</button>`).join('')}</nav>` : ''}
+  ${DAILY_VIEWS.some(v => v.k === S.view) ? subtabsHTML('Daily', DAILY_VIEWS.map(v => [v.k, v.label, v.k === 'impediments' ? openImpediments(a) : 0]), S.view, 'sv') : ''}
+  ${S.view === 'retro' ? subtabsHTML('Rétrospective', RETRO_TABS.map(([k, l]) => [k, l, 0]), retroTab(), 't', 'retroSubtabs') : ''}
   <main id="main"></main>`;
   const topEl = $('header.top'); if (topEl) document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px'); // en-tête des colonnes collé sous l'en-tête
   if (S.presenting && !DAILY_VIEWS.some(v => v.k === S.view)) S.view = S.lastDaily;
@@ -269,10 +275,7 @@ function render() {
     b.classList.toggle('on', b.dataset.v === S.view || (b.dataset.v === 'daily' && DAILY_VIEWS.some(v => v.k === S.view)));
     b.addEventListener('click', () => { S.view = b.dataset.v === 'daily' ? S.lastDaily : b.dataset.v; render(); });
   });
-  $$('nav.subtabs button').forEach(b => {
-    b.classList.toggle('active', b.dataset.sv === S.view);
-    b.addEventListener('click', () => { S.view = b.dataset.sv; render(); });
-  });
+  $$('nav.subtabs button[data-sv]').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.sv; render(); }));
   $('#syncBtn').addEventListener('click', () => doSync(false));
   $('#presentBtn').addEventListener('click', togglePresent);
   $('#photoBtn').addEventListener('click', takePhoto);
@@ -1717,27 +1720,32 @@ const retroSprintSelect = (sprints, cur) => `<select id="hs" style="width:auto" 
 // Bilan du sprint (lecture) → Atelier (animer, supports, rapport) → Suivi (actions et impediments, le résultat de la rétro).
 // `#retro` englobe les trois panneaux : le PDF les exporte tous (voir bindRetroShell).
 const RETRO_TABS = [['bilan', 'Bilan du sprint'], ['atelier', 'Atelier'], ['suivi', 'Suivi']];
+// Dernier sous-onglet ouvert, retenu d'une visite à l'autre comme celui du Daily.
+const retroTab = () => { const t = S.retroTab || pref('retroTab', 'bilan'); return RETRO_TABS.some(x => x[0] === t) ? t : 'bilan'; };
 function retroShellHTML(cur, sprints, sub, isCurrentSprint, panels) {
-  const a = active(), tab = RETRO_TABS.some(t => t[0] === S.retroTab) ? S.retroTab : 'bilan';
+  const a = active(), tab = retroTab();
   const todo = (a.actions || []).filter(x => x.status === 'open' && (!cur.id || !x.sprintId || x.sprintId <= cur.id)).length
     + (a.impediments || []).filter(x => !x.resolvedAt && (x.sprintId === cur.id || isCurrentSprint)).length;
-  return `<div id="retro" class="retro-page">
+  return `<div id="retro" class="retro-page" data-todo="${todo}">
     <div class="rt-head" ${NO_PDF}>
       <div class="row"><h2>${ico('sprint')} Rétrospective</h2>${retroSprintSelect(sprints, cur)}<span class="muted small">${sub}</span>
         <span class="spacer"></span><button class="btn" id="retroPdf" title="Exporte le bilan, l’atelier et le suivi">${ico('download')}PDF</button>
-        <button class="btn primary" id="retroGo">${ico('present')}Animer</button></div>
-      <nav class="rt-tabs" role="tablist" aria-label="Rétrospective">${RETRO_TABS.map(([k, l]) => `<button role="tab" class="rt-tab${k === tab ? ' on' : ''}" data-t="${k}" aria-selected="${k === tab}">${l}${k === 'suivi' && todo ? ` <span class="chip">${todo}</span>` : ''}</button>`).join('')}</nav></div>
+        <button class="btn primary" id="retroGo">${ico('present')}Animer</button></div></div>
     <h2 class="rt-printtitle">Rétrospective · ${esc(cur.name)}</h2>
     ${RETRO_TABS.map(([k]) => `<section class="rt-panel" data-p="${k}" role="tabpanel" ${k === tab ? '' : 'hidden'}>${panels[k]}</section>`).join('')}</div>`;
 }
 function retroSetTab(t) {
-  S.retroTab = t;
+  S.retroTab = t; savePref('retroTab', t);
   $$('#retro .rt-panel').forEach(p => { p.hidden = p.dataset.p !== t; });
-  $$('#retro .rt-tab').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  $$('#retroSubtabs button').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
 }
 function bindRetroShell(pdfName) {
   $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
-  $$('#retro .rt-tab').forEach(b => b.addEventListener('click', () => retroSetTab(b.dataset.t)));
+  const band = $('#retroSubtabs');   // la bande est posée par render() ; ici on y met le compteur du suivi, puis on la branche
+  if (band) {
+    band.outerHTML = subtabsHTML('Rétrospective', RETRO_TABS.map(([k, l]) => [k, l, k === 'suivi' ? Number($('#retro').dataset.todo) || 0 : 0]), retroTab(), 't', 'retroSubtabs');
+    $$('#retroSubtabs button').forEach(b => b.addEventListener('click', () => retroSetTab(b.dataset.t)));
+  }
   $('#retroGo').addEventListener('click', () => retroSetTab('atelier'));
   $('#retroPdf').addEventListener('click', () => run(async () => {
     const root = $('#retro'), hid = $$('.rt-panel[hidden]', root);
