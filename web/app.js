@@ -1705,6 +1705,39 @@ function mergeRetroSprints(photoSprints, jira) {
 }
 const retroSprintSelect = (sprints, cur) => `<select id="hs" style="width:auto" aria-label="Sprint">${sprints.map(s => `<option value="${esc(s.k)}" ${s.k === cur.k ? 'selected' : ''}>${esc(s.name)}${s.jira ? ' — sans photo' : ''}</option>`).join('')}</select>`;
 
+// Coque de l'écran Rétrospective : en-tête (sprint, PDF, Animer) + trois onglets qui suivent le déroulé réel :
+// Bilan du sprint (lecture) → Atelier (animer, supports, rapport) → Suivi (actions et impediments, le résultat de la rétro).
+// `#retro` englobe les trois panneaux : le PDF les exporte tous (voir bindRetroShell).
+const RETRO_TABS = [['bilan', 'Bilan du sprint'], ['atelier', 'Atelier'], ['suivi', 'Suivi']];
+function retroShellHTML(cur, sprints, sub, isCurrentSprint, panels) {
+  const a = active(), tab = RETRO_TABS.some(t => t[0] === S.retroTab) ? S.retroTab : 'bilan';
+  const todo = (a.actions || []).filter(x => x.status === 'open' && (!cur.id || !x.sprintId || x.sprintId <= cur.id)).length
+    + (a.impediments || []).filter(x => !x.resolvedAt && (x.sprintId === cur.id || isCurrentSprint)).length;
+  return `<div id="retro" class="retro-page">
+    <div class="rt-head" ${NO_PDF}>
+      <div class="row"><h2>${ico('sprint')} Rétrospective</h2>${retroSprintSelect(sprints, cur)}<span class="muted small">${sub}</span>
+        <span class="spacer"></span><button class="btn" id="retroPdf" title="Exporte le bilan, l’atelier et le suivi">${ico('download')}PDF</button>
+        <button class="btn primary" id="retroGo">${ico('present')}Animer</button></div>
+      <nav class="rt-tabs" role="tablist" aria-label="Rétrospective">${RETRO_TABS.map(([k, l]) => `<button role="tab" class="rt-tab${k === tab ? ' on' : ''}" data-t="${k}" aria-selected="${k === tab}">${l}${k === 'suivi' && todo ? ` <span class="chip">${todo}</span>` : ''}</button>`).join('')}</nav></div>
+    <h2 class="rt-printtitle">Rétrospective · ${esc(cur.name)}</h2>
+    ${RETRO_TABS.map(([k]) => `<section class="rt-panel" data-p="${k}" role="tabpanel" ${k === tab ? '' : 'hidden'}>${panels[k]}</section>`).join('')}</div>`;
+}
+function retroSetTab(t) {
+  S.retroTab = t;
+  $$('#retro .rt-panel').forEach(p => { p.hidden = p.dataset.p !== t; });
+  $$('#retro .rt-tab').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+}
+function bindRetroShell(pdfName) {
+  $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
+  $$('#retro .rt-tab').forEach(b => b.addEventListener('click', () => retroSetTab(b.dataset.t)));
+  $('#retroGo').addEventListener('click', () => retroSetTab('atelier'));
+  $('#retroPdf').addEventListener('click', () => run(async () => {
+    const root = $('#retro'), hid = $$('.rt-panel[hidden]', root);
+    hid.forEach(p => { p.hidden = false; }); root.classList.add('retro-print');
+    try { await exportPDF(root, pdfName); } finally { hid.forEach(p => { p.hidden = true; }); root.classList.remove('retro-print'); }
+  }));
+}
+
 // Rétrospective d'un sprint sans photo du jour : pas de météo, mais ce que Jira a permis d'enregistrer
 // (tickets terminés ou non, points, vélocité) et le suivi de Halo (actions, impediments).
 async function renderRetroSansPhoto(cur, sprints) {
@@ -1721,34 +1754,26 @@ async function renderRetroSansPhoto(cur, sprints) {
   const goalLines = String(meta.goal || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•–]|\d+[.)])\s*/, '').trim()).filter(Boolean);
   const line = s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) + ' ' : ''}${esc(s.title)}${s.points != null ? ` <span class="muted small">· ${s.points} pt${s.points > 1 ? 's' : ''}</span>` : ''}${!s.done && s.jiraStatus ? ` <span class="muted small">· ${esc(s.jiraStatus)}</span>` : ''}</li>`;
   const velocity = data.points != null ? data.points : (done.length ? pts(done) : null);
-  $('#main').innerHTML = `<div class="row" style="margin-bottom:4px">${retroSprintSelect(sprints, cur)}</div>
-  <div class="card" style="margin-top:16px" id="retro">
-    <div class="row" style="margin-bottom:12px"><h2>${ico('sprint')} Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${state ? ' · ' + state : ''}${meta.start ? ` · ${fmtShort(meta.start)} → ${fmtShort(meta.end)}` : ''}</span>
-      <span class="spacer"></span><button class="btn" id="retroPdf">${ico('download')}PDF</button></div>
-    <div class="banner" style="margin-bottom:12px">Aucune photo du jour n'a été prise pendant ce sprint : la météo de l'équipe et des sujets n'est pas disponible. Les tickets ci-dessous viennent de Jira, tels qu'ils étaient à la dernière synchronisation.</div>
-    ${retroActionsHTML(cur)}
-    ${retroAnimHTML(cur)}
-    ${goalLines.length ? `<div class="card" style="margin-bottom:12px"><h3>🎯 Objectif du sprint</h3><ul class="retro-list">${goalLines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
+  const bilan = `<div class="banner">Aucune photo du jour n'a été prise pendant ce sprint : la météo de l'équipe et des sujets n'est pas disponible. Les tickets ci-dessous viennent de Jira, tels qu'ils étaient à la dernière synchronisation.</div>
+    ${goalLines.length ? `<div class="card"><h3>🎯 Objectif du sprint</h3><ul class="retro-list">${goalLines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
     ${rows.length ? `<div class="summary retro-tiles">
       ${tile('Sujets terminés', `${done.length} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done.length) / rows.length)} % des tickets du sprint`)}
       ${tile('Vélocité', velocity == null ? '—' : `${String(velocity).replace('.', ',')} <span class="muted small">pt${velocity > 1 ? 's' : ''}</span>`, data.points != null ? 'points terminés (Jira)' : 'points des tickets terminés')}
       </div>
-      <div class="retro-sections">
-        <div><h3>Tickets terminés <span class="muted">(${done.length})</span></h3>${done.length ? `<ul class="retro-list">${done.map(line).join('')}</ul>` : '<p class="muted small">Aucun ticket terminé.</p>'}</div>
-        <div><h3>Tickets non terminés <span class="muted">(${open.length})</span></h3>${open.length ? `<ul class="retro-list">${open.map(line).join('')}</ul>` : '<p class="muted small">Tous les tickets ont été terminés. 🎉</p>'}</div>
-        ${retroImpedimentsHTML(cur, isCurrent)}
+      <div class="rt-two">
+        <div class="card"><h3>Tickets terminés <span class="muted">(${done.length})</span></h3>${done.length ? `<ul class="retro-list">${done.map(line).join('')}</ul>` : '<p class="muted small">Aucun ticket terminé.</p>'}</div>
+        <div class="card"><h3>Tickets non terminés <span class="muted">(${open.length})</span></h3>${open.length ? `<ul class="retro-list">${open.map(line).join('')}</ul>` : '<p class="muted small">Tous les tickets ont été terminés. 🎉</p>'}</div>
       </div>`
-      : `<p class="muted">Aucun ticket de ce sprint n'est enregistré dans Halo : il n'a jamais été chargé. Choisissez-le dans les Paramètres (Sprint affiché) pour le synchroniser, puis revenez ici.</p>
-      <div class="retro-sections">${retroImpedimentsHTML(cur, isCurrent)}</div>`}
-  </div>`;
-  $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
+      : `<p class="muted">Aucun ticket de ce sprint n'est enregistré dans Halo : il n'a jamais été chargé. Choisissez-le dans les Paramètres (Sprint affiché) pour le synchroniser, puis revenez ici.</p>`}`;
+  $('#main').innerHTML = retroShellHTML(cur, sprints, `${esc(cur.name)}${state ? ' · ' + state : ''}${meta.start ? ` · ${fmtShort(meta.start)} → ${fmtShort(meta.end)}` : ''}`, isCurrent,
+    { bilan, atelier: retroAnimHTML(cur), suivi: retroSuiviHTML(cur, isCurrent) });
+  bindRetroShell(`retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`);
   bindRetroActions(cur);
   S.retroCtx = { cur, ps: [], rows, objRows: [], isCurrentSprint: isCurrent, goal: meta.goal || '', velocity };
   retroAnimFill(cur);
-  $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
 }
 
-function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []) {
+function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = [], allSprints = sprints) {
   const goal = isCurrentSprint ? (active().sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean);
   const norm = t => String(t || '').trim().toLowerCase();
   const goalObj = l => objRows.find(o => norm(o.title) === norm(l));
@@ -1763,12 +1788,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
     const sps = photos.filter(p => `${p.sprintId}|${p.sprintName}` === sp.k);
     return { sp, st: sp.k === cur.k ? st : sprintStats(sps) };
   });
-  return `<div class="card" style="margin-top:16px" id="retro">
-    <div class="row" style="margin-bottom:12px"><h2>${ico('sprint')} Préparer la rétrospective</h2><span class="muted small">${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}</span>
-      <span class="spacer"></span><button class="btn" id="retroPdf">${ico('download')}PDF</button></div>
-    ${retroActionsHTML(cur)}
-    ${retroAnimHTML(cur)}
-    <div class="card" style="margin-bottom:12px"><h3>🎯 Objectif du sprint</h3>
+  const bilan = `<div class="card"><h3>🎯 Objectif du sprint</h3>
       ${goalLinesList.length ? `<ul class="retro-list">${goalLinesList.map(l => { const o = goalObj(l); return `<li>${esc(l)} ${o ? achievedChip(o) || '<span class="muted small">en cours</span>' : ''}</li>`; }).join('')}</ul>` : '<p class="muted small">Aucun objectif saisi dans Jira pour ce sprint.</p>'}
       ${otherObjs.length ? `<h3 style="margin-top:12px">Autres objectifs de l'équipe</h3><ul class="retro-list">${otherObjs.map(o => `<li>${esc(o.title)} ${achievedChip(o) || '<span class="muted small">en cours</span>'}</li>`).join('')}</ul>` : ''}</div>
     <div class="summary retro-tiles">
@@ -1779,26 +1799,24 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
       ${tile('Dates cibles révisées', st.revised, st.revised ? `décalage cumulé : ${st.shift > 0 ? '+' : ''}${st.shift} jour(s)` : 'aucune révision')}
       ${tile('Alertes levées', st.alerts, `sur ${st.photos} photo(s)`)}
     </div>
-    ${isCurrentSprint ? `<h3>Burndown du sprint</h3>${burndownHTML(active().burndown, active().velocity)}` : ''}
-    <h3>Météo moyenne de l'équipe, jour après jour</h3>
-    ${teamTrendSVG(st.avgs)}
-    <div class="retro-sections">
-      <div><h3>Sujets passés par le brouillard ou l'orage</h3>
+    <div class="rt-two">
+      ${isCurrentSprint ? `<div class="card"><h3>Burndown du sprint</h3>${burndownHTML(active().burndown, active().velocity)}</div>` : ''}
+      <div class="card"><h3>Météo moyenne de l'équipe, jour après jour</h3>${teamTrendSVG(st.avgs)}</div></div>
+    <div class="rt-two">
+      <div class="card"><h3>Sujets passés par le brouillard ou l'orage</h3>
         ${journeys.length ? `<ul class="retro-list">${journeys.map(j => `<li>${j.s.jiraKey ? keyBadge(j.s.jiraKey, j.s.jiraType) + ' ' : ''}${esc(j.s.title)}
           <div class="small">${j.path.map(w => `<span title="${W[w].l}">${W[w].i}</span>`).join(' → ')}${j.done ? ' → ✅' : ''}
           <span class="muted">· ${j.bad} jour(s) en brouillard ou orage${j.s.revisionCount ? ` · 📅 révisée ${j.s.revisionCount}×` : ''}</span></div></li>`).join('')}</ul>`
           : '<p class="muted small">Aucun sujet n\'est passé par le brouillard ou l\'orage.</p>'}</div>
-      ${epicRetroHTML(rows, ps, isCurrentSprint)}
-      ${retroImpedimentsHTML(cur, isCurrentSprint)}
-      <div><h3>${isCurrentSprint ? 'Comparaison avec les sprints précédents' : 'Sujets non terminés à la fin du sprint'}</h3>
-        ${isCurrentSprint ? '' : open.length ? `<ul class="retro-list">${open.map(s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${s.out ? ' ' + OUT_TAG : ''}</li>`).join('')}</ul>` : '<p class="muted small">Tous les sujets suivis ont été terminés. 🎉</p>'}
-        ${!isCurrentSprint ? '<h3 style="margin-top:20px">Comparaison avec les autres sprints</h3>' : ''}
-        <div class="timeline"><table class="compare"><thead><tr><th>Sprint</th><th>Météo équipe</th><th>Terminés</th><th title="Story points terminés dans le sprint (Jira)">Vélocité</th><th>Dates révisées</th><th>Alertes</th></tr></thead>
+      ${isCurrentSprint ? '' : `<div class="card"><h3>Sujets non terminés à la fin du sprint</h3>${open.length ? `<ul class="retro-list">${open.map(s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType) + ' ' : ''}${esc(s.title)}${s.out ? ' ' + OUT_TAG : ''}</li>`).join('')}</ul>` : '<p class="muted small">Tous les sujets suivis ont été terminés. 🎉</p>'}</div>`}</div>
+    ${(h => h ? `<div class="card">${h}</div>` : '')(epicRetroHTML(rows, ps, isCurrentSprint))}
+    <details class="card rt-fold" open><summary><b>Comparaison avec ${isCurrentSprint ? 'les sprints précédents' : 'les autres sprints'}</b></summary>
+      <div class="timeline"><table class="compare"><thead><tr><th>Sprint</th><th>Météo équipe</th><th>Terminés</th><th title="Story points terminés dans le sprint (Jira)">Vélocité</th><th>Dates révisées</th><th>Alertes</th></tr></thead>
         <tbody>${history.map(({ sp, st: x }) => `<tr${sp.k === cur.k ? ' class="cur"' : ''}><td>${esc(sp.name)}</td>
           <td>${x.mean == null ? '—' : `${W[avgWeather(x.mean)].i} ${fmtAvg(x.mean)}`}</td>
-          <td>${x.done} / ${x.tracked}</td><td>${velocityCell(sp)}</td><td>${x.revised}</td><td>${x.alerts}</td></tr>`).join('')}</tbody></table></div></div>
-    </div>
-  </div>`;
+          <td>${x.done} / ${x.tracked}</td><td>${velocityCell(sp)}</td><td>${x.revised}</td><td>${x.alerts}</td></tr>`).join('')}</tbody></table></div></details>`;
+  return retroShellHTML(cur, allSprints, `${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}`, isCurrentSprint,
+    { bilan, atelier: retroAnimHTML(cur), suivi: retroSuiviHTML(cur, isCurrentSprint) });
 }
 
 // Lignes de la vue d'ensemble rangées par epic, comme au tableau : un en-tête repliable par epic (au rang de son
@@ -1881,12 +1899,11 @@ async function renderHistory(mode = 'history') {
   const objRows = [...objMap.values()];
   const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
   if (isRetro) {
-    $('#main').innerHTML = `<div class="row" style="margin-bottom:4px">${retroSprintSelect(sprints, cur)}</div>${retroHTML(cur, ps, rows, photos, photoSprints, isCurrentSprint, objRows)}`;
-    $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
+    $('#main').innerHTML = retroHTML(cur, ps, rows, photos, photoSprints, isCurrentSprint, objRows, sprints);
+    bindRetroShell(`retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`);
     bindRetroActions(cur);
     S.retroCtx = { cur, ps, rows, objRows, isCurrentSprint, goal: isCurrentSprint ? (a.sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean) };
     retroAnimFill(cur);
-    $('#retroPdf').addEventListener('click', () => run(() => exportPDF($('#retro'), `retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`)));
     return;
   }
   const cell = (d, f) => { const p = byDate[d]; return p ? f(p) : '<span class="empty" title="Pas de photo ce jour">–</span>'; };
