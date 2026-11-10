@@ -1,0 +1,139 @@
+'use strict';
+// Actions d'un participant pendant une séance ouverte (météo, ROTI, post-its, vote) et vue qui lui est envoyée.
+// Confidentialité : la vue est construite champ par champ (liste blanche) ; elle ne contient jamais le code, les autres participants,
+// l'auteur d'un post-it ni le votant d'une voix. Avant la révélation, un participant ne reçoit que ses propres post-its.
+
+const RET = require('./retro');
+const V = require('./live');
+const { LiveError } = V;
+
+const DEFAULT_VOTES = 3;
+const denied = (status, msg) => new LiveError(status, msg);
+
+function who(s, pid) {
+  const p = V.ensureLive(s).participants[pid];
+  if (!p) throw denied(401, 'Participant inconnu : rejoignez la séance.');
+  return p;
+}
+
+// Étape suivie : celle du SM, ou la première tant qu'il n'a rien envoyé.
+function currentStep(s) {
+  const id = V.ensureLive(s).stepId;
+  return s.steps.find(x => x.id === id) || s.steps[0] || null;
+}
+
+// Collecte concernée par l'étape courante : elle-même, ou celle qu'une étape « Regrouper » regroupe.
+function collectOf(s, st) {
+  if (!st) return null;
+  if (st.kind === 'postits' || st.kind === 'board') return st;
+  if (st.kind === 'group') return s.steps.find(x => x.id === st.source && x.kind === 'postits') || null;
+  return null;
+}
+
+const budgetOf = coll => coll.votes || DEFAULT_VOTES;
+const spent = (live, pid, noteIds) => noteIds.reduce((n, id) => n + ((live.votes[pid] || {})[id] || 0), 0);
+
+function participantView(s, team, pid) {
+  const p = who(s, pid), live = V.ensureLive(s), st = currentStep(s), coll = collectOf(s, st);
+  const view = {
+    open: live.open, session: { name: s.name }, me: { name: p.name },
+    steps: s.steps.map(x => ({ id: x.id, kind: x.kind, title: x.title })),
+    stepId: st ? st.id : '',
+    step: st ? { id: st.id, kind: st.kind, title: st.title, text: st.text || '', icon: st.icon || '', minutes: st.minutes || 0,
+      columns: (st.columns || []).map(c => ({ id: c.id, label: c.label, emoji: c.emoji || '', color: c.color || '' })),
+      votes: coll ? budgetOf(coll) : 0 } : null,
+    checkins: st && st.kind === 'checkin' ? { ...(s.checkins || {})[st.id] } : {},
+    roti: st && st.kind === 'roti' ? { ...(s.roti || {})[st.id] } : {},
+    notes: [], themes: [], revealed: false, voteOpen: false, votesLeft: 0,
+  };
+  if (coll) {
+    const revealed = !!live.revealed[coll.id], voteOpen = !!live.voteOpen[coll.id];
+    const mineOf = n => live.owners[n.id] === pid;
+    const ofColl = s.notes.filter(n => n.stepId === coll.id);
+    view.revealed = revealed; view.voteOpen = voteOpen;
+    view.notes = ofColl.filter(n => revealed || mineOf(n)).map(n => {
+      const o = { id: n.id, col: n.col, text: n.text, theme: n.theme || '', mine: mineOf(n), myVotes: (live.votes[pid] || {})[n.id] || 0 };
+      if (revealed && !voteOpen) o.votes = n.votes;   // totaux visibles une fois le vote fermé
+      return o;
+    });
+    view.themes = ((s.themes || {})[coll.id] || []).map(t => ({ id: t.id, name: t.name }));
+    view.votesLeft = Math.max(0, budgetOf(coll) - spent(live, pid, ofColl.map(n => n.id)));
+  }
+  return view;
+}
+
+function requireStep(s, kind) {
+  const st = currentStep(s);
+  if (!st || st.kind !== kind) throw denied(409, 'Cette étape n’est pas ouverte pour le moment.');
+  return st;
+}
+
+function participantCheckin(s, team, pid, weather) {
+  const p = who(s, pid), st = requireStep(s, 'checkin');
+  RET.setCheckin(s, { stepId: st.id, member: p.name, weather });
+}
+
+function participantRoti(s, team, pid, score) {
+  const p = who(s, pid), st = requireStep(s, 'roti');
+  const roster = (team.members || []).filter(m => m.active !== false).map(m => m.name);
+  RET.setRoti(s, { stepId: st.id, member: p.name, score }, roster);
+}
+
+// Collecte ouverte : étape courante de type « postits » (les tableaux libres restent au SM) et non révélée.
+function openCollect(s) {
+  const st = requireStep(s, 'postits');
+  if (V.ensureLive(s).revealed[st.id]) throw denied(409, 'La collecte est terminée : les post-its sont révélés.');
+  return st;
+}
+const noteView = (n, pid, live) => ({ id: n.id, col: n.col, text: n.text, theme: n.theme || '', mine: true, myVotes: 0 });
+
+function ownNote(s, pid, nid) {
+  const n = s.notes.find(x => x.id === nid);
+  if (!n) throw denied(404, 'Post-it introuvable.');
+  if (V.ensureLive(s).owners[nid] !== pid) throw denied(403, 'Ce post-it n’est pas le vôtre.');
+  return n;
+}
+
+function participantAddNote(s, pid, body) {
+  who(s, pid);
+  const st = openCollect(s);
+  const n = RET.addNote(s, { stepId: st.id, text: body.text, col: body.col });   // author reste '' : anonyme
+  V.ensureLive(s).owners[n.id] = pid;
+  return noteView(n, pid);
+}
+
+function participantEditNote(s, pid, nid, body) {
+  who(s, pid); openCollect(s);
+  const n = ownNote(s, pid, nid);
+  RET.updateNote(s, n.id, { text: body.text });
+  return noteView(n, pid);
+}
+
+function participantRemoveNote(s, pid, nid) {
+  who(s, pid); openCollect(s);
+  ownNote(s, pid, nid);
+  RET.removeNote(s, nid);
+  delete V.ensureLive(s).owners[nid];
+}
+
+function participantVote(s, pid, noteId, delta) {
+  who(s, pid);
+  const live = V.ensureLive(s), n = s.notes.find(x => x.id === noteId);
+  if (!n) throw denied(404, 'Post-it introuvable.');
+  const coll = s.steps.find(x => x.id === n.stepId && x.kind === 'postits');
+  if (!coll || !live.revealed[coll.id] || !live.voteOpen[coll.id]) throw denied(409, 'Le vote n’est pas ouvert.');
+  const d = Number(delta) > 0 ? 1 : -1;
+  const mine = live.votes[pid] = live.votes[pid] || {};
+  const ids = s.notes.filter(x => x.stepId === coll.id).map(x => x.id);
+  if (d > 0) {
+    if (spent(live, pid, ids) >= budgetOf(coll)) throw denied(409, 'Vous avez utilisé toutes vos voix.');
+    mine[noteId] = (mine[noteId] || 0) + 1;
+  } else {
+    if (!mine[noteId]) throw denied(409, 'Vous n’avez pas voté pour ce post-it.');
+    if (--mine[noteId] === 0) delete mine[noteId];
+  }
+  n.votes = Math.max(0, n.votes + d);
+  return { votesLeft: Math.max(0, budgetOf(coll) - spent(live, pid, ids)) };
+}
+
+module.exports = { participantView, participantCheckin, participantRoti, participantAddNote, participantEditNote, participantRemoveNote, participantVote, currentStep };

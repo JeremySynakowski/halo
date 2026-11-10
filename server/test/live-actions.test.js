@@ -1,0 +1,130 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const R = require('../retro');
+const V = require('../live');
+const A = require('../live-actions');
+
+function setup() {
+  const s = R.createSession({ name: 'R', sprintId: 1, sprintName: 'S1' }, { name: 'D', steps: [
+    { kind: 'checkin', title: 'Météo', minutes: 2 },
+    { kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'A' }, { label: 'B' }] },
+    { kind: 'roti', title: 'ROTI', minutes: 2 },
+    { kind: 'text', title: 'Texte', minutes: 1 }] });
+  const team = { members: ['Jérémy', 'Sam', 'Zoé'].map((name, i) => ({ id: 'm' + i, name, active: true })) };
+  V.openLive(s);
+  const ids = { check: s.steps[0].id, coll: s.steps[1].id, roti: s.steps[2].id, text: s.steps[3].id };
+  const join = name => V.joinParticipant(s, team, { name }).token;
+  return { s, team, ids, a: join('Jérémy'), b: join('Sam') };
+}
+
+test('avant révélation, la vue d’un participant ne contient pas le texte d’un autre (corps brut)', () => {
+  const { s, team, ids, a, b } = setup();
+  V.setLiveStep(s, ids.coll);
+  A.participantAddNote(s, a, { text: 'SECRET-DE-A' });
+  A.participantAddNote(s, b, { text: 'idée de B' });
+  const raw = JSON.stringify(A.participantView(s, team, b));
+  assert.ok(!raw.includes('SECRET-DE-A'));
+  assert.ok(raw.includes('idée de B'));
+  assert.deepEqual(A.participantView(s, team, b).notes.map(n => n.mine), [true]);
+});
+
+test('après révélation, tous les post-its sont visibles sans auteur ni propriétaire ni code', () => {
+  const { s, team, ids, a, b } = setup();
+  V.setLiveStep(s, ids.coll);
+  A.participantAddNote(s, a, { text: 'idée de A' });
+  V.setRevealed(s, ids.coll, true);
+  const view = A.participantView(s, team, b), raw = JSON.stringify(view);
+  assert.equal(view.notes.length, 1); assert.equal(view.notes[0].mine, false);
+  assert.ok(!/author|owner|votesBy|"live"/.test(raw));
+  assert.ok(!raw.includes(s.live.code));
+  assert.ok(!raw.includes(a));   // jeton d'un autre participant
+});
+
+test('ajout hors collecte ou après révélation refusé (409) ; participant inconnu refusé (401)', () => {
+  const { s, ids, a } = setup();
+  V.setLiveStep(s, ids.text);
+  assert.throws(() => A.participantAddNote(s, a, { text: 'x' }), e => e.status === 409);
+  V.setLiveStep(s, ids.coll); V.setRevealed(s, ids.coll, true);
+  assert.throws(() => A.participantAddNote(s, a, { text: 'x' }), e => e.status === 409);
+  assert.throws(() => A.participantAddNote(s, 'inconnu', { text: 'x' }), e => e.status === 401);
+});
+
+test('édition et suppression limitées à ses propres post-its', () => {
+  const { s, ids, a, b } = setup();
+  V.setLiveStep(s, ids.coll);
+  const n = A.participantAddNote(s, a, { text: 'à moi' });
+  assert.throws(() => A.participantEditNote(s, b, n.id, { text: 'piraté' }), e => e.status === 403);
+  assert.throws(() => A.participantRemoveNote(s, b, n.id), e => e.status === 403);
+  A.participantEditNote(s, a, n.id, { text: 'corrigé' });
+  assert.equal(s.notes[0].text, 'corrigé');
+  A.participantRemoveNote(s, a, n.id);
+  assert.equal(s.notes.length, 0); assert.equal(s.live.owners[n.id], undefined);
+  assert.equal(s.notes.every(x => x.author === ''), true);
+});
+
+function votable() {
+  const c = setup();
+  V.setLiveStep(c.s, c.ids.coll);
+  c.notes = [1, 2, 3, 4].map(i => A.participantAddNote(c.s, c.b, { text: 'n' + i }));
+  V.setRevealed(c.s, c.ids.coll, true); V.setVoteOpen(c.s, c.ids.coll, true);
+  return c;
+}
+
+test('quatre votes d’un même participant : le 4e est refusé, votesLeft = 0', () => {
+  const { s, a, notes } = votable();
+  assert.equal(A.participantVote(s, a, notes[0].id, 1).votesLeft, 2);
+  A.participantVote(s, a, notes[0].id, 1); A.participantVote(s, a, notes[1].id, 1);
+  assert.throws(() => A.participantVote(s, a, notes[2].id, 1), e => e.status === 409);
+  assert.equal(s.notes.find(n => n.id === notes[0].id).votes, 2);
+});
+
+test('retirer une voix jamais donnée est refusé ; retirer la sienne rend une voix', () => {
+  const { s, a, b, notes } = votable();
+  assert.throws(() => A.participantVote(s, a, notes[0].id, -1), e => e.status === 409);
+  A.participantVote(s, a, notes[0].id, 1);
+  assert.throws(() => A.participantVote(s, b, notes[0].id, -1), e => e.status === 409);
+  assert.equal(A.participantVote(s, a, notes[0].id, -1).votesLeft, 3);
+});
+
+test('vote refusé tant que voteOpen est faux ou que la collecte n’est pas révélée', () => {
+  const { s, ids, a, b } = setup();
+  V.setLiveStep(s, ids.coll);
+  const n = A.participantAddNote(s, b, { text: 'x' });
+  assert.throws(() => A.participantVote(s, a, n.id, 1), e => e.status === 409);   // pas révélée
+  V.setRevealed(s, ids.coll, true);
+  assert.throws(() => A.participantVote(s, a, n.id, 1), e => e.status === 409);   // vote fermé
+});
+
+test('les anciens votes sans votant restent dans le total ; les totaux ne sont visibles qu’après fermeture', () => {
+  const { s, team, ids, a, notes } = votable();
+  s.notes.find(n => n.id === notes[0].id).votes = 2;   // votes saisis avant par le SM
+  A.participantVote(s, a, notes[0].id, 1);
+  assert.equal(s.notes.find(n => n.id === notes[0].id).votes, 3);
+  let view = A.participantView(s, team, a);
+  assert.ok(view.notes.every(n => !('votes' in n)));
+  assert.equal(view.votesLeft, 2); assert.equal(view.notes.find(n => n.id === notes[0].id).myVotes, 1);
+  V.setVoteOpen(s, ids.coll, false);
+  view = A.participantView(s, team, a);
+  assert.equal(view.notes.find(n => n.id === notes[0].id).votes, 3);
+});
+
+test('check-in et ROTI : seulement sur l’étape courante du bon type ; ROTI avant check-in donne un message clair', () => {
+  const { s, team, ids, a, b } = setup();
+  V.setLiveStep(s, ids.coll);
+  assert.throws(() => A.participantCheckin(s, team, a, 'soleil'), e => e.status === 409);
+  V.setLiveStep(s, ids.check);
+  A.participantCheckin(s, team, b, 'nuage');
+  assert.equal(s.checkins[ids.check].Sam, 'nuage');
+  assert.deepEqual(A.participantView(s, team, a).checkins, { Sam: 'nuage' });   // visibles en direct
+  V.setLiveStep(s, ids.roti);
+  assert.throws(() => A.participantRoti(s, team, a, 4), /présentes/);           // Jérémy n'a pas fait le check-in
+  A.participantRoti(s, team, b, 4);
+  assert.deepEqual(A.participantView(s, team, a).roti, { Sam: 4 });
+});
+
+test('la vue ne contient jamais la liste des autres participants', () => {
+  const { s, team, a } = setup();
+  const raw = JSON.stringify(A.participantView(s, team, a));
+  assert.ok(!raw.includes('lastSeen')); assert.ok(!raw.includes('participants'));
+});
