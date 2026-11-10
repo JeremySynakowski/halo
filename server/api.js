@@ -12,6 +12,8 @@ const TDT = require('./tourdetable');
 const OBJ = require('./objectifs');
 const SUI = require('./suivi');
 const RET = require('./retro');
+const RQ = require('./retro-questions');
+const RF = require('./retro-formats');
 const SUP = require('./support');
 const { SyncError } = require('./synchro');
 
@@ -123,6 +125,14 @@ class App {
     r('POST', '/api/retro/templates', this.createRetroTemplate);
     r('PUT', '/api/retro/templates/{id}', this.updateRetroTemplate);
     r('DELETE', '/api/retro/templates/{id}', this.deleteRetroTemplate);
+    r('GET', '/api/retro/formats', this.retroFormats);
+    r('POST', '/api/retro/suggest', this.retroSuggest);
+    r('GET', '/api/retro/questions', this.retroQuestions);
+    r('POST', '/api/retro/questions', this.createRetroQuestion);
+    r('PUT', '/api/retro/questions/{id}', this.updateRetroQuestion);
+    r('DELETE', '/api/retro/questions/{id}', this.deleteRetroQuestion);
+    r('POST', '/api/retro/sessions/{id}/draw', this.drawRetroQuestion);
+    r('PUT', '/api/retro/sessions/{id}/checkin', this.updateRetroCheckin);
     r('GET', '/api/retro/sessions', this.retroSessions);
     r('POST', '/api/retro/sessions', this.createRetroSession);
     r('PUT', '/api/retro/sessions/{id}', this.updateRetroSession);
@@ -1031,6 +1041,68 @@ class App {
     t.retroTemplates = t.retroTemplates.filter(x => x.id !== params.id);
     this.save();
     return { ok: true };
+  }
+
+  // Catalogue des ateliers, avec l'usage qu'en a fait l'équipe (séance la plus récente).
+  retroFormats() {
+    const { t } = this.ctx();
+    const usage = RF.formatUsage(t.retroSessions || []);
+    return { formats: RET.builtinView().map(v => ({ id: v.id, name: v.name, category: v.category, description: v.description, tags: v.tags, minutes: v.minutes, columns: v.columns,
+      usage: usage[v.id] ? { sprintId: usage[v.id].sprintId, sprintName: usage[v.id].sprintName, count: usage[v.id].count } : null })) };
+  }
+
+  // Atelier conseillé selon le sprint ({} sans suggestion).
+  retroSuggest({ body }) {
+    const { t } = this.ctx();
+    const n = v => Math.max(0, Number(v) || 0);
+    const signals = { hasData: !!body.hasData, stormDays: n(body.stormDays), openImpediments: n(body.openImpediments), goalMissed: typeof body.goalMissed === 'boolean' ? body.goalMissed : null };
+    return RF.suggestFormat({ signals, usage: RF.formatUsage(t.retroSessions || []) }) || {};
+  }
+
+  // Pool de questions du brise-glace : intégrées + personnalisées de l'équipe, avec l'état « masquée ».
+  retroQuestions() {
+    const { t } = this.ctx();
+    return { categories: RQ.CATEGORIES, questions: RQ.allQuestions(t) };
+  }
+
+  createRetroQuestion({ body }) {
+    const { t } = this.ctx();
+    const q = RQ.addCustom(t, body);
+    this.save();
+    return q;
+  }
+
+  updateRetroQuestion({ params, body }) {
+    const { t } = this.ctx();
+    RQ.setHidden(t, params.id, !!body.hidden);
+    this.save();
+    return { ok: true };
+  }
+
+  deleteRetroQuestion({ params }) {
+    const { t } = this.ctx();
+    if (!RQ.removeCustom(t, params.id)) throw notFound('Question personnalisée introuvable.');
+    this.save();
+    return { ok: true };
+  }
+
+  // Tire une question du pool (sans répéter celles des dernières séances) et la garde dans l'historique de la séance.
+  drawRetroQuestion({ params, body }) {
+    const { t } = this.ctx();
+    const s = this.retroSession(t, params.id);
+    const categories = Array.isArray(body.categories) ? body.categories.filter(c => typeof c === 'string') : [];
+    const r = RQ.pickQuestion({ questions: RQ.allQuestions(t), categories, recent: RQ.recentAskedIds(t.retroSessions || []) });
+    if (!r) throw notFound('Aucune question disponible.');
+    RET.recordAsked(s, r.question);
+    this.save();
+    return r;
+  }
+
+  updateRetroCheckin({ params, body }) {
+    const { t } = this.ctx();
+    const checkin = RET.setCheckin(this.retroSession(t, params.id), body);
+    this.save();
+    return { checkin };
   }
 
   // Séances de l'équipe, les plus récentes d'abord ; `sprintId` limite à un sprint.
