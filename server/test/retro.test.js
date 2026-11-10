@@ -336,3 +336,13 @@ test('étape résumé de clôture valide, sans champ propre', () => {
   assert.equal(st.kind, 'summary');
   assert.equal(st.text, 'Merci à toutes et à tous.');
 });
+
+test('décors : 15 au choix, tous acceptés, un décor inconnu refusé', () => {
+  assert.ok(R.THEMES.length >= 15, `seulement ${R.THEMES.length} décors`);
+  assert.equal(new Set(R.THEMES).size, R.THEMES.length);
+  assert.equal(R.THEMES[0], 'sobre');
+  for (const t of ['sobre', 'ocean', 'espace', 'cinema', 'jungle', 'aurore', 'sunset', 'montagne', 'ville', 'dunes', 'zen', 'blueprint', 'graphite', 'volcan', 'papier']) {
+    assert.equal(R.createTemplate({ name: 'x', steps: steps(), theme: t }).theme, t, t);
+  }
+  assert.throws(() => R.createTemplate({ name: 'x', steps: steps(), theme: 'disco' }), /Thème/);
+});

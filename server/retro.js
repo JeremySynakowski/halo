@@ -26,7 +26,7 @@ const SCENES = ['route', 'voilier', 'montagne', 'custom'];
 // Diapos de données du sprint, calculées côté navigateur à partir des photos et de Jira.
 const SLIDES = ['goal', 'stats', 'trend', 'journeys', 'unfinished', 'impediments', 'lastActions'];
 const MAX_STEPS = 30, MAX_COLUMNS = 6, MAX_NOTES = 500, MAX_MINUTES = 180, MAX_QUESTIONS = 40;
-const THEMES = ['sobre', 'ocean', 'espace', 'cinema', 'jungle'];
+const THEMES = ['sobre', 'ocean', 'espace', 'cinema', 'jungle', 'aurore', 'sunset', 'montagne', 'ville', 'dunes', 'zen', 'blueprint', 'graphite', 'volcan', 'papier'];
 const COLORS = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple', 'red', 'teal'];
 const REACTIONS = ['👍', '🔥', '👏', '💡'];   // proposées à l'ajout
 const LEGACY_REACTIONS = ['😂', '❤️'];       // enregistrées avant la refonte : toujours lisibles et retirables
