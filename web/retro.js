@@ -7,7 +7,7 @@
 // Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
 
 const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
-const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', custom: 'Mon image' };
+const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', ...Object.fromEntries(Object.entries(RS_SCENES_EXT).filter(([, v]) => v.name).map(([k, v]) => [k, v.name])), custom: 'Mon image' };
 const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
 const RS_THEMES = { sobre: 'Sobre (suit le mode clair ou sombre)', graphite: 'Graphite', papier: 'Papier (clair)', blueprint: 'Plan technique', zen: 'Zen', ocean: 'Océan', espace: 'Espace', aurore: 'Aurore boréale', jungle: 'Forêt', montagne: 'Montagnes', dunes: 'Dunes', sunset: 'Coucher de soleil', ville: 'Ville de nuit', volcan: 'Volcan', cinema: 'Cinéma' };
 // Couleurs d'aperçu (fond, accent) de chaque décor, pour la pastille à côté de la liste ; mêmes valeurs que les .rs.th-* de style.css.
@@ -154,6 +154,15 @@ const rsTplSummary = t => `${plural(t.steps.length, 'étape')} · ${rsMinutes(t.
 
 const RS_FMT_TABS = [['classique', 'Classiques'], ['creatif', 'Créatifs'], ['donnees', 'Données du sprint'], ['custom', 'Mes ateliers']];
 
+// Vignette 16/9 d'un atelier du catalogue : le décor illustré, ou des colonnes de post-its, avec une pastille qui dit lequel des deux.
+function rsFmtThumb(f) {
+  const svg = f.scene && f.scene !== 'custom' ? RS_SCENE_SVG[f.scene] || (RS_SCENES_EXT[f.scene] || {}).svg : '';
+  const colors = f.columns.map((c, j) => c.color || RS_COLORS[j % RS_COLORS.length]);
+  return svg
+    ? `<span class="rs-pv scn" aria-hidden="true"><svg viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice">${svg}</svg><em>Illustration</em></span>`
+    : `<span class="rs-pv cols" aria-hidden="true" style="--n:${f.columns.length}">${f.columns.map((c, j) => `<span class="pc-${colors[j]}" title="${esc(c.label)}"><b>${esc(c.label)}</b><i></i><i></i></span>`).join('')}<em>Colonnes</em></span>`;
+}
+
 // Nouvelle séance : choix de l'atelier dans le catalogue (onglets, aperçu des colonnes, usage récent), avec la suggestion de Halo.
 async function retroNewSession(cur) {
   let tpl, fm, sug = {};
@@ -161,7 +170,7 @@ async function retroNewSession(cur) {
   try { sug = await api('POST', '/retro/suggest', retroSignals(S.retroCtx)); } catch (e) { /* pas de suggestion : le catalogue reste utilisable */ }
   const colsOf = t => (t.steps.find(x => x.columns) || { columns: [] }).columns;
   const items = [...fm.formats.map(f => ({ ...f, tab: f.category })),
-    ...tpl.custom.map(t => ({ id: t.id, name: t.name, tab: 'custom', description: 'Votre déroulé enregistré.', minutes: rsMinutes(t.steps), columns: colsOf(t), usage: null, theme: t.theme }))];
+    ...tpl.custom.map(t => ({ id: t.id, name: t.name, tab: 'custom', description: 'Votre déroulé enregistré.', minutes: rsMinutes(t.steps), columns: colsOf(t), scene: (t.steps.find(x => x.kind === 'board') || {}).scene || '', usage: null, theme: t.theme }))];
   let sel = (items.find(x => x.id === sug.formatId) || items[0]).id, tab = items.find(x => x.id === sel).tab;
   const m = modal(`<h2>${ico('present')} Nouvelle séance de rétrospective</h2>
     <div class="row" style="align-items:flex-end"><label class="field" style="margin:0;flex:2;min-width:220px"><span>Nom de la séance</span><input type="text" id="rsName" maxlength="100" value="Rétro ${esc(cur.name)}"></label>
@@ -176,9 +185,9 @@ async function retroNewSession(cur) {
     const list = items.filter(x => x.tab === tab);
     $('#rsFmts', m.el).innerHTML = list.map(f => `<button class="rs-fmt${f.id === sel ? ' sel' : ''}" role="radio" aria-checked="${f.id === sel}" data-id="${esc(f.id)}">
       ${f.id === sug.formatId ? '<span class="rs-rec">Suggéré</span>' : ''}<b>${esc(f.name)}</b>
-      <span class="rs-pv" aria-hidden="true">${f.columns.map((c, j) => `<i class="pc-${c.color || RS_COLORS[j % RS_COLORS.length]}" title="${esc(c.label)}"></i>`).join('')}</span>
+      ${rsFmtThumb(f)}
       <small>${esc(f.description || '')}</small>
-      <span class="rs-fmeta">${f.minutes} min · ${plural(f.columns.length, 'colonne')}${f.usage ? ` · <span class="used">utilisé au ${esc(f.usage.sprintName || 'sprint précédent')}</span>` : ''}</span></button>`).join('')
+      <span class="rs-fmeta">${f.minutes} min · ${f.scene ? 'décor illustré' : plural(f.columns.length, 'colonne')}${f.usage ? ` · <span class="used">utilisé au ${esc(f.usage.sprintName || 'sprint précédent')}</span>` : ''}</span></button>`).join('')
       || '<p class="muted small">Aucun atelier enregistré : personnalisez-en un depuis « Mes déroulés ».</p>';
     $$('.rs-fmt', m.el).forEach(b => b.addEventListener('click', () => { sel = b.dataset.id; $('#rsTheme', m.el).value = rsTheme(items.find(x => x.id === sel).theme); rsUpdateSwatch(m.el); draw(); }));
   };
@@ -559,14 +568,16 @@ const RS_SCENE_SVG = {
 function rsBoardHTML(st) {
   const notes = RS.s.notes.filter(n => n.stepId === st.id), closed = RS.closed.has(st.id), max = Math.max(0, ...notes.map(n => n.votes));
   const scene = st.scene === 'custom' ? `<div class="rs-board-img" style="${st.bgImage ? `background-image:url('${esc(st.bgImage)}')` : ''}"></div>`
-    : `<svg viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${RS_SCENE_SVG[st.scene] || ''}</svg>`;
+    : `<svg viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${RS_SCENE_SVG[st.scene] || (RS_SCENES_EXT[st.scene] || {}).svg || ''}</svg>`;
+  const zones = st.scene === 'custom' ? [] : (RS_SCENES_EXT[st.scene] || {}).zones || [];
+  const zonesHTML = st.columns.map((c, j) => zones[j] ? `<div class="rs-zone pc-${rsColorOf(st, c)}" style="left:${zones[j].x}%;top:${zones[j].y}%;width:${zones[j].w}%;height:${zones[j].h}%"><span>${c.emoji ? esc(c.emoji) + ' ' : ''}${esc(c.label)}</span></div>` : '').join('');
   return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
     <div class="rs-tools"><form class="rs-board-add" id="rsBoardAdd"><span class="rs-kinds" role="radiogroup" aria-label="Type de post-it">${st.columns.map((c, j) => `<label class="rs-kind pc-${rsColorOf(st, c)}" title="${esc(c.label)}"><input type="radio" name="col" value="${esc(c.id)}" ${j === 0 ? 'checked' : ''}><span>${c.emoji ? esc(c.emoji) + ' ' : ''}${esc(c.label)}</span></label>`).join('')}</span>
         <input type="text" name="text" maxlength="300" placeholder="Nouveau post-it…" autocomplete="off" aria-label="Nouveau post-it">
         <input type="text" name="author" maxlength="60" placeholder="Qui ?" value="${esc(RS.author)}" aria-label="Auteur du post-it" class="rs-author"><button class="btn primary">${ico('plus')}</button></form>
       <span class="row" style="gap:12px"><span class="muted">${plural(notes.length, 'post-it')}${st.vote ? ` · ${closed ? 'vote clos' : plural(st.votes, 'vote') + ' par personne'}` : ''}</span>
         ${st.vote ? `<button class="btn ${closed ? '' : 'primary'}" id="rsCloseVote">${closed ? 'Rouvrir le vote' : ico('flag') + 'Clore le vote'}</button>` : ''}</span></div>
-    <div class="rs-board" id="rsBoard">${scene}${notes.map(n => rsNoteHTML(n, st, closed && max > 0 && n.votes === max)).join('')}</div>
+    <div class="rs-board" id="rsBoard">${scene}${zonesHTML}${notes.map(n => rsNoteHTML(n, st, closed && max > 0 && n.votes === max)).join('')}</div>
     <p class="muted small" style="text-align:center;margin:6px 0 0">Glissez les post-its pour les placer sur le décor.</p>`;
 }
 // Glisser-déposer d'un post-it sur le tableau : la position (en %) est enregistrée au relâchement, sans redessiner.
@@ -891,9 +902,12 @@ function rsBind(st) {
       const f = e.target, text = f.elements.text.value.trim();
       RS.author = f.elements.author.value;
       if (!text) return;
-      const k = RS.s.notes.filter(n => n.stepId === st.id).length;   // chaque nouveau post-it arrive à un endroit libre, prêt à être glissé
+      const col = f.elements.col.value, k = RS.s.notes.filter(n => n.stepId === st.id && n.col === col).length;
+      const z = st.scene === 'custom' ? null : ((RS_SCENES_EXT[st.scene] || {}).zones || [])[st.columns.findIndex(c => c.id === col)];
+      // Le post-it arrive dans la zone de sa colonne (décor illustré), sinon à un endroit libre ; prêt à être glissé.
+      const per = z ? Math.max(1, Math.floor(z.w / 17)) : 6, pos = z ? { x: z.x + 1 + (k % per) * 17, y: z.y + 9 + (Math.floor(k / per) % 4) * 12 } : { x: 5 + (k % 6) * 12, y: 6 + (Math.floor(k / 6) % 5) * 14 };
       run(async () => {
-        RS.s.notes.push(await api2('POST', '/notes', { stepId: st.id, col: f.elements.col.value, text, author: RS.author, x: 5 + (k % 6) * 12, y: 6 + (Math.floor(k / 6) % 5) * 14 }));
+        RS.s.notes.push(await api2('POST', '/notes', { stepId: st.id, col: f.elements.col.value, text, author: RS.author, x: pos.x, y: pos.y }));
         rsRender();
         const t = $('#rsBoardAdd input[name="text"]', RS.el); if (t) t.focus();
       });
