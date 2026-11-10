@@ -571,7 +571,7 @@ body.rs-open { overflow: hidden; }
 
 /* Animation : couleurs, décors, mouvement */
 .rs { isolation: isolate; overflow: hidden; --rs-accent: var(--accent); }
-.rs > :not(.rs-bgimg):not(.rs-confetti) { position: relative; z-index: 1; }
+.rs > :not(.rs-bgimg):not(.rs-confetti):not(.overlay) { position: relative; z-index: 1; }
 .rs::before { content: ''; position: absolute; inset: 0; z-index: 0; background-image: var(--rs-deco, none); pointer-events: none; }
 .rs-bgimg { position: absolute; inset: 0; z-index: 0; background-size: cover; background-position: center; display: none; }
 .rs.has-img .rs-bgimg { display: block; }

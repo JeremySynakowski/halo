@@ -37,6 +37,8 @@ const RS_NEW = {
 };
 const rsMinutes = steps => steps.reduce((n, s) => n + (s.minutes || 0), 0);
 const rsBr = t => esc(t).replace(/\n/g, '<br>');
+// Nom du thème d'un post-it ('' s'il n'est rangé nulle part) ; `sess` : la séance, par défaut celle de l'animation.
+const rsThemeName = (n, sess = RS.s) => { const t = ((sess && sess.themes || {})[n.stepId] || []).find(x => x.id === n.theme); return t ? t.name : ''; };
 const rsNewId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
 // Étape « Regrouper » rattachée à une collecte (et donc porteuse de son vote), ou null.
 const rsGroupOf = (steps, collectId) => steps.find(x => x.kind === 'group' && x.source === collectId) || null;
@@ -148,7 +150,7 @@ async function retroReportFill(cur, sessions) {
       return `<h4 class="act-sub">${esc(st.title)}</h4><div class="rs-report-cols">${st.columns.map(c => {
         const list = notes.filter(n => n.col === c.id).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1));
         return `<div><b>${c.emoji ? esc(c.emoji) + ' ' : ''}${esc(c.label)}</b> <span class="muted small">(${list.length})</span>
-          ${list.length ? `<ul class="retro-list">${list.map(n => `<li>${esc(n.text)}${st.vote && n.votes ? ` <span class="chip">${n.votes} vote${n.votes > 1 ? 's' : ''}</span>` : ''}${n.author ? ` <span class="muted small">· ${esc(n.author)}</span>` : ''}${n.actionId ? ' <span class="chip done">→ action</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted small">Aucun post-it.</p>'}</div>`;
+          ${list.length ? `<ul class="retro-list">${list.map(n => `<li>${esc(n.text)}${st.vote && n.votes ? ` <span class="chip">${n.votes} vote${n.votes > 1 ? 's' : ''}</span>` : ''}${rsThemeName(n, s) ? ` <span class="chip">${esc(rsThemeName(n, s))}</span>` : ''}${n.author ? ` <span class="muted small">· ${esc(n.author)}</span>` : ''}${n.actionId ? ' <span class="chip done">→ action</span>' : ''}</li>`).join('')}</ul>` : '<p class="muted small">Aucun post-it.</p>'}</div>`;
       }).join('')}</div>`;
     }).join('')}</div>`).join('');
 }
@@ -321,7 +323,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
         ${s.draw === 'question' ? `<label class="field"><span>Questions (une par ligne)</span><textarea data-f="questions" rows="${Math.min(8, Math.max(3, (s.questions || []).length))}">${esc((s.questions || []).join('\n'))}</textarea></label>` : ''}` : ''}
       ${s.kind === 'board' ? `<div class="row" style="align-items:flex-end"><label class="field" style="margin:0"><span>Décor</span><select data-f="scene">${Object.entries(RS_SCENES).map(([k, l]) => `<option value="${k}" ${s.scene === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         ${s.scene === 'custom' ? `<div class="rs-img"><span class="rs-img-prev" ${s.bgImage ? `style="background-image:url('${esc(s.bgImage)}')"` : 'hidden'}></span><label class="btn small">${ico('plus')}Choisir l’image<input type="file" data-f="boardimg" accept="image/png,image/jpeg,image/webp" hidden></label></div>` : ''}</div>` : ''}
-      ${s.kind === 'group' ? `<label class="field"><span>Collecte à regrouper</span><select data-f="source">${work.slice(0, i).filter(x => x.kind === 'postits').map(x => `<option value="${esc(x.id)}" ${s.source === x.id ? 'selected' : ''}>${esc(x.title)}</option>`).join('') || '<option value="">(ajoutez d’abord une collecte avant cette étape)</option>'}</select></label>
+      ${s.kind === 'group' ? `<label class="field"><span>Collecte à regrouper</span><select data-f="source">${(cands => (cands.some(x => x.id === s.source) ? '' : `<option value="" selected>${cands.length ? '(collecte introuvable ou placée après : choisissez-en une)' : '(ajoutez d’abord une collecte avant cette étape)'}</option>`) + cands.map(x => `<option value="${esc(x.id)}" ${s.source === x.id ? 'selected' : ''}>${esc(x.title)}</option>`).join(''))(work.slice(0, i).filter(x => x.kind === 'postits'))}</select></label>
         <p class="small muted">Le vote de la collecte se fait alors sur cette étape, post-its rangés par thème. <button class="btn link small" type="button" data-do="themes">Gérer les thèmes courants</button></p>` : ''}
       ${s.kind === 'postits' || s.kind === 'board' ? rsColsHTML(s) : ''}
       <label class="field"><span>${s.kind === 'text' ? 'Texte affiché' : 'Consigne affichée (facultative)'}</span><textarea data-f="text" rows="2" maxlength="2000">${esc(s.text)}</textarea></label>
@@ -921,7 +923,6 @@ function rsGThemeHTML(t, notes, src, themes) {
     <div class="rs-gdrop">${notes.map(n => rsGNoteHTML(n, src, themes)).join('') || '<p class="muted small">Glissez des post-its ici.</p>'}</div></section>`;
 }
 
-const rsThemeName = n => { const t = ((RS.s.themes || {})[n.stepId] || []).find(x => x.id === n.theme); return t ? t.name : ''; };
 
 // Mode « Voter » : post-its rangés par thème, total des votes dans l'en-tête de chaque thème, « Sans thème » en dernier.
 function rsGVoteHTML(st, src, notes, themes) {
@@ -993,7 +994,7 @@ function rsGroupBind(st) {
   if (!src) return;
   const themes = rsThemesOf(src);
   $$('[data-gmode]', el).forEach(b => b.addEventListener('click', () => { RS.gmode[st.id] = b.dataset.gmode; rsRender(); }));
-  if (src.vote && RS.gmode[st.id] === 'voter') {
+  if (src.vote && RS.gmode[st.id] === 'voter' && RS.s.notes.some(n => n.stepId === src.id)) {   // sans post-it, l'écran « Aucun post-it » n'a pas de barre de vote
     $('#rsSort', el)?.addEventListener('change', e => { RS.sort = e.target.checked; rsRender(); });
     $('#rsCloseVote', el).addEventListener('click', () => {
       const closing = !RS.closed.has(st.id);
