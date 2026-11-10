@@ -43,6 +43,14 @@ const ICONS = {
   idea: '<path d="M6 13.5h4M6.3 11.5h3.4"/><path d="M8 1.8a4 4 0 0 0-2.4 7.2c.5.4.7.8.7 1.4v1.1h3.4v-1.1c0-.6.2-1 .7-1.4A4 4 0 0 0 8 1.8z"/>',
   trophy: '<path d="M4.5 2.5h7v3.5a3.5 3.5 0 0 1-7 0z"/><path d="M4.5 4H2.5v1a2 2 0 0 0 2 2M11.5 4h2v1a2 2 0 0 1-2 2M8 9.5v2.5M5.5 13.5h5"/>',
   sprint: '<path d="M2.5 8a5.5 5.5 0 0 1 9.6-3.6M13.5 8a5.5 5.5 0 0 1-9.6 3.6"/><path d="M12.4 1.8v2.8H9.6M3.6 14.2v-2.8h2.8"/>',
+  play: '<path d="M5 3.2v9.6L12.6 8z"/>',
+  pause: '<path d="M5.5 3.2v9.6M10.5 3.2v9.6"/>',
+  bell: '<path d="M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8z"/><path d="M6.6 14h2.8"/>',
+  bellOff: '<path d="M4 11V7.5a4 4 0 0 1 8 0V11l1.2 1.5H2.8z"/><path d="M6.6 14h2.8M2 2l12 12"/>',
+  party: '<path d="M2.5 13.5l3-8 5 5z"/><path d="M8.5 3v1.5M12 5.5l-1 .8M13.5 9h-1.6"/>',
+  flag: '<path d="M4 14V2.5M4 3h8l-1.8 2.6L12 8.2H4"/>',
+  dice: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 5.5v.1M10.5 5.5v.1M8 8v.1M5.5 10.5v.1M10.5 10.5v.1"/>',
+  target: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.6"/><path d="M8 8v.1"/>',
 };
 const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'} focusable="false">${ICONS[n] || ''}</svg>`;
 
