@@ -13,6 +13,7 @@ const { chromium } = require('playwright-core');
 const MockJira = require('../server/test/helpers/mock-jira');
 const { startHalo, client } = require('../server/test/helpers/halo-process');
 
+process.env.HALO_TUNNEL = 'off';   // pas de tunnel pendant les tests : on utilise l'adresse locale de l'écouteur des participants
 const weekend = [0, 6].includes(new Date().getDay());
 const headless = !process.env.HALO_E2E_SHOW;
 
@@ -275,6 +276,96 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       const after = (await api('GET', '/retro/sessions')).find(x => x.id === e.id);
       if (after.steps[2].source !== after.steps[1].id) throw new Error('la séance ne doit pas être modifiée : l\'étape Regrouper reste liée à la collecte B');
       await page.keyboard.press('Escape');
+    });
+
+    await step('Rétro multi-participants : météo en direct, post-it caché puis anonyme, vote limité à 3 voix, identité gardée au rechargement', async () => {
+      const api = client(halo.url);
+      const sprintId = (await api('GET', '/state')).active.sprint.id;
+      for (const n of ['Alice', 'Bruno']) await api('POST', '/members', { name: n }).catch(() => {});
+      const s = await api('POST', '/retro/sessions', { name: 'Rétro équipe', sprintId, sprintName: 'Sprint 10', steps: [
+        { kind: 'checkin', title: 'Météo', minutes: 2 },
+        { kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'Bien' }] },
+        { kind: 'text', title: 'Merci', minutes: 1, text: 'Bravo à tous' }] });
+      const [check, coll, thanks] = s.steps.map(x => x.id);
+      const opened = await api('POST', `/retro/sessions/${s.id}/live/open`, { tunnel: false });
+      const mk = async name => {
+        const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+        const pg = await ctx.newPage();
+        pg.on('pageerror', e => problems.push('participant, erreur JavaScript : ' + e.message));
+        await pg.goto(opened.localUrl);
+        await pg.selectOption('#who', name);
+        await pg.click('button[data-act=enter]');
+        await pg.getByText(`Vous êtes ${name}`).waitFor({ timeout: 5000 });
+        return pg;
+      };
+      const A = await mk('Alice'), B = await mk('Bruno');
+      const live = (path, method, body) => api(method, `/retro/sessions/${s.id}/live${path}`, body);
+      await live('', 'PUT', { stepId: check });
+      await A.getByText('Quelle est votre météo du moment ?').waitFor({ timeout: 5000 });
+      await A.click('button[data-w=soleil]');
+      await expectText(B.locator('.who'), /Alice ☀️/, 'météo d\'Alice vue par Bruno');
+      await live('', 'PUT', { stepId: coll });
+      await A.locator('#draft').waitFor({ timeout: 5000 });
+      await A.fill('#draft', 'Idée secrète du matin');
+      await A.click('button[data-act=addnote]');
+      await expectText(A.locator('.note'), /Idée secrète/, 'post-it d\'Alice');
+      await B.locator('#draft').waitFor();
+      await B.waitForTimeout(2500);
+      if (/Idée secrète/.test(await B.locator('body').innerText())) throw new Error('Bruno voit le post-it avant la révélation');
+      const smView = (await api('GET', '/retro/sessions')).find(x => x.id === s.id);
+      if (smView.notes[0].text !== 'Idée secrète du matin') throw new Error('le SM doit voir le post-it');
+      await live('/reveal', 'POST', { stepId: coll, revealed: true });
+      await expectText(B.locator('.note'), /Idée secrète/, 'post-it révélé');
+      if (/Alice/.test(await B.locator('.note').first().innerText())) throw new Error('le post-it révélé doit être anonyme');
+      await live('/vote', 'POST', { stepId: coll, open: true });
+      const plus = B.locator('button[data-act=vote][data-d="1"]');
+      await plus.waitFor({ timeout: 5000 });
+      for (let i = 0; i < 3; i++) await plus.click();
+      await B.waitForFunction(() => document.querySelector('button[data-act=vote][data-d="1"]').disabled, null, { timeout: 5000 });
+      await B.reload();
+      await B.getByText('Vous êtes Bruno').waitFor({ timeout: 5000 });
+      await live('', 'PUT', { stepId: thanks });
+      await B.getByText('Bravo à tous').waitFor({ timeout: 5000 });
+      await live('/close', 'POST', {});
+      await A.context().close(); await B.context().close();
+    });
+
+    await step('Rétro multi-participants côté Scrum Master : ouverture depuis l\'animation, relecture en direct, révélation, vote, prénom rattaché, fermeture', async () => {
+      const api = client(halo.url);
+      const sprintId = (await api('GET', '/state')).active.sprint.id;
+      await api('POST', '/retro/sessions', { name: 'Rétro pilotée', sprintId, sprintName: 'Sprint 10', steps: [
+        { kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'Bien' }] },
+        { kind: 'text', title: 'Merci', minutes: 1, text: 'Merci à tous' }] });
+      await nav('Historique'); await nav('Rétrospective'); await page.click('nav.subtabs button:has-text("Atelier")');
+      await page.locator('li.rs-session', { hasText: 'Rétro pilotée' }).locator('[data-do=play]').click();
+      await page.click('#rsLive');
+      await page.click('#rlOpen');
+      await page.locator('#rlLocal').waitFor({ timeout: 10000 });
+      const url = await page.locator('#rlLocal').inputValue();
+      await page.locator('#rlBody ~ * [data-close], .overlay [data-close]').first().click();
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
+      const P = await ctx.newPage();
+      P.on('pageerror', e => problems.push('participant, erreur JavaScript : ' + e.message));
+      await P.goto(url);
+      await P.selectOption('#who', 'Alice');
+      await P.click('button[data-act=enter]');
+      await P.locator('#draft').waitFor({ timeout: 5000 });      // le participant suit l'étape du SM
+      await P.fill('#draft', 'Idée de la salle');
+      await P.click('button[data-act=addnote]');
+      await expectText(page.locator('.rs-note'), /Idée de la salle/, 'post-it du participant chez le SM, sans recharger');
+      await page.click('#rlReveal');
+      await expectText(P.locator('.note'), /Idée de la salle/, 'post-it révélé chez le participant');
+      await page.click('#rlVote');
+      await P.locator('button[data-act=vote][data-d="1"]').waitFor({ timeout: 5000 });
+      await P.click('button[data-act=vote][data-d="1"]');
+      page.once('dialog', d => d.accept('Alice'));
+      await page.locator('[data-rl-author]').first().click();
+      await expectText(page.locator('.rs-note'), /Alice/, 'prénom rattaché par le SM');
+      await page.click('#rsNext');
+      await P.getByText('Merci à tous').waitFor({ timeout: 5000 });
+      await page.click('#rsExit');
+      await P.getByText(/séance est peut-être terminée|séance est fermée/).waitFor({ timeout: 20000 });
+      await ctx.close();
     });
   } catch (e) {
     failed = true;

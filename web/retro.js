@@ -417,12 +417,14 @@ function retroStage(session, cur) {
   RS.tickResp = setInterval(rsRespTick, 1000);
   if (RS.el.requestFullscreen) RS.el.requestFullscreen().catch(() => {});
   rsRender();
+  rlStart();   // séance déjà ouverte aux participants : reprise (retro-live.js)
 }
 
 async function retroStageClose() {
   if (!RS.el) return;
   const done = RS.i === RS.s.steps.length - 1 ? { s: RS.s, ctx: RS.ctx, cur: RS.cur } : null;   // déroulé mené jusqu'à la clôture
   clearInterval(RS.tick); clearInterval(RS.tickResp);
+  await rlStop(!!done);   // terminé jusqu'à la clôture : la séance est fermée aux participants
   document.removeEventListener('keydown', rsKey);
   RS.el.remove(); RS.el = null;
   document.body.classList.remove('rs-open');
@@ -449,6 +451,7 @@ function rsGo(d) {
   if (j < 0 || j >= n || RS.rolling) return;
   RS.i = j; RS.running = false; RS.resp = 0; RS.pick = ''; RS.secs = (RS.s.steps[j].minutes || 0) * 60; RS.anim = d;
   rsRender();
+  rlPushStep();
 }
 function rsToggleTimer() { RS.running = !RS.running; rsAudio(); const b = $('#rsPlay', RS.el); if (b) b.innerHTML = ico(RS.running ? 'pause' : 'play'); }
 
@@ -862,7 +865,7 @@ function rsRender() {
       <div class="rs-timer ${st.minutes ? '' : 'off'}" aria-label="Minuteur"><span class="rs-ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="19"/><circle class="fg" id="rsRing" cx="22" cy="22" r="19" style="stroke-dasharray:${RING}"/></svg><span id="rsTime">0:00</span></span>
         <button class="btn small" id="rsPlay" aria-label="Démarrer ou mettre en pause">${ico(RS.running ? 'pause' : 'play')}</button><button class="btn small" id="rsReset" title="Remettre la durée prévue" aria-label="Remettre la durée prévue">${ico('reset')}</button><button class="btn small" id="rsPlus" title="Ajouter une minute" aria-label="Ajouter une minute">+1</button>
         <button class="btn small" id="rsSound" title="${rsSound() ? 'Couper le son de fin de temps' : 'Activer le son de fin de temps'}" aria-label="Son de fin de temps">${ico(rsSound() ? 'bell' : 'bellOff')}</button></div>
-      <button class="btn" id="rsParty" title="Lancer des confettis" aria-label="Lancer des confettis">${ico('party')}</button>
+${rlButtonHTML()}<button class="btn" id="rsParty" title="Lancer des confettis" aria-label="Lancer des confettis">${ico('party')}</button>
       <button class="btn" id="rsExit">Terminer</button></header>
     <main class="rs-body${['text', 'draw', 'checkin', 'roti', 'data', 'actions', 'summary', 'group'].includes(st.kind) ? ' rs-center' : ''}${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
     <footer class="rs-nav"><button class="btn" id="rsPrev" ${RS.i === 0 ? 'disabled' : ''}>← Précédent</button><span class="muted small rs-foot">Séance : ${left} min restantes · ${nextTitle}<br>Flèches ← → · Espace : minuteur · Échap : terminer</span>
@@ -872,6 +875,7 @@ function rsRender() {
   if (s.bgImage) $('.rs-bgimg', RS.el).style.backgroundImage = `url("${s.bgImage}")`;
   rsTimerText();
   rsBind(st);
+  rlBind(st);
   if (RS.focus) { const f = $(`[data-col-input="${RS.focus}"]`, RS.el); if (f) f.focus(); RS.focus = ''; }
 }
 

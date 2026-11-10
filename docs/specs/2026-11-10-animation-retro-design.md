@@ -20,6 +20,7 @@ L'utilisateur est Scrum Master et anime des rétros en partageant son écran (Te
 
 - Pas de refonte du modèle de données au point de casser les séances et déroulés enregistrés : tout ce qui existe doit continuer de se jouer.
 - Pas de saisie par les participants depuis leurs propres postes **pour l'instant** (confirmé par l'utilisateur) : le Scrum Master saisit seul les post-its pendant le partage d'écran. Un chantier multi-postes (chaque participant intervient) est jugé intéressant et viendra plus tard, hors de ce plan.
+  - **Levé** par `docs/superpowers/specs/2026-11-10-retro-multi-participants-design.md` : les participants peuvent désormais saisir depuis leur poste.
 - Pas de nouvelle dépendance externe (l'application est en JavaScript sans bibliothèque ; garder ce choix).
 
 ## Anti-objectifs (échec même si « ça marche »)
