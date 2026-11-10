@@ -6,7 +6,7 @@
 // Les règles (validation, votes, colonnes) sont côté serveur (server/retro.js) ; ici, affichage et saisies.
 // Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
 
-const RS_KINDS = { text: 'Texte', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
+const RS_KINDS = { text: 'Texte', checkin: 'Check-in météo', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
 const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', custom: 'Mon image' };
 const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
 const RS_THEMES = { sobre: 'Sobre', ocean: 'Océan', espace: 'Espace', cinema: 'Cinéma', jungle: 'Jungle' };
@@ -18,6 +18,8 @@ const RS_SLIDES = {
   unfinished: 'Tickets non terminés', impediments: 'Impediments', lastActions: 'Actions des rétros précédentes',
 };
 const RS_NEW = {
+  checkin: { kind: 'checkin', title: 'Check-in météo', minutes: 3, text: 'Chacun donne sa météo du moment, sans discours.', icon: '🌦️' },
+  icebreaker: { kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', minutes: 4, text: 'Une question pour libérer la parole.', icon: '🎲', categories: [], seconds: 30 },
   text: { kind: 'text', title: 'Nouvelle étape', minutes: 5, text: '', icon: '💬' },
   data: { kind: 'data', title: 'Données du sprint', minutes: 5, text: '', slide: 'stats', icon: '📊' },
   postits: { kind: 'postits', title: 'Collecte', minutes: 10, text: '', icon: '📝', vote: true, votes: 3, columns: [{ id: '', emoji: '👍', label: 'Ce qui va bien', color: 'green' }, { id: '', emoji: '👎', label: 'À améliorer', color: 'pink' }] },
@@ -278,7 +280,8 @@ const RING = 2 * Math.PI * 19;   // circonférence de l'anneau du minuteur (rayo
 function retroStage(session, cur) {
   if (RS.el) return;
   Object.assign(RS, { s: session, cur, ctx: S.retroCtx || { cur, ps: [], rows: [], objRows: [], isCurrentSprint: false, goal: '' }, i: 0, running: false, sort: false, touched: false, focus: '',
-    closed: new Set(), drawn: {}, anim: false, rolling: false });
+    closed: new Set(), drawn: {}, anim: false, rolling: false, pick: '', ice: {}, resp: 0 });
+  session.checkins = session.checkins || {};
   RS.secs = (session.steps[0].minutes || 0) * 60;
   RS.el = document.createElement('div');
   RS.el.setAttribute('role', 'dialog');
@@ -292,13 +295,14 @@ function retroStage(session, cur) {
     rsTimerText();
     if (RS.secs === 0 && rsSound()) rsBeep();
   }, 1000);
+  RS.tickResp = setInterval(rsRespTick, 1000);
   if (RS.el.requestFullscreen) RS.el.requestFullscreen().catch(() => {});
   rsRender();
 }
 
 async function retroStageClose() {
   if (!RS.el) return;
-  clearInterval(RS.tick);
+  clearInterval(RS.tick); clearInterval(RS.tickResp);
   document.removeEventListener('keydown', rsKey);
   RS.el.remove(); RS.el = null;
   document.body.classList.remove('rs-open');
@@ -321,7 +325,7 @@ function rsKey(e) {
 function rsGo(d) {
   const j = RS.i + d, n = RS.s.steps.length;
   if (j < 0 || j >= n || RS.rolling) return;
-  RS.i = j; RS.running = false; RS.secs = (RS.s.steps[j].minutes || 0) * 60; RS.anim = d;
+  RS.i = j; RS.running = false; RS.resp = 0; RS.pick = ''; RS.secs = (RS.s.steps[j].minutes || 0) * 60; RS.anim = d;
   rsRender();
 }
 function rsToggleTimer() { RS.running = !RS.running; rsAudio(); const b = $('#rsPlay', RS.el); if (b) b.innerHTML = ico(RS.running ? 'pause' : 'play'); }
@@ -522,6 +526,48 @@ function rsDragNote(div, note, api2) {
 }
 
 // Tirage au sort : une question de brise-glace ou un membre de l'équipe, sans répétition tant que la liste n'est pas épuisée.
+// ---- Check-in : chacun donne sa météo du moment (le Scrum Master pointe : un membre, puis sa météo) ----
+const rsMembers = () => (active().members || []).filter(m => m.active !== false).map(m => m.name);
+const rsInitials = n => String(n).trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+function rsCheckinHTML(st) {
+  const members = rsMembers(), answers = RS.s.checkins[st.id] || {}, pending = members.filter(m => !answers[m]), done = Object.keys(answers).length;
+  const hint = st.text ? `<p class="rs-hint" style="text-align:center">${rsBr(st.text)}</p>` : '';
+  if (!members.length && !done) return `${hint}<p class="muted" style="text-align:center">Aucun membre actif dans l’équipe.</p>`;
+  return `${hint}<div class="rs-wx-row">${ORDER.map(k => {
+    const who = Object.entries(answers).filter(([, w]) => w === k).map(([n]) => n);
+    return `<div class="rs-wx${RS.pick ? ' ready' : ''}" data-w="${k}" role="button" tabindex="0" aria-label="${W[k].l}${RS.pick ? ` pour ${esc(RS.pick)}` : ''}"><span class="rs-wx-i" aria-hidden="true">${W[k].i}</span><b>${W[k].l}</b><small>${esc(W[k].perso)}</small>
+      <span class="rs-wx-who">${who.map(n => `<span class="rs-av" data-unset="${esc(n)}" role="button" tabindex="0" title="Retirer la réponse de ${esc(n)}" aria-label="Retirer la réponse de ${esc(n)}">${esc(rsInitials(n))}</span>`).join('')}</span></div>`;
+  }).join('')}</div>
+    <div class="rs-tray"><span class="muted">${pending.length ? 'Choisissez un membre, puis sa météo :' : 'Tout le monde a répondu.'}</span>
+      ${pending.map(n => `<button class="chip rs-pick${RS.pick === n ? ' on' : ''}" data-pick="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+    <p class="muted small" style="text-align:center">${done} sur ${Math.max(members.length, done)} pointé${done > 1 ? 's' : ''}</p>`;
+}
+
+// ---- Ice-breaker : une question tirée dans le pool de l'équipe, puis la personne qui répond ----
+const RS_QCATS = { culture: 'Culture générale', fun: 'Fun', humour: 'Humour', equipe: 'Équipe', sprint: 'Sprint', connaitre: 'Pour se connaître' };   // même clés que server/retro-questions.js
+const rsIce = st => (RS.ice[st.id] = RS.ice[st.id] || { q: null, cats: null, used: [], who: '', msg: '' });
+const rsIceCats = (st, ice) => ice.cats || st.categories || [];
+function rsRespText() { const a = Math.max(0, RS.resp); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`; }
+function rsRespTick() {
+  if (!RS.el || RS.resp <= 0) return;
+  RS.resp--;
+  const e = $('#rsResp', RS.el);
+  if (e) e.textContent = rsRespText();
+  if (RS.resp === 0 && rsSound()) rsBeep();
+}
+function rsIcebreakerHTML(st) {
+  const ice = rsIce(st), cats = rsIceCats(st, ice), members = rsMembers();
+  return `${st.text ? `<p class="rs-hint" style="text-align:center">${rsBr(st.text)}</p>` : ''}
+    <div class="rs-ice">
+      <div class="rs-ice-cats" role="group" aria-label="Catégories de questions">${Object.entries(RS_QCATS).map(([k, l]) => `<button class="chip rs-cat${!cats.length || cats.includes(k) ? ' on' : ''}" data-cat="${k}" aria-pressed="${!cats.length || cats.includes(k)}">${l}</button>`).join('')}</div>
+      <div class="rs-qcard" id="rsQCard" aria-live="polite">${ice.q ? esc(ice.q.text) : '<span>Prêts ? Tirez une question !</span>'}</div>
+      ${ice.msg ? `<p class="muted" style="text-align:center">${esc(ice.msg)}</p>` : ice.q ? `<p class="muted small" style="text-align:center">${RS_QCATS[ice.q.category] || ''}</p>` : ''}
+      ${ice.who ? `<div class="rs-turn"><span class="rs-av big">${esc(rsInitials(ice.who))}</span><span>C’est à <b>${esc(ice.who)}</b> de répondre · <b id="rsResp">${rsRespText()}</b></span></div>` : ''}
+      <div class="row" style="justify-content:center;gap:10px"><button class="btn primary big" id="rsIceQ">${ico('dice')}${ice.q ? 'Question suivante' : 'Tirer une question'}</button>
+        <button class="btn big" id="rsIceWho" ${members.length ? '' : 'disabled'}>${ico('target')}Personne suivante</button></div>
+      <p class="muted small" style="text-align:center">${members.length ? `${ice.used.length} sur ${members.length} ont répondu` : 'Aucun membre actif dans l’équipe.'}</p></div>`;
+}
+
 function rsDrawItems(st) {
   return st.draw === 'member' ? (active().members || []).filter(m => m.active !== false).map(m => m.name) : (st.questions || []);
 }
@@ -578,7 +624,8 @@ function rsRender() {
     : st.kind === 'data' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<div class="rs-data">${rsSlide(st.slide)}</div>`
     : st.kind === 'postits' ? rsPostitsHTML(st)
     : st.kind === 'board' ? rsBoardHTML(st)
-    : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsDrawHTML(st)}` : rsActionsHTML(st);
+    : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${st.draw === 'icebreaker' ? rsIcebreakerHTML(st) : rsDrawHTML(st)}`
+    : st.kind === 'checkin' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsCheckinHTML(st)}` : rsActionsHTML(st);
   RS.el.className = `rs th-${rsTheme(s.theme)}${s.bgImage ? ' has-img' : ''}`;
   RS.el.innerHTML = `<div class="rs-bgimg" aria-hidden="true"></div><header class="rs-top">
       <div class="rs-title"><span class="muted">${RS.i + 1} / ${n}</span> <b>${ic}${esc(st.kind === 'text' ? s.name : st.title)}</b></div>
@@ -610,7 +657,44 @@ function rsBind(st) {
   $('#rsReset', el).addEventListener('click', () => { RS.secs = (st.minutes || 0) * 60; rsTimerText(); });
   $('#rsPlus', el).addEventListener('click', () => { RS.secs += 60; rsTimerText(); });
   const sid = RS.s.id, api2 = (m, p, b) => api(m, `/retro/sessions/${sid}${p}`, b);
-  if (st.kind === 'draw') {
+  if (st.kind === 'checkin') {
+    $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => { RS.pick = RS.pick === b.dataset.pick ? '' : b.dataset.pick; rsRender(); }));
+    const setWeather = (member, weather) => run(async () => {
+      const r = await api2('PUT', '/checkin', { stepId: st.id, member, weather });
+      RS.s.checkins[st.id] = r.checkin; RS.pick = ''; rsRender();
+    });
+    const onWx = (b, e) => {
+      const av = e.target.closest('[data-unset]');
+      if (av) return void setWeather(av.dataset.unset, '');
+      if (RS.pick) setWeather(RS.pick, b.dataset.w); else toast('Choisissez d’abord un membre dans la liste.');
+    };
+    $$('.rs-wx', el).forEach(b => {
+      b.addEventListener('click', e => onWx(b, e));
+      b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onWx(b, e); } });
+    });
+  }
+  if (st.kind === 'draw' && st.draw === 'icebreaker') {
+    const ice = rsIce(st);
+    $$('[data-cat]', el).forEach(b => b.addEventListener('click', () => {
+      const all = Object.keys(RS_QCATS), cur = rsIceCats(st, ice).length ? rsIceCats(st, ice) : all, k = b.dataset.cat;
+      const next = cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k];
+      ice.cats = next.length === all.length ? [] : next.length ? next : [];
+      rsRender();
+    }));
+    $('#rsIceQ', el).addEventListener('click', () => run(async () => {
+      try { ice.q = (await api2('POST', '/draw', { categories: rsIceCats(st, ice) })).question; ice.msg = ''; }
+      catch (err) { if (!/Aucune question/.test(err.message)) throw err; ice.msg = 'Aucune question disponible : réactivez des questions ou changez de catégorie.'; }
+      rsRender();
+    }));
+    $('#rsIceWho', el).addEventListener('click', () => {
+      const members = rsMembers();
+      if (!members.length) return;
+      if (ice.used.length >= members.length) ice.used = [];
+      const pool = members.filter(m => !ice.used.includes(m));
+      ice.who = pool[Math.floor(Math.random() * pool.length)]; ice.used.push(ice.who);
+      RS.resp = st.seconds || 30; rsAudio(); rsRender();
+    });
+  } else if (st.kind === 'draw') {
     $('#rsDraw', el)?.addEventListener('click', () => rsDoDraw(st));
     $('#rsDrawReset', el)?.addEventListener('click', () => { RS.drawn[st.id] = { current: '', used: [] }; rsRender(); });
   }
