@@ -98,14 +98,14 @@ test('séance : retirer une étape supprime ses post-its, retirer une colonne le
   assert.throws(() => R.updateSession(s, { name: ' ' }), /nom/);
 });
 
-test('formats prédéfinis : thème, couleurs de colonnes, brise-glace tirant une question', () => {
+test('formats prédéfinis : thème, couleurs de colonnes, ice-breaker piochant dans le pool', () => {
   const all = R.builtinView();
-  assert.deepEqual([...new Set(all.map(b => b.theme))].sort(), ['cinema', 'espace', 'jungle', 'ocean', 'sobre']);
+  assert.deepEqual([...new Set(all.map(b => b.theme))], ['sobre']);   // le rendu par défaut est le cadre sobre ; les décors se choisissent à la création
   const ssc = all.find(b => b.id === 'builtin-ssc');
   assert.deepEqual(ssc.steps.find(s => s.kind === 'postits').columns.map(c => c.color), ['green', 'red', 'blue']);
   const draw = ssc.steps.find(s => s.kind === 'draw');
-  assert.equal(draw.draw, 'question');
-  assert.ok(draw.questions.length >= 5);
+  assert.equal(draw.draw, 'icebreaker');
+  assert.equal(draw.seconds, 30);
 });
 
 test('tirage au sort : type connu, questions obligatoires pour un tirage de question', () => {
@@ -178,4 +178,161 @@ test('tableau libre : les post-its ont une position (en %), bornée, déplaçabl
   assert.equal(p.x, undefined);
   R.updateNote(s, p.id, { x: 50 });
   assert.equal(p.x, undefined);
+});
+
+/* ---- Animation « pro » : check-in, ice-breaker, historique, réactions ---- */
+
+const sessionWith = extra => R.createSession({ sprintId: 1, sprintName: 'S1' }, { name: 'T', steps: [
+  { kind: 'checkin', title: 'Check-in', minutes: 3 },
+  { kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', minutes: 4 },
+  { kind: 'postits', title: 'Collecte', minutes: 10, columns: [{ label: 'A' }] },
+  ...(extra || []),
+] });
+
+test('étape check-in valide ; ice-breaker : catégories inconnues écartées, secondes bornées, aucune question exigée', () => {
+  const [ci] = R.cleanSteps([{ kind: 'checkin', title: 'Check-in', minutes: 3 }]);
+  assert.equal(ci.kind, 'checkin');
+  const ice = (extra = {}) => R.cleanSteps([{ kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', ...extra }])[0];
+  assert.deepEqual(ice({ categories: ['fun', 'zzz', 'sprint'] }).categories, ['fun', 'sprint']);
+  assert.deepEqual(ice().categories, []);
+  assert.equal(ice({ seconds: 5 }).seconds, 10);
+  assert.equal(ice({ seconds: 500 }).seconds, 120);
+  assert.equal(ice().seconds, 30);
+  assert.equal(ice().questions, undefined);
+});
+
+test('ancien tirage de question avec liste : toujours valide', () => {
+  const qs = Array.from({ length: 8 }, (_, i) => `Question ${i} ?`);
+  const [d] = R.cleanSteps([{ kind: 'draw', draw: 'question', title: 'Brise-glace', questions: qs }]);
+  assert.deepEqual(d.questions, qs);
+});
+
+test('copie d\'un déroulé : les catégories de l\'ice-breaker sont copiées, pas partagées', () => {
+  const src = R.cleanSteps([{ kind: 'draw', draw: 'icebreaker', title: 'B', categories: ['fun'] }]);
+  const copy = R.copySteps(src);
+  copy[0].categories.push('sprint');
+  assert.deepEqual(src[0].categories, ['fun']);
+});
+
+test('check-in : enregistre, remplace, retire ; étape, membre et météo contrôlés', () => {
+  const s = sessionWith();
+  assert.deepEqual(s.checkins, {});
+  assert.deepEqual(s.asked, []);
+  const ci = s.steps[0].id;
+  assert.deepEqual(R.setCheckin(s, { stepId: ci, member: 'Alice', weather: 'soleil' }), { Alice: 'soleil' });
+  assert.deepEqual(R.setCheckin(s, { stepId: ci, member: 'Alice', weather: 'orage' }), { Alice: 'orage' });
+  assert.deepEqual(R.setCheckin(s, { stepId: ci, member: 'Alice', weather: '' }), {});
+  assert.throws(() => R.setCheckin(s, { stepId: 'nope', member: 'A', weather: 'soleil' }), /étape/i);
+  assert.throws(() => R.setCheckin(s, { stepId: s.steps[2].id, member: 'A', weather: 'soleil' }), /check-in/i);
+  assert.throws(() => R.setCheckin(s, { stepId: ci, member: ' ', weather: 'soleil' }), /membre/i);
+  assert.throws(() => R.setCheckin(s, { stepId: ci, member: 'A', weather: 'neige' }), /météo/i);
+  assert.equal(R.setCheckin(s, { stepId: ci, member: 'x'.repeat(100), weather: 'nuage' })['x'.repeat(60)], 'nuage');
+});
+
+test('check-in : séance ancienne sans champ checkins acceptée', () => {
+  const s = sessionWith();
+  delete s.checkins; delete s.asked;
+  assert.deepEqual(R.setCheckin(s, { stepId: s.steps[0].id, member: 'A', weather: 'soleil' }), { A: 'soleil' });
+  R.recordAsked(s, { id: 'q1', text: 'Une question ?' });
+  assert.equal(s.asked.length, 1);
+});
+
+test('historique des questions : le texte est conservé, plafonné à 200 entrées récentes', () => {
+  const s = sessionWith();
+  for (let i = 0; i < 205; i++) R.recordAsked(s, { id: `q${i}`, text: `Question ${i} ?` }, '2026-01-01T10:00:00Z');
+  assert.equal(s.asked.length, 200);
+  assert.equal(s.asked[0].q, 'q5');
+  assert.equal(s.asked[199].text, 'Question 204 ?');
+  assert.equal(s.asked[199].at, '2026-01-01T10:00:00Z');
+});
+
+test('retirer l\'étape check-in efface ses réponses', () => {
+  const s = sessionWith();
+  R.setCheckin(s, { stepId: s.steps[0].id, member: 'A', weather: 'soleil' });
+  R.updateSession(s, { steps: s.steps.slice(1) });
+  assert.deepEqual(s.checkins, {});
+});
+
+test('réactions : 4 à l\'ajout ; une ancienne réaction reste retirable', () => {
+  const s = sessionWith();
+  const col = s.steps[2].columns[0].id;
+  const n = R.addNote(s, { stepId: s.steps[2].id, col, text: 'Un post-it' });
+  for (const e of ['👍', '🔥', '👏', '💡']) R.updateNote(s, n.id, { react: e });
+  assert.deepEqual(Object.keys(n.reactions).sort(), ['👍', '👏', '💡', '🔥'].sort());
+  assert.throws(() => R.updateNote(s, n.id, { react: '😂' }), /Réaction/);
+  assert.throws(() => R.updateNote(s, n.id, { react: '❤️' }), /Réaction/);
+  n.reactions['❤️'] = 2;   // enregistrée avant la refonte
+  R.updateNote(s, n.id, { unreact: '❤️' });
+  assert.equal(n.reactions['❤️'], 1);
+  R.updateNote(s, n.id, { unreact: '❤️' });
+  assert.equal(n.reactions['❤️'], undefined);
+  assert.throws(() => R.updateNote(s, n.id, { unreact: '🤖' }), /Réaction/);
+});
+
+/* ---- ROTI : utilité de la rétro, un vote de 1 à 5 par personne présente ---- */
+
+const rotiSession = (answers = { Alice: 'soleil', Bob: 'nuage' }) => {
+  const s = R.createSession({ sprintId: 1, sprintName: 'S1' }, { name: 'T', steps: [
+    { kind: 'checkin', title: 'Check-in', minutes: 3 },
+    { kind: 'roti', title: 'ROTI', minutes: 3 },
+    { kind: 'text', title: 'Clôture', minutes: 2 },
+  ] });
+  for (const [member, weather] of Object.entries(answers)) R.setCheckin(s, { stepId: s.steps[0].id, member, weather });
+  return s;
+};
+
+test('étape ROTI valide ; la séance démarre sans vote', () => {
+  const s = rotiSession();
+  assert.equal(s.steps[1].kind, 'roti');
+  assert.deepEqual(s.roti, {});
+});
+
+test('personnes présentes : celles du check-in, sinon l\'équipe active', () => {
+  assert.deepEqual(R.rotiEligible(rotiSession(), ['Cara']), ['Alice', 'Bob']);
+  assert.deepEqual(R.rotiEligible(rotiSession({}), ['Cara', 'Dan']), ['Cara', 'Dan']);
+  assert.deepEqual(R.rotiEligible(rotiSession({}), []), []);
+});
+
+test('ROTI : un vote par présent (le second remplace le premier), retrait avec la note 0', () => {
+  const s = rotiSession(), id = s.steps[1].id;
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Alice', score: 4 }, []), { Alice: 4 });
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Alice', score: 2 }, []), { Alice: 2 });
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Bob', score: 5 }, []), { Alice: 2, Bob: 5 });
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Alice', score: 0 }, []), { Bob: 5 });
+  assert.equal(Object.keys(s.roti[id]).length <= R.rotiEligible(s, []).length, true);
+});
+
+test('ROTI : le nombre de votes est limité aux présents', () => {
+  const s = rotiSession(), id = s.steps[1].id;
+  assert.throws(() => R.setRoti(s, { stepId: id, member: 'Zed', score: 3 }, ['Zed']), /présent/i);   // absent du check-in : refusé même s'il est dans l'équipe
+  const t = rotiSession({});
+  assert.deepEqual(R.setRoti(t, { stepId: t.steps[1].id, member: 'Cara', score: 3 }, ['Cara']), { Cara: 3 });
+  assert.throws(() => R.setRoti(t, { stepId: t.steps[1].id, member: 'Alice', score: 3 }, ['Cara']), /présent/i);
+  assert.throws(() => R.setRoti(t, { stepId: t.steps[1].id, member: 'Cara', score: 3 }, []), /personne|présent/i);
+});
+
+test('ROTI : note, membre et étape contrôlés', () => {
+  const s = rotiSession(), id = s.steps[1].id;
+  assert.throws(() => R.setRoti(s, { stepId: id, member: 'Alice', score: 6 }, []), /note/i);
+  assert.throws(() => R.setRoti(s, { stepId: id, member: 'Alice', score: 2.5 }, []), /note/i);
+  assert.throws(() => R.setRoti(s, { stepId: id, member: ' ', score: 3 }, []), /membre/i);
+  assert.throws(() => R.setRoti(s, { stepId: 'nope', member: 'Alice', score: 3 }, []), /étape/i);
+  assert.throws(() => R.setRoti(s, { stepId: s.steps[2].id, member: 'Alice', score: 3 }, []), /ROTI/);
+});
+
+test('ROTI : séance ancienne sans champ roti acceptée, ancien format par comptage écarté ; retirer l\'étape efface les votes', () => {
+  const s = rotiSession(), id = s.steps[1].id;
+  s.roti = { [id]: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 0 } };   // première version de la branche : comptage par note
+  assert.deepEqual(R.setRoti(s, { stepId: id, member: 'Alice', score: 3 }, []), { Alice: 3 });
+  delete s.roti;
+  R.setRoti(s, { stepId: id, member: 'Bob', score: 3 }, []);
+  assert.deepEqual(s.roti[id], { Bob: 3 });
+  R.updateSession(s, { steps: s.steps.filter(x => x.kind !== 'roti') });
+  assert.deepEqual(s.roti, {});
+});
+
+test('étape résumé de clôture valide, sans champ propre', () => {
+  const [st] = R.cleanSteps([{ kind: 'summary', title: 'Clôture', minutes: 3, text: 'Merci à toutes et à tous.' }]);
+  assert.equal(st.kind, 'summary');
+  assert.equal(st.text, 'Merci à toutes et à tous.');
 });

@@ -6,18 +6,22 @@
 // Les règles (validation, votes, colonnes) sont côté serveur (server/retro.js) ; ici, affichage et saisies.
 // Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
 
-const RS_KINDS = { text: 'Texte', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
+const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)' };
 const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', custom: 'Mon image' };
 const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
-const RS_THEMES = { sobre: 'Sobre', ocean: '🌊 Océan', espace: '🚀 Espace', cinema: '🎬 Cinéma', jungle: '🌴 Jungle' };
+const RS_THEMES = { sobre: 'Sobre', ocean: 'Océan', espace: 'Espace', cinema: 'Cinéma', jungle: 'Forêt' };
 const RS_COLORS = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple', 'red', 'teal'];   // même ordre que server/retro.js
-const RS_REACTS = ['🔥', '👏', '😂', '💡', '❤️'];
+const RS_REACTS = ['👍', '🔥', '👏', '💡'];
 const rsTheme = v => (v in RS_THEMES ? v : 'sobre');
 const RS_SLIDES = {
   goal: 'Objectif du sprint', stats: 'Le sprint en chiffres', trend: 'Météo de l’équipe, jour après jour', journeys: 'Sujets passés par le brouillard ou l’orage',
   unfinished: 'Tickets non terminés', impediments: 'Impediments', lastActions: 'Actions des rétros précédentes',
 };
 const RS_NEW = {
+  summary: { kind: 'summary', title: 'Clôture et résumé', minutes: 3, text: 'Un mot chacun sur cette rétro, puis relisez ensemble ce qui a été décidé.', icon: '🎉' },
+  roti: { kind: 'roti', title: 'ROTI', minutes: 3, text: 'Cette rétro valait-elle le temps passé ? 1 = temps perdu · 5 = à refaire tel quel.', icon: '📈' },
+  checkin: { kind: 'checkin', title: 'Check-in météo', minutes: 3, text: 'Chacun donne sa météo du moment, sans discours.', icon: '🌦️' },
+  icebreaker: { kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', minutes: 4, text: 'Une question pour libérer la parole.', icon: '🎲', categories: [], seconds: 30 },
   text: { kind: 'text', title: 'Nouvelle étape', minutes: 5, text: '', icon: '💬' },
   data: { kind: 'data', title: 'Données du sprint', minutes: 5, text: '', slide: 'stats', icon: '📊' },
   postits: { kind: 'postits', title: 'Collecte', minutes: 10, text: '', icon: '📝', vote: true, votes: 3, columns: [{ id: '', emoji: '👍', label: 'Ce qui va bien', color: 'green' }, { id: '', emoji: '👎', label: 'À améliorer', color: 'pink' }] },
@@ -97,9 +101,10 @@ async function retroAnimFill(cur) {
     <span class="rs-session-btns"><button class="btn primary small" data-do="play">${ico('present')}Animer</button><button class="btn small" data-do="edit">Modifier le déroulé</button>
     <button class="btn link" data-do="del" title="Supprimer la séance" aria-label="Supprimer la séance">${ico('x')}</button></span></li>`;
   body.innerHTML = `${sessions.length ? `<ul class="rs-sessions">${sessions.map(row).join('')}</ul>` : '<p class="muted small">Aucune séance préparée pour ce sprint.</p>'}
-    <div class="row" style="margin-top:8px"><button class="btn primary" id="rsNew">${ico('plus')}Nouvelle séance</button><button class="btn" id="rsTemplates">Mes déroulés</button></div>`;
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="rsNew">${ico('plus')}Nouvelle séance</button><button class="btn" id="rsTemplates">Mes déroulés</button><button class="btn" id="rsQuestions">Questions du brise-glace</button></div>`;
   $('#rsNew').addEventListener('click', () => retroNewSession(cur));
   $('#rsTemplates').addEventListener('click', () => retroTemplatesModal());
+  $('#rsQuestions').addEventListener('click', () => retroQuestionsModal());
   $$('li[data-s]', body).forEach(li => {
     const s = sessions.find(x => x.id === li.dataset.s);
     $('[data-do="play"]', li).addEventListener('click', () => retroStage(s, cur));
@@ -143,26 +148,78 @@ async function retroReportFill(cur, sessions) {
 
 const rsTplSummary = t => `${plural(t.steps.length, 'étape')} · ${rsMinutes(t.steps)} min`;
 
+const RS_FMT_TABS = [['classique', 'Classiques'], ['creatif', 'Créatifs'], ['donnees', 'Données du sprint'], ['custom', 'Mes ateliers']];
+
+// Nouvelle séance : choix de l'atelier dans le catalogue (onglets, aperçu des colonnes, usage récent), avec la suggestion de Halo.
 async function retroNewSession(cur) {
-  let tpl;
-  try { tpl = await api('GET', '/retro/templates'); } catch (e) { return toast(e.message, true); }
-  const all = [...tpl.custom.map(t => ({ ...t, description: 'Votre déroulé' })), ...tpl.builtin];
+  let tpl, fm, sug = {};
+  try { [tpl, fm] = await Promise.all([api('GET', '/retro/templates'), api('GET', '/retro/formats')]); } catch (e) { return toast(e.message, true); }
+  try { sug = await api('POST', '/retro/suggest', retroSignals(S.retroCtx)); } catch (e) { /* pas de suggestion : le catalogue reste utilisable */ }
+  const colsOf = t => (t.steps.find(x => x.columns) || { columns: [] }).columns;
+  const items = [...fm.formats.map(f => ({ ...f, tab: f.category })),
+    ...tpl.custom.map(t => ({ id: t.id, name: t.name, tab: 'custom', description: 'Votre déroulé enregistré.', minutes: rsMinutes(t.steps), columns: colsOf(t), usage: null, theme: t.theme }))];
+  let sel = (items.find(x => x.id === sug.formatId) || items[0]).id, tab = items.find(x => x.id === sel).tab;
   const m = modal(`<h2>${ico('present')} Nouvelle séance de rétrospective</h2>
-    <label class="field"><span>Nom de la séance</span><input type="text" id="rsName" maxlength="100" value="Rétro ${esc(cur.name)}"></label>
-    <label class="field"><span>Décor de l’animation</span><select id="rsTheme">${Object.entries(RS_THEMES).map(([k, l]) => `<option value="${k}" ${rsTheme(all[0].theme) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <div class="rs-tpls" role="radiogroup" aria-label="Déroulé">${all.map((t, i) => `<label class="rs-tpl"><input type="radio" name="tpl" value="${esc(t.id)}" ${i === 0 ? 'checked' : ''}>
-      <span><b>${esc(t.name)}</b> <span class="muted small">· ${rsTplSummary(t)}</span><br><span class="muted small">${esc(t.description || '')}</span></span></label>`).join('')}</div>
-    <p class="muted small">Vous pourrez ajuster le déroulé de la séance (étapes, durées, colonnes) sans changer le modèle.</p>
-    <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="rsCreate">Créer la séance</button></div>`);
-  // Choisir un déroulé propose son décor (modifiable ensuite).
-  $$('input[name="tpl"]', m.el).forEach(r => r.addEventListener('change', () => { $('#rsTheme', m.el).value = rsTheme(all.find(t => t.id === r.value).theme); }));
+    <div class="row" style="align-items:flex-end"><label class="field" style="margin:0;flex:2;min-width:220px"><span>Nom de la séance</span><input type="text" id="rsName" maxlength="100" value="Rétro ${esc(cur.name)}"></label>
+      <label class="field" style="margin:0;flex:1;min-width:160px"><span>Décor de l’animation</span><select id="rsTheme">${Object.entries(RS_THEMES).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label></div>
+    ${sug.formatId ? `<div class="rs-why">${ico('idea')} <span><b>Suggestion :</b> ${esc(sug.reason)}</span></div>` : ''}
+    <nav class="rs-fmt-tabs" role="tablist" aria-label="Familles d’ateliers">${RS_FMT_TABS.map(([k, l]) => `<button class="rs-fmt-tab" role="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
+    <div class="rs-fmts" role="radiogroup" aria-label="Atelier" id="rsFmts"></div>
+    <p class="muted small">Le fil conducteur (check-in, ice-breaker, actions précédentes, décision des actions, clôture) est ajouté autour des ateliers du catalogue. Vous pourrez ajuster le déroulé de la séance sans changer le modèle.</p>
+    <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="rsCreate">Créer la séance</button></div>`, { wide: true });
+  const draw = () => {
+    $$('.rs-fmt-tab', m.el).forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    const list = items.filter(x => x.tab === tab);
+    $('#rsFmts', m.el).innerHTML = list.map(f => `<button class="rs-fmt${f.id === sel ? ' sel' : ''}" role="radio" aria-checked="${f.id === sel}" data-id="${esc(f.id)}">
+      ${f.id === sug.formatId ? '<span class="rs-rec">Suggéré</span>' : ''}<b>${esc(f.name)}</b>
+      <span class="rs-pv" aria-hidden="true">${f.columns.map((c, j) => `<i class="pc-${c.color || RS_COLORS[j % RS_COLORS.length]}" title="${esc(c.label)}"></i>`).join('')}</span>
+      <small>${esc(f.description || '')}</small>
+      <span class="rs-fmeta">${f.minutes} min · ${plural(f.columns.length, 'colonne')}${f.usage ? ` · <span class="used">utilisé au ${esc(f.usage.sprintName || 'sprint précédent')}</span>` : ''}</span></button>`).join('')
+      || '<p class="muted small">Aucun atelier enregistré : personnalisez-en un depuis « Mes déroulés ».</p>';
+    $$('.rs-fmt', m.el).forEach(b => b.addEventListener('click', () => { sel = b.dataset.id; $('#rsTheme', m.el).value = rsTheme(items.find(x => x.id === sel).theme); draw(); }));
+  };
+  $$('.rs-fmt-tab', m.el).forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; draw(); }));
+  $('#rsTheme', m.el).value = rsTheme(items.find(x => x.id === sel).theme);
+  draw();
   $('#rsCreate', m.el).addEventListener('click', () => run(async () => {
-    const templateId = $('input[name="tpl"]:checked', m.el).value;
-    const s = await api('POST', '/retro/sessions', { templateId, name: $('#rsName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name, theme: $('#rsTheme', m.el).value });
+    const s = await api('POST', '/retro/sessions', { templateId: sel, name: $('#rsName', m.el).value, sprintId: cur.id || 0, sprintName: cur.name, theme: $('#rsTheme', m.el).value });
     m.close();
     await retroAnimFill(cur);
     retroStage(s, cur);
   }));
+}
+
+// Pool de questions du brise-glace : on voit toutes les questions par catégorie, on masque celles qu'on ne veut plus, on ajoute les siennes.
+async function retroQuestionsModal() {
+  let data;
+  try { data = await api('GET', '/retro/questions'); } catch (e) { return toast(e.message, true); }
+  let cat = data.categories[0].key;
+  const m = modal(`<h2>Questions du brise-glace</h2><p class="muted small" id="rqCount"></p>
+    <div class="rs-ed-cats" id="rqTabs" role="tablist"></div><ul class="rs-qlist" id="rqList"></ul>
+    <form class="row" id="rqAdd" style="align-items:flex-end;margin-top:10px"><label class="field" style="margin:0;flex:1;min-width:240px"><span>Ajouter une question (catégorie affichée)</span><input type="text" name="text" maxlength="200" placeholder="Ex. : Quel est votre mot du sprint ?" required></label>
+      <button class="btn primary">${ico('plus')}Ajouter</button></form>
+    <div class="actions"><button class="btn primary" data-close>Fermer</button></div>`, { wide: true });
+  const draw = () => {
+    const list = data.questions.filter(q => q.category === cat);
+    const avail = data.questions.filter(q => !q.hidden).length;
+    $('#rqCount', m.el).textContent = `${avail} question${avail > 1 ? 's' : ''} disponible${avail > 1 ? 's' : ''} sur ${data.questions.length}. Une question masquée n’est jamais tirée.`;
+    $('#rqTabs', m.el).innerHTML = data.categories.map(c => `<button class="chip rs-cat${c.key === cat ? ' on' : ''}" data-k="${c.key}">${esc(c.label)} (${data.questions.filter(q => q.category === c.key).length})</button>`).join('');
+    $('#rqList', m.el).innerHTML = list.map(q => `<li data-id="${esc(q.id)}"><label class="row small" style="gap:6px;flex:1"><input type="checkbox" data-do="hide" ${q.hidden ? 'checked' : ''}> <span${q.hidden ? ' class="muted"' : ''}>${esc(q.text)}</span></label>
+      ${q.custom ? `<span class="chip">à vous</span><button class="btn link" data-do="del" aria-label="Supprimer la question" title="Supprimer la question">${ico('x')}</button>` : ''}</li>`).join('') || '<li class="muted small">Aucune question.</li>';
+    $$('[data-k]', m.el).forEach(b => b.addEventListener('click', () => { cat = b.dataset.k; draw(); }));
+    $$('li[data-id]', m.el).forEach(li => {
+      const id = li.dataset.id, q = data.questions.find(x => x.id === id);
+      $('[data-do="hide"]', li).addEventListener('change', e => run(async () => { await api('PUT', `/retro/questions/${id}`, { hidden: e.target.checked }); q.hidden = e.target.checked; draw(); }));
+      $('[data-do="del"]', li)?.addEventListener('click', () => run(async () => { await api('DELETE', `/retro/questions/${id}`); data.questions = data.questions.filter(x => x.id !== id); draw(); }));
+    });
+  };
+  $('#rqAdd', m.el).addEventListener('submit', e => {
+    e.preventDefault();
+    const text = e.target.elements.text.value.trim();
+    if (!text) return;
+    run(async () => { const q = await api('POST', '/retro/questions', { text, category: cat }); data.questions.push({ ...q, custom: true, hidden: false }); e.target.reset(); draw(); });
+  });
+  draw();
 }
 
 async function retroTemplatesModal() {
@@ -201,7 +258,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
   const work = JSON.parse(JSON.stringify(steps)), look = { theme: rsTheme(theme), bgImage: bgImage || '' };
   let m;
   const stepHTML = (s, i) => `<div class="rs-ed-step" data-i="${i}">
-    <div class="rs-ed-head"><span class="chip">${i + 1}. ${RS_KINDS[s.kind]}</span>
+    <div class="rs-ed-head"><span class="chip">${i + 1}. ${s.kind === 'draw' && s.draw === 'icebreaker' ? RS_KINDS.icebreaker : RS_KINDS[s.kind]}</span>
       <input type="text" data-f="icon" class="rs-icon-in" value="${esc(s.icon || '')}" maxlength="8" placeholder="🙂" aria-label="Pictogramme (émoji)" title="Pictogramme (émoji)">
       <input type="text" data-f="title" value="${esc(s.title)}" maxlength="100" placeholder="Titre de l’étape" aria-label="Titre de l’étape">
       <label class="rs-min"><input type="number" data-f="minutes" min="0" max="180" value="${s.minutes}" aria-label="Durée en minutes"> min</label>
@@ -209,7 +266,10 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
       <button class="btn link" data-do="del" aria-label="Supprimer l’étape" title="Supprimer l’étape">${ico('x')}</button></span></div>
     <div class="rs-ed-body">
       ${s.kind === 'data' ? `<label class="field"><span>Diapo affichée</span><select data-f="slide">${Object.entries(RS_SLIDES).map(([k, l]) => `<option value="${k}" ${s.slide === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
-      ${s.kind === 'draw' ? `<label class="field"><span>Que tirer au sort ?</span><select data-f="draw"><option value="question" ${s.draw === 'question' ? 'selected' : ''}>Une question (brise-glace)</option><option value="member" ${s.draw === 'member' ? 'selected' : ''}>Un membre de l’équipe (qui commence ?)</option></select></label>
+      ${s.kind === 'draw' ? `<label class="field"><span>Que tirer au sort ?</span><select data-f="draw"><option value="icebreaker" ${s.draw === 'icebreaker' ? 'selected' : ''}>Ice-breaker : une question du pool de l’équipe</option><option value="question" ${s.draw === 'question' ? 'selected' : ''}>Une question de ma liste</option><option value="member" ${s.draw === 'member' ? 'selected' : ''}>Un membre de l’équipe (qui commence ?)</option></select></label>
+        ${s.draw === 'icebreaker' ? `<div class="field"><span>Catégories de questions (aucune cochée : toutes)</span><div class="rs-ed-cats">${Object.entries(RS_QCATS).map(([k, l]) => `<label class="row small" style="gap:4px"><input type="checkbox" data-f="cat" value="${k}" ${(s.categories || []).includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
+          <div class="row" style="align-items:flex-end"><label class="field" style="margin:0"><span>Temps de réponse (secondes)</span><input type="number" data-f="seconds" min="10" max="120" value="${s.seconds || 30}" style="width:90px"></label>
+            <button class="btn link" type="button" data-do="questions">Gérer les questions du brise-glace</button></div>` : ''}
         ${s.draw === 'question' ? `<label class="field"><span>Questions (une par ligne)</span><textarea data-f="questions" rows="${Math.min(8, Math.max(3, (s.questions || []).length))}">${esc((s.questions || []).join('\n'))}</textarea></label>` : ''}` : ''}
       ${s.kind === 'board' ? `<div class="row" style="align-items:flex-end"><label class="field" style="margin:0"><span>Décor</span><select data-f="scene">${Object.entries(RS_SCENES).map(([k, l]) => `<option value="${k}" ${s.scene === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         ${s.scene === 'custom' ? `<div class="rs-img"><span class="rs-img-prev" ${s.bgImage ? `style="background-image:url('${esc(s.bgImage)}')"` : 'hidden'}></span><label class="btn small">${ico('plus')}Choisir l’image<input type="file" data-f="boardimg" accept="image/png,image/jpeg,image/webp" hidden></label></div>` : ''}</div>` : ''}
@@ -220,7 +280,10 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
   const read = () => $$('.rs-ed-step', m.el).forEach(el => {
     const s = work[Number(el.dataset.i)], f = k => $(`[data-f="${k}"]`, el);
     s.title = f('title').value; s.minutes = Number(f('minutes').value) || 0; s.text = f('text').value; s.icon = f('icon').value.trim();
-    if (s.kind === 'draw') { s.draw = f('draw').value; if (s.draw === 'question') s.questions = f('questions') ? f('questions').value.split('\n').map(q => q.trim()).filter(Boolean) : (s.questions || []); }
+    if (s.kind === 'draw' && f('draw').value === 'icebreaker') {
+      s.draw = 'icebreaker';
+      if (f('seconds')) { s.categories = $$('[data-f="cat"]', el).filter(c => c.checked).map(c => c.value); s.seconds = Math.min(120, Math.max(10, Number(f('seconds').value) || 30)); }   // absent juste après un changement de type de tirage
+    } else if (s.kind === 'draw') { s.draw = f('draw').value; if (s.draw === 'question') s.questions = f('questions') ? f('questions').value.split('\n').map(q => q.trim()).filter(Boolean) : (s.questions || []); }
     if (s.kind === 'data') s.slide = f('slide').value;
     if (s.kind === 'board') s.scene = f('scene').value;
     if (s.kind === 'postits' || s.kind === 'board') {
@@ -236,6 +299,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
       $$('[data-do]', el).forEach(b => b.addEventListener('click', () => {
         read();
         const k = b.dataset.do;
+        if (k === 'questions') return void retroQuestionsModal();
         if (k === 'coladd') work[i].columns.push({ id: '', emoji: '', label: 'Nouvelle colonne', color: '' });
         else if (k === 'coldel') work[i].columns.splice(Number(b.closest('.rs-colrow').dataset.j), 1);
         else if (k === 'del') work.splice(i, 1);
@@ -244,7 +308,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
       }));
       $('[data-f="scene"]', el)?.addEventListener('change', () => { read(); draw(); });
       $('[data-f="boardimg"]', el)?.addEventListener('change', e => run(async () => { const f = e.target.files[0]; if (!f) return; read(); work[i].bgImage = await rsReadImage(f); draw(); }));
-      $('[data-f="draw"]', el)?.addEventListener('change', () => { read(); if (work[i].draw === 'question' && !(work[i].questions || []).length) work[i].questions = [...RS_NEW.draw.questions]; draw(); });
+      $('[data-f="draw"]', el)?.addEventListener('change', () => { read(); if (work[i].draw === 'question' && !(work[i].questions || []).length) work[i].questions = [...RS_NEW.draw.questions]; if (work[i].draw === 'icebreaker') { work[i].categories = work[i].categories || []; work[i].seconds = work[i].seconds || 30; } draw(); });
       $$('[data-f="minutes"]', el).forEach(inp => inp.addEventListener('input', () => { read(); $('#rsTotal', m.el).textContent = `${plural(work.length, 'étape')} · ${rsMinutes(work)} min`; }));
     });
   };
@@ -269,7 +333,7 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
 
 /* ----------------------------- Diaporama d'animation ----------------------------- */
 
-const RS = { s: null, cur: null, ctx: null, i: 0, secs: 0, running: false, tick: null, sort: false, author: '', touched: false, el: null, focus: '',
+const RS = { pop: '', s: null, cur: null, ctx: null, i: 0, secs: 0, running: false, tick: null, sort: false, author: '', touched: false, el: null, focus: '',
   closed: new Set(), drawn: {}, anim: false, rolling: false, audio: null };
 const rsReduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rsSound = () => pref('retroSon', '1') === '1';
@@ -278,7 +342,8 @@ const RING = 2 * Math.PI * 19;   // circonférence de l'anneau du minuteur (rayo
 function retroStage(session, cur) {
   if (RS.el) return;
   Object.assign(RS, { s: session, cur, ctx: S.retroCtx || { cur, ps: [], rows: [], objRows: [], isCurrentSprint: false, goal: '' }, i: 0, running: false, sort: false, touched: false, focus: '',
-    closed: new Set(), drawn: {}, anim: false, rolling: false });
+    closed: new Set(), drawn: {}, anim: false, rolling: false, pick: '', ice: {}, resp: 0 });
+  session.checkins = session.checkins || {}; session.roti = session.roti || {};
   RS.secs = (session.steps[0].minutes || 0) * 60;
   RS.el = document.createElement('div');
   RS.el.setAttribute('role', 'dialog');
@@ -292,13 +357,14 @@ function retroStage(session, cur) {
     rsTimerText();
     if (RS.secs === 0 && rsSound()) rsBeep();
   }, 1000);
+  RS.tickResp = setInterval(rsRespTick, 1000);
   if (RS.el.requestFullscreen) RS.el.requestFullscreen().catch(() => {});
   rsRender();
 }
 
 async function retroStageClose() {
   if (!RS.el) return;
-  clearInterval(RS.tick);
+  clearInterval(RS.tick); clearInterval(RS.tickResp);
   document.removeEventListener('keydown', rsKey);
   RS.el.remove(); RS.el = null;
   document.body.classList.remove('rs-open');
@@ -321,11 +387,10 @@ function rsKey(e) {
 function rsGo(d) {
   const j = RS.i + d, n = RS.s.steps.length;
   if (j < 0 || j >= n || RS.rolling) return;
-  RS.i = j; RS.running = false; RS.secs = (RS.s.steps[j].minutes || 0) * 60; RS.anim = d;
+  RS.i = j; RS.running = false; RS.resp = 0; RS.pick = ''; RS.secs = (RS.s.steps[j].minutes || 0) * 60; RS.anim = d;
   rsRender();
-  if (j === n - 1 && n > 1 && d > 0) rsConfetti();   // dernière étape : on fête la fin de la rétro
 }
-function rsToggleTimer() { RS.running = !RS.running; rsAudio(); const b = $('#rsPlay', RS.el); if (b) b.textContent = RS.running ? '⏸' : '▶'; }
+function rsToggleTimer() { RS.running = !RS.running; rsAudio(); const b = $('#rsPlay', RS.el); if (b) b.innerHTML = ico(RS.running ? 'pause' : 'play'); }
 
 // Minuteur : anneau qui se vide (orange sous 25 %, rouge au dépassement) et temps restant.
 function rsTimerText() {
@@ -430,11 +495,11 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
 function rsNoteHTML(n, st, win) {
   const closed = RS.closed.has(st.id), react = n.reactions || {}, free = st.kind === 'board';
   const col = free ? st.columns.find(c => c.id === n.col) || st.columns[0] : null;
-  return `<div class="rs-note${win ? ' win' : ''}${free ? ` rs-bnote pc-${rsColorOf(st, col)}` : ''}" data-note="${esc(n.id)}" style="--tilt:${(parseInt(n.id.slice(0, 2), 16) % 5 - 2) * 0.7}deg${free ? `;left:${n.x ?? 10}%;top:${n.y ?? 10}%` : ''}">${win ? '<span class="rs-trophy" title="Le plus voté">🏆</span>' : ''}<div class="rs-note-text">${esc(n.text)}</div>
-    <div class="rs-reacts">${Object.entries(react).map(([e, k]) => `<button class="rs-chip" data-do="unreact" data-e="${e}" title="Retirer une réaction" aria-label="Retirer une réaction ${e}">${e} ${k}</button>`).join('')}
+  return `<div class="rs-note${win ? ' win' : ''}${free ? ` rs-bnote pc-${rsColorOf(st, col)}` : ''}" data-note="${esc(n.id)}" style="--tilt:${(parseInt(n.id.slice(0, 2), 16) % 5 - 2) * 0.45}deg${free ? `;left:${n.x ?? 10}%;top:${n.y ?? 10}%` : ''}">${win ? '<span class="rs-best">Le plus voté</span>' : ''}<div class="rs-note-text">${esc(n.text)}</div>
+    <div class="rs-reacts">${Object.entries(react).map(([e, k]) => `<button class="rs-chip${RS.pop === n.id + e ? ' pop' : ''}" data-do="unreact" data-e="${e}" title="Retirer une réaction" aria-label="Retirer une réaction ${e}">${e} ${k}</button>`).join('')}
       <span class="rs-palette">${RS_REACTS.map(e => `<button data-do="react" data-e="${e}" aria-label="Réagir ${e}">${e}</button>`).join('')}</span></div>
     <div class="rs-note-meta">${n.author ? `<span class="small">${esc(n.author)}</span>` : ''}<span class="spacer"></span>
-      ${st.vote ? `<span class="rs-votes">${closed ? '' : '<button class="btn small" data-do="unvote" aria-label="Retirer un vote">−</button>'}<b>${n.votes}</b>${closed ? ' <span class="small">vote' + (n.votes > 1 ? 's' : '') + '</span>' : '<button class="btn small" data-do="vote" aria-label="Ajouter un vote">+</button>'}</span>` : ''}
+      ${st.vote ? `<span class="rs-votes">${closed ? '' : '<button class="btn small" data-do="unvote" aria-label="Retirer un vote">−</button>'}<span class="rs-dotsv" role="img" aria-label="${plural(n.votes, 'vote')}" title="${plural(n.votes, 'vote')}">${n.votes ? Array.from({ length: Math.min(n.votes, 10) }, () => '<i></i>').join('') + (n.votes > 10 ? `<small>+${n.votes - 10}</small>` : '') : '<i class="e"></i>'}</span>${closed ? '' : '<button class="btn small" data-do="vote" aria-label="Ajouter un vote">+</button>'}</span>` : ''}
       ${st.columns.length > 1 ? '<button class="btn link small" data-do="move" title="Déplacer dans la colonne suivante" aria-label="Déplacer dans la colonne suivante">⇥</button>' : ''}
       <button class="btn link small" data-do="del" title="Supprimer le post-it" aria-label="Supprimer le post-it">${ico('x')}</button></div></div>`;
 }
@@ -447,7 +512,7 @@ function rsPostitsHTML(st) {
   return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
     <div class="rs-tools"><span class="muted">${plural(notes.length, 'post-it')}${st.vote ? ` · ${closed ? 'vote clos' : plural(st.votes, 'vote') + ' par personne'}` : ''}</span>
       <span class="row" style="gap:12px">${st.vote ? `${closed ? '' : `<label class="row small" style="gap:6px"><input type="checkbox" id="rsSort" ${RS.sort ? 'checked' : ''}> Trier par votes</label>`}
-        <button class="btn ${closed ? '' : 'primary'}" id="rsCloseVote">${closed ? 'Rouvrir le vote' : '🏁 Clore le vote'}</button>` : ''}</span></div>
+        <button class="btn ${closed ? '' : 'primary'}" id="rsCloseVote">${closed ? 'Rouvrir le vote' : ico('flag') + 'Clore le vote'}</button>` : ''}</span></div>
     <div class="rs-cols" style="--n:${st.columns.length}">${st.columns.map(c => `<section class="rs-col pc-${rsColorOf(st, c)}" data-col="${esc(c.id)}">
       <h3>${c.emoji ? `<span class="rs-emoji">${esc(c.emoji)}</span> ` : ''}${esc(c.label)} <span class="count">${notes.filter(n => n.col === c.id).length}</span></h3>
       <div class="rs-notes">${sorted(notes.filter(n => n.col === c.id)).map(n => rsNoteHTML(n, st, closed && max > 0 && n.votes === max)).join('')}</div>
@@ -494,7 +559,7 @@ function rsBoardHTML(st) {
         <input type="text" name="text" maxlength="300" placeholder="Nouveau post-it…" autocomplete="off" aria-label="Nouveau post-it">
         <input type="text" name="author" maxlength="60" placeholder="Qui ?" value="${esc(RS.author)}" aria-label="Auteur du post-it" class="rs-author"><button class="btn primary">${ico('plus')}</button></form>
       <span class="row" style="gap:12px"><span class="muted">${plural(notes.length, 'post-it')}${st.vote ? ` · ${closed ? 'vote clos' : plural(st.votes, 'vote') + ' par personne'}` : ''}</span>
-        ${st.vote ? `<button class="btn ${closed ? '' : 'primary'}" id="rsCloseVote">${closed ? 'Rouvrir le vote' : '🏁 Clore le vote'}</button>` : ''}</span></div>
+        ${st.vote ? `<button class="btn ${closed ? '' : 'primary'}" id="rsCloseVote">${closed ? 'Rouvrir le vote' : ico('flag') + 'Clore le vote'}</button>` : ''}</span></div>
     <div class="rs-board" id="rsBoard">${scene}${notes.map(n => rsNoteHTML(n, st, closed && max > 0 && n.votes === max)).join('')}</div>
     <p class="muted small" style="text-align:center;margin:6px 0 0">Glissez les post-its pour les placer sur le décor.</p>`;
 }
@@ -523,6 +588,119 @@ function rsDragNote(div, note, api2) {
 }
 
 // Tirage au sort : une question de brise-glace ou un membre de l'équipe, sans répétition tant que la liste n'est pas épuisée.
+// ---- Check-in : chacun donne sa météo du moment (le Scrum Master pointe : un membre, puis sa météo) ----
+const rsMembers = () => (active().members || []).filter(m => m.active !== false).map(m => m.name);
+const rsInitials = n => String(n).trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+function rsCheckinHTML(st) {
+  const members = rsMembers(), answers = RS.s.checkins[st.id] || {}, pending = members.filter(m => !answers[m]), done = Object.keys(answers).length;
+  const hint = st.text ? `<p class="rs-hint" style="text-align:center">${rsBr(st.text)}</p>` : '';
+  if (!members.length && !done) return `${hint}<p class="muted" style="text-align:center">Aucun membre actif dans l’équipe.</p>`;
+  return `${hint}<div class="rs-wx-row">${ORDER.map(k => {
+    const who = Object.entries(answers).filter(([, w]) => w === k).map(([n]) => n);
+    return `<div class="rs-wx${RS.pick ? ' ready' : ''}" data-w="${k}" role="button" tabindex="0" aria-label="${W[k].l}${RS.pick ? ` pour ${esc(RS.pick)}` : ''}"><span class="rs-wx-i" aria-hidden="true">${W[k].i}</span><b>${W[k].l}</b><small>${esc(W[k].perso)}</small>
+      <span class="rs-wx-who">${who.map(n => `<span class="rs-av" data-unset="${esc(n)}" role="button" tabindex="0" title="Retirer la réponse de ${esc(n)}" aria-label="Retirer la réponse de ${esc(n)}">${esc(rsInitials(n))}</span>`).join('')}</span></div>`;
+  }).join('')}</div>
+    <div class="rs-tray"><span class="muted">${pending.length ? 'Choisissez un membre, puis sa météo :' : 'Tout le monde a répondu.'}</span>
+      ${pending.map(n => `<button class="chip rs-pick${RS.pick === n ? ' on' : ''}" data-pick="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+    <p class="muted small" style="text-align:center">${done} sur ${Math.max(members.length, done)} pointé${done > 1 ? 's' : ''}</p>`;
+}
+
+// ---- ROTI : « cette rétro valait-elle le temps passé ? » Un vote de 1 à 5 par personne présente (celles du check-in, sinon l'équipe) ;
+// le Scrum Master choisit la personne, puis sa note. L'histogramme est anonyme, la liste montre qui a voté et qui reste à voter. ----
+const RS_ROTI = ['Temps perdu', 'Peu utile', 'Correct', 'Utile', 'À refaire'];
+function rsRotiPresent() {
+  const names = new Set();
+  RS.s.steps.filter(x => x.kind === 'checkin').forEach(c => Object.keys(RS.s.checkins[c.id] || {}).forEach(n => names.add(n)));
+  return names.size ? [...names] : rsMembers();
+}
+function rsRotiHTML(st) {
+  let votes = RS.s.roti[st.id] || {};
+  if ('1' in votes && '5' in votes) votes = {};   // ancien format par comptage
+  const present = rsRotiPresent(), pending = present.filter(n => !votes[n]), total = Object.keys(votes).length, ks = [1, 2, 3, 4, 5];
+  const counts = Object.fromEntries(ks.map(k => [k, Object.values(votes).filter(v => v === k).length]));
+  const avg = total ? Object.values(votes).reduce((n, v) => n + v, 0) / total : null, max = Math.max(1, ...ks.map(k => counts[k]));
+  if (!present.length && !total) return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<p class="muted" style="text-align:center">Aucune personne présente : faites d’abord le check-in.</p>`;
+  return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
+    <div class="rs-roti">${ks.map(k => `<div class="rs-rcol${counts[k] && counts[k] === max ? ' top' : ''}"><b class="rs-rn">${counts[k]}</b>
+      <div class="rs-rbar"><i style="height:${Math.round((counts[k] / max) * 100)}%"></i></div>
+      <button class="btn rs-rscorebtn${RS.pick ? ' primary' : ''}" data-roti="${k}" ${RS.pick ? '' : 'disabled'} aria-label="Note ${k}${RS.pick ? ` pour ${esc(RS.pick)}` : ''}">${k}</button>
+      <small class="muted">${RS_ROTI[k - 1]}</small></div>`).join('')}</div>
+    <p class="rs-rscore">${avg == null ? '<span class="muted">Aucun vote pour l’instant.</span>' : `<b>${fmtAvg(avg)}</b> <span class="muted">/ 5</span>`}</p>
+    <div class="rs-rwho">
+      <div class="rs-tray"><span class="muted">${pending.length ? 'Reste à voter · choisissez une personne, puis sa note :' : 'Tout le monde a voté.'}</span>
+        ${pending.map(n => `<button class="chip rs-pick${RS.pick === n ? ' on' : ''}" data-pick="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+      <div class="rs-tray"><span class="muted">${total} sur ${Math.max(present.length, total)} ont voté :</span>
+        ${Object.keys(votes).map(n => `<button class="chip rs-voted" data-unvote="${esc(n)}" title="Retirer le vote de ${esc(n)}" aria-label="Retirer le vote de ${esc(n)}">${ico('check')}${esc(n)}</button>`).join('') || '<span class="muted small">personne pour l’instant</span>'}</div></div>`;
+}
+
+// ---- Résumé de clôture : ce que la séance a produit (météo du jour, idées votées, actions, ROTI, questions posées) ----
+function rsSummaryData() {
+  const s = RS.s, notes = s.notes, votes = notes.reduce((n, x) => n + (x.votes || 0), 0);
+  const colOf = n => { const sp = s.steps.find(x => x.id === n.stepId); const c = sp && sp.columns && sp.columns.find(x => x.id === n.col); return c ? `${c.emoji || ''} ${c.label}`.trim() : ''; };
+  const top = notes.filter(n => n.votes > 0).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)).slice(0, 5).map(n => ({ text: n.text, col: colOf(n), votes: n.votes }));
+  const weather = {};
+  s.steps.filter(x => x.kind === 'checkin').forEach(c => Object.values(s.checkins[c.id] || {}).forEach(w => { weather[w] = (weather[w] || 0) + 1; }));
+  const rotiStep = s.steps.find(x => x.kind === 'roti'), rv = rotiStep ? Object.values(s.roti[rotiStep.id] || {}).filter(v => typeof v === 'number' && v >= 1 && v <= 5) : [];
+  const roti = rv.length ? { avg: rv.reduce((n, v) => n + v, 0) / rv.length, total: rv.length, counts: [1, 2, 3, 4, 5].map(k => rv.filter(v => v === k).length) } : null;
+  const actions = (active().actions || []).filter(x => x.sprintId === (RS.cur.id || 0) && x.createdAt >= s.createdAt).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  const asked = [...new Set((s.asked || []).map(a => a.text))];
+  return { notes: notes.length, votes, top, weather, roti, actions, asked };
+}
+function rsSummaryText(d) {
+  const L = [`Rétrospective : ${RS.s.name}`, `Sprint : ${RS.cur.name}`, ''];
+  L.push(`${plural(d.notes, 'post-it')}, ${plural(d.votes, 'vote')}, ${plural(d.actions.length, 'action')} décidée${d.actions.length > 1 ? 's' : ''}.`);
+  const w = ORDER.filter(k => d.weather[k]).map(k => `${W[k].i} ${W[k].l} ×${d.weather[k]}`);
+  if (w.length) L.push('', `Météo du jour : ${w.join(', ')}`);
+  if (d.top.length) L.push('', 'Idées les plus votées :', ...d.top.map(t => `- ${t.text}${t.col ? ` (${t.col})` : ''} : ${plural(t.votes, 'vote')}`));
+  L.push('', 'Actions décidées :', ...(d.actions.length ? d.actions.map(x => `- ${x.text}${x.owner ? ` · ${x.owner}` : ''}${x.due ? ` · pour le ${fmtShort(x.due)}` : ''}`) : ['- aucune']));
+  if (d.roti) L.push('', `ROTI : ${fmtAvg(d.roti.avg)} / 5 (${plural(d.roti.total, 'vote')})`);
+  return L.join('\n');
+}
+function rsSummaryHTML(st) {
+  const d = rsSummaryData();
+  const tile = (big, label) => `<div class="rs-stat"><b>${big}</b><span class="muted">${label}</span></div>`;
+  const weather = ORDER.filter(k => d.weather[k]);
+  return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
+    <div class="rs-sum">
+      <section class="rs-acard wide"><header><h3>${esc(RS.s.name)}</h3><span class="muted">${esc(RS.cur.name)}</span></header>
+        <div class="rs-stats">${tile(d.notes, 'post-its')}${tile(d.votes, 'votes')}${tile(d.actions.length, d.actions.length > 1 ? 'actions décidées' : 'action décidée')}${tile(d.roti ? fmtAvg(d.roti.avg) + ' / 5' : '—', 'ROTI')}</div>
+        ${weather.length ? `<div class="rs-sumwx">${weather.map(k => `<span class="chip">${W[k].i} ${esc(W[k].l)} · ${d.weather[k]}</span>`).join('')}</div>` : ''}</section>
+      <section class="rs-acard"><header><h3>Idées les plus votées</h3></header>
+        ${d.top.length ? `<ul class="rs-ideas">${d.top.map(t => `<li><span class="rs-idea-main"><span class="rs-idea-text">${esc(t.text)}</span><span class="rs-idea-meta">${t.col ? `<span class="chip">${esc(t.col)}</span>` : ''}<span class="chip">${plural(t.votes, 'vote')}</span></span></span></li>`).join('')}</ul>`
+          : `<div class="rs-empty">${ico('idea')}<p>Aucun vote.</p></div>`}</section>
+      <section class="rs-acard main"><header><h3>Actions décidées</h3><span class="rs-acount">${d.actions.length}</span></header>
+        ${d.actions.length ? `<ul class="rs-ideas done">${d.actions.map(x => `<li><span class="rs-idea-main"><span class="rs-idea-text">${ico('check')}${esc(x.text)}</span><span class="rs-idea-meta">${x.owner ? `<span class="chip">${esc(x.owner)}</span>` : ''}${x.due ? `<span class="chip">${ico('sprint')}pour le ${fmtShort(x.due)}</span>` : ''}</span></span></li>`).join('')}</ul>`
+          : `<div class="rs-empty">${ico('check')}<p>Aucune action décidée.</p></div>`}</section>
+      ${d.asked.length ? `<section class="rs-acard wide"><header><h3>Brise-glace</h3></header><ul class="rs-asked">${d.asked.map(q => `<li>${esc(q)}</li>`).join('')}</ul></section>` : ''}
+    </div>
+    <div class="row" style="justify-content:center;margin-top:14px"><button class="btn big" id="rsCopySum">${ico('copy')}Copier le résumé</button></div>`;
+}
+
+// ---- Ice-breaker : une question tirée dans le pool de l'équipe, puis la personne qui répond ----
+const RS_QCATS = { culture: 'Culture générale', fun: 'Fun', humour: 'Humour', equipe: 'Équipe', sprint: 'Sprint', connaitre: 'Pour se connaître' };   // même clés que server/retro-questions.js
+const rsIce = st => (RS.ice[st.id] = RS.ice[st.id] || { q: null, cats: null, used: [], who: '', msg: '' });
+const rsIceCats = (st, ice) => ice.cats || st.categories || [];
+function rsRespText() { const a = Math.max(0, RS.resp); return `${Math.floor(a / 60)}:${String(a % 60).padStart(2, '0')}`; }
+function rsRespTick() {
+  if (!RS.el || RS.resp <= 0) return;
+  RS.resp--;
+  const e = $('#rsResp', RS.el);
+  if (e) e.textContent = rsRespText();
+  if (RS.resp === 0 && rsSound()) rsBeep();
+}
+function rsIcebreakerHTML(st) {
+  const ice = rsIce(st), cats = rsIceCats(st, ice), members = rsMembers();
+  return `${st.text ? `<p class="rs-hint" style="text-align:center">${rsBr(st.text)}</p>` : ''}
+    <div class="rs-ice">
+      <div class="rs-ice-cats" role="group" aria-label="Catégories de questions">${Object.entries(RS_QCATS).map(([k, l]) => `<button class="chip rs-cat${!cats.length || cats.includes(k) ? ' on' : ''}" data-cat="${k}" aria-pressed="${!cats.length || cats.includes(k)}">${l}</button>`).join('')}</div>
+      <div class="rs-qcard" id="rsQCard" aria-live="polite">${ice.q ? esc(ice.q.text) : '<span>Prêts ? Tirez une question !</span>'}</div>
+      ${ice.msg ? `<p class="muted" style="text-align:center">${esc(ice.msg)}</p>` : ice.q ? `<p class="muted small" style="text-align:center">${RS_QCATS[ice.q.category] || ''}</p>` : ''}
+      ${ice.who ? `<div class="rs-turn"><span class="rs-av big">${esc(rsInitials(ice.who))}</span><span>C’est à <b>${esc(ice.who)}</b> de répondre · <b id="rsResp">${rsRespText()}</b></span></div>` : ''}
+      <div class="row" style="justify-content:center;gap:10px"><button class="btn primary big" id="rsIceQ">${ico('dice')}${ice.q ? 'Question suivante' : 'Tirer une question'}</button>
+        <button class="btn big" id="rsIceWho" ${members.length ? '' : 'disabled'}>${ico('target')}Personne suivante</button></div>
+      <p class="muted small" style="text-align:center">${members.length ? `${ice.used.length} sur ${members.length} ont répondu` : 'Aucun membre actif dans l’équipe.'}</p></div>`;
+}
+
 function rsDrawItems(st) {
   return st.draw === 'member' ? (active().members || []).filter(m => m.active !== false).map(m => m.name) : (st.questions || []);
 }
@@ -530,7 +708,7 @@ function rsDrawHTML(st) {
   const d = RS.drawn[st.id] || { current: '', used: [] }, items = rsDrawItems(st), member = st.draw === 'member';
   return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
     <div class="rs-draw"><div class="rs-draw-card" id="rsDrawCard" aria-live="polite">${d.current ? esc(d.current) : `<span class="muted">${member ? 'Qui commence ?' : 'Prêts ? Tirez une question !'}</span>`}</div>
-      ${items.length ? `<div class="row" style="justify-content:center;gap:10px"><button class="btn primary big" id="rsDraw">${member ? '🎯 Tirer un membre' : '🎲 Tirer une question'}</button>
+      ${items.length ? `<div class="row" style="justify-content:center;gap:10px"><button class="btn primary big" id="rsDraw">${member ? `${ico('target')}Tirer un membre` : `${ico('dice')}Tirer une question`}</button>
         ${d.used.length ? '<button class="btn" id="rsDrawReset">Remettre à zéro</button>' : ''}</div>
         <p class="muted small" style="text-align:center">${d.used.length} / ${items.length} ${member ? 'déjà tiré(s)' : 'déjà tirée(s)'}</p>
         ${member && d.used.length ? `<div class="rs-drawn">${d.used.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>` : ''}`
@@ -544,7 +722,7 @@ function rsDoDraw(st) {
   const pool = items.filter(x => !d.used.includes(x));
   const pick = pool[Math.floor(Math.random() * pool.length)];
   const card = $('#rsDrawCard', RS.el);
-  const done = () => { RS.rolling = false; d.current = pick; d.used.push(pick); rsRender(); rsConfetti(); };
+  const done = () => { RS.rolling = false; d.current = pick; d.used.push(pick); rsRender(); };
   if (rsReduced() || !card) return done();
   RS.rolling = true; rsAudio();
   card.classList.add('rolling');
@@ -559,39 +737,51 @@ function rsActionsHTML(st) {
   const ideas = RS.s.notes.filter(n => !n.actionId).sort((a, b) => b.votes - a.votes || (a.createdAt < b.createdAt ? -1 : 1)).slice(0, 8);
   const colOf = n => { const sp = RS.s.steps.find(x => x.id === n.stepId); const c = sp && sp.columns.find(x => x.id === n.col); return c ? `${c.emoji || ''} ${c.label}`.trim() : ''; };
   const mine = (active().actions || []).filter(x => x.sprintId === (RS.cur.id || 0) && x.createdAt >= RS.s.createdAt).sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  const dueOf = x => x.due ? `<span class="chip">${ico('sprint')}pour le ${fmtShort(x.due)}</span>` : '';
   return `${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}
     <div class="rs-actions">
-      <section><h3>Idées de l’atelier <span class="muted small">(les plus votées d’abord)</span></h3>
-        ${ideas.length ? `<ul class="rs-ideas">${ideas.map(n => `<li data-note="${esc(n.id)}"><span>${esc(n.text)} <span class="muted small">· ${esc(colOf(n))}${n.votes ? ` · ${n.votes} vote${n.votes > 1 ? 's' : ''}` : ''}</span></span>
-          <button class="btn small" data-do="toaction">En faire une action</button></li>`).join('')}</ul>` : '<p class="muted">Aucune idée en attente : saisissez directement l’action ci-contre.</p>'}</section>
-      <section><h3>Actions décidées</h3>
-        <form id="rsAction" class="rs-action-form"><input type="text" name="text" required maxlength="300" placeholder="Nouvelle action…" aria-label="Libellé de l’action">
-          <input type="text" name="owner" maxlength="80" placeholder="Qui ?" aria-label="Responsable"><input type="date" name="due" min="${S.state.today}" aria-label="Échéance"><input type="hidden" name="note">
+      <section class="rs-acard">
+        <header><h3>Idées de l’atelier</h3><span class="rs-acount" aria-label="${plural(ideas.length, 'idée')}">${ideas.length}</span></header>
+        <p class="rs-asub">Les plus votées d’abord</p>
+        ${ideas.length ? `<ul class="rs-ideas">${ideas.map(n => `<li data-note="${esc(n.id)}"><span class="rs-idea-main"><span class="rs-idea-text">${esc(n.text)}</span>
+          <span class="rs-idea-meta">${colOf(n) ? `<span class="chip">${esc(colOf(n))}</span>` : ''}${n.votes ? `<span class="chip">${plural(n.votes, 'vote')}</span>` : ''}</span></span>
+          <button class="btn small" data-do="toaction">En faire une action</button></li>`).join('')}</ul>`
+          : `<div class="rs-empty">${ico('idea')}<p>Aucune idée en attente.</p><small>Saisissez directement l’action dans la colonne de droite.</small></div>`}</section>
+      <section class="rs-acard main">
+        <header><h3>Actions décidées</h3><span class="rs-acount" aria-label="${plural(mine.length, 'action')}">${mine.length}</span></header>
+        <form id="rsAction" class="rs-action-form"><input type="text" name="text" required maxlength="300" placeholder="Que décidez-vous de faire ?" aria-label="Libellé de l’action">
+          <input type="text" name="owner" maxlength="80" placeholder="Responsable" aria-label="Responsable"><input type="date" name="due" min="${S.state.today}" aria-label="Échéance"><input type="hidden" name="note">
           <button class="btn primary">${ico('plus')}Ajouter</button></form>
-        ${mine.length ? `<ul class="rs-ideas">${mine.map(x => `<li><span>${esc(x.text)}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}${x.due ? ` <span class="muted small">· pour le ${fmtShort(x.due)}</span>` : ''}</span></li>`).join('')}</ul>` : '<p class="muted">Aucune action décidée pendant cette séance.</p>'}</section></div>`;
+        ${mine.length ? `<ul class="rs-ideas done">${mine.map(x => `<li><span class="rs-idea-main"><span class="rs-idea-text">${ico('check')}${esc(x.text)}</span>
+          <span class="rs-idea-meta">${x.owner ? `<span class="chip">${esc(x.owner)}</span>` : ''}${dueOf(x)}</span></span></li>`).join('')}</ul>`
+          : `<div class="rs-empty">${ico('check')}<p>Aucune action décidée pour l’instant.</p><small>Retenez-en peu, concrètes, avec un responsable et une échéance.</small></div>`}</section></div>`;
 }
 
 function rsRender() {
   const s = RS.s, st = s.steps[RS.i], n = s.steps.length;
   const ic = st.icon ? `${esc(st.icon)} ` : '';
+  const left = s.steps.slice(RS.i).reduce((m, x) => m + (x.minutes || 0), 0), nextTitle = RS.i < n - 1 ? `Suite : ${esc(s.steps[RS.i + 1].title)}` : 'Dernière étape';
   const body = st.kind === 'text' ? `<div class="rs-text">${st.icon ? `<div class="rs-bigicon" aria-hidden="true">${esc(st.icon)}</div>` : ''}<h1>${esc(st.title)}</h1><p>${rsBr(st.text)}</p></div>`
     : st.kind === 'data' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${st.text ? `<p class="rs-hint">${rsBr(st.text)}</p>` : ''}<div class="rs-data">${rsSlide(st.slide)}</div>`
     : st.kind === 'postits' ? rsPostitsHTML(st)
     : st.kind === 'board' ? rsBoardHTML(st)
-    : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsDrawHTML(st)}` : rsActionsHTML(st);
+    : st.kind === 'draw' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${st.draw === 'icebreaker' ? rsIcebreakerHTML(st) : rsDrawHTML(st)}`
+    : st.kind === 'checkin' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsCheckinHTML(st)}`
+    : st.kind === 'roti' ? `<h1 class="rs-h1" style="text-align:center">${ic}${esc(st.title)}</h1>${rsRotiHTML(st)}`
+    : st.kind === 'summary' ? `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${rsSummaryHTML(st)}` : `<h1 class="rs-h1">${ic}${esc(st.title)}</h1>${rsActionsHTML(st)}`;
   RS.el.className = `rs th-${rsTheme(s.theme)}${s.bgImage ? ' has-img' : ''}`;
   RS.el.innerHTML = `<div class="rs-bgimg" aria-hidden="true"></div><header class="rs-top">
       <div class="rs-title"><span class="muted">${RS.i + 1} / ${n}</span> <b>${ic}${esc(st.kind === 'text' ? s.name : st.title)}</b></div>
-      <nav class="rs-dots" aria-label="Étapes">${s.steps.map((x, j) => `<button class="${j === RS.i ? 'on' : j < RS.i ? 'past' : ''}" data-go="${j}" title="${esc(x.title)}" aria-label="Étape ${j + 1} : ${esc(x.title)}"></button>`).join('')}</nav>
+      <nav class="rs-steps" aria-label="Étapes">${s.steps.map((x, j) => `<button class="rs-seg${j === RS.i ? ' on' : j < RS.i ? ' past' : ''}" data-go="${j}" title="${esc(x.title)}${x.minutes ? ` · ${x.minutes} min` : ''}" aria-label="Étape ${j + 1} : ${esc(x.title)}" ${j === RS.i ? 'aria-current="step"' : ''}><span>${esc(x.title)}</span>${x.minutes ? `<small>${x.minutes} min</small>` : ''}</button>`).join('')}</nav>
       <div class="rs-timer ${st.minutes ? '' : 'off'}" aria-label="Minuteur"><span class="rs-ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="bg" cx="22" cy="22" r="19"/><circle class="fg" id="rsRing" cx="22" cy="22" r="19" style="stroke-dasharray:${RING}"/></svg><span id="rsTime">0:00</span></span>
-        <button class="btn small" id="rsPlay" aria-label="Démarrer ou mettre en pause">${RS.running ? '⏸' : '▶'}</button><button class="btn small" id="rsReset" title="Remettre la durée prévue" aria-label="Remettre la durée prévue">↺</button><button class="btn small" id="rsPlus" title="Ajouter une minute" aria-label="Ajouter une minute">+1</button>
-        <button class="btn small" id="rsSound" title="${rsSound() ? 'Couper le son de fin de temps' : 'Activer le son de fin de temps'}" aria-label="Son de fin de temps">${rsSound() ? '🔔' : '🔕'}</button></div>
-      <button class="btn" id="rsParty" title="Lancer des confettis" aria-label="Lancer des confettis">🎉</button>
+        <button class="btn small" id="rsPlay" aria-label="Démarrer ou mettre en pause">${ico(RS.running ? 'pause' : 'play')}</button><button class="btn small" id="rsReset" title="Remettre la durée prévue" aria-label="Remettre la durée prévue">${ico('reset')}</button><button class="btn small" id="rsPlus" title="Ajouter une minute" aria-label="Ajouter une minute">+1</button>
+        <button class="btn small" id="rsSound" title="${rsSound() ? 'Couper le son de fin de temps' : 'Activer le son de fin de temps'}" aria-label="Son de fin de temps">${ico(rsSound() ? 'bell' : 'bellOff')}</button></div>
+      <button class="btn" id="rsParty" title="Lancer des confettis" aria-label="Lancer des confettis">${ico('party')}</button>
       <button class="btn" id="rsExit">Terminer</button></header>
-    <main class="rs-body${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
-    <footer class="rs-nav"><button class="btn" id="rsPrev" ${RS.i === 0 ? 'disabled' : ''}>← Précédent</button><span class="muted small">Flèches ← → pour naviguer · Espace : minuteur · Échap : terminer</span>
+    <main class="rs-body${['text', 'draw', 'checkin', 'roti', 'data', 'actions', 'summary'].includes(st.kind) ? ' rs-center' : ''}${RS.anim ? (RS.anim > 0 ? ' rs-in-next' : ' rs-in-prev') : ''}">${body}</main>
+    <footer class="rs-nav"><button class="btn" id="rsPrev" ${RS.i === 0 ? 'disabled' : ''}>← Précédent</button><span class="muted small rs-foot">Séance : ${left} min restantes · ${nextTitle}<br>Flèches ← → · Espace : minuteur · Échap : terminer</span>
       <button class="btn primary" id="rsNext" ${RS.i === n - 1 ? 'disabled' : ''}>Suivant →</button></footer>`;
-  RS.anim = false;
+  RS.anim = false; RS.pop = '';
   if (s.bgImage) $('.rs-bgimg', RS.el).style.backgroundImage = `url("${s.bgImage}")`;
   rsTimerText();
   rsBind(st);
@@ -610,7 +800,60 @@ function rsBind(st) {
   $('#rsReset', el).addEventListener('click', () => { RS.secs = (st.minutes || 0) * 60; rsTimerText(); });
   $('#rsPlus', el).addEventListener('click', () => { RS.secs += 60; rsTimerText(); });
   const sid = RS.s.id, api2 = (m, p, b) => api(m, `/retro/sessions/${sid}${p}`, b);
-  if (st.kind === 'draw') {
+  if (st.kind === 'summary') {
+    $('#rsCopySum', el).addEventListener('click', async e => {
+      const b = e.currentTarget;
+      try { await navigator.clipboard.writeText(rsSummaryText(rsSummaryData())); b.innerHTML = `${ico('check')}Résumé copié`; }
+      catch (err) { b.textContent = 'Copie impossible : sélectionnez le texte à la main'; }
+    });
+  }
+  if (st.kind === 'roti') {
+    const vote = (member, score) => run(async () => {
+      const r = await api2('PUT', '/roti', { stepId: st.id, member, score });
+      RS.s.roti[st.id] = r.roti; RS.pick = ''; rsRender();
+    });
+    $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => { RS.pick = RS.pick === b.dataset.pick ? '' : b.dataset.pick; rsRender(); }));
+    $$('[data-roti]', el).forEach(b => b.addEventListener('click', () => { if (RS.pick) vote(RS.pick, Number(b.dataset.roti)); }));
+    $$('[data-unvote]', el).forEach(b => b.addEventListener('click', () => vote(b.dataset.unvote, 0)));
+  }
+  if (st.kind === 'checkin') {
+    $$('[data-pick]', el).forEach(b => b.addEventListener('click', () => { RS.pick = RS.pick === b.dataset.pick ? '' : b.dataset.pick; rsRender(); }));
+    const setWeather = (member, weather) => run(async () => {
+      const r = await api2('PUT', '/checkin', { stepId: st.id, member, weather });
+      RS.s.checkins[st.id] = r.checkin; RS.pick = ''; rsRender();
+    });
+    const onWx = (b, e) => {
+      const av = e.target.closest('[data-unset]');
+      if (av) return void setWeather(av.dataset.unset, '');
+      if (RS.pick) setWeather(RS.pick, b.dataset.w); else toast('Choisissez d’abord un membre dans la liste.');
+    };
+    $$('.rs-wx', el).forEach(b => {
+      b.addEventListener('click', e => onWx(b, e));
+      b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onWx(b, e); } });
+    });
+  }
+  if (st.kind === 'draw' && st.draw === 'icebreaker') {
+    const ice = rsIce(st);
+    $$('[data-cat]', el).forEach(b => b.addEventListener('click', () => {
+      const all = Object.keys(RS_QCATS), cur = rsIceCats(st, ice).length ? rsIceCats(st, ice) : all, k = b.dataset.cat;
+      const next = cur.includes(k) ? cur.filter(x => x !== k) : [...cur, k];
+      ice.cats = next.length === all.length ? [] : next.length ? next : [];
+      rsRender();
+    }));
+    $('#rsIceQ', el).addEventListener('click', () => run(async () => {
+      try { ice.q = (await api2('POST', '/draw', { categories: rsIceCats(st, ice) })).question; ice.msg = ''; (RS.s.asked = RS.s.asked || []).push({ q: ice.q.id, text: ice.q.text }); }
+      catch (err) { if (!/Aucune question/.test(err.message)) throw err; ice.msg = 'Aucune question disponible : réactivez des questions ou changez de catégorie.'; }
+      rsRender();
+    }));
+    $('#rsIceWho', el).addEventListener('click', () => {
+      const members = rsMembers();
+      if (!members.length) return;
+      if (ice.used.length >= members.length) ice.used = [];
+      const pool = members.filter(m => !ice.used.includes(m));
+      ice.who = pool[Math.floor(Math.random() * pool.length)]; ice.used.push(ice.who);
+      RS.resp = st.seconds || 30; rsAudio(); rsRender();
+    });
+  } else if (st.kind === 'draw') {
     $('#rsDraw', el)?.addEventListener('click', () => rsDoDraw(st));
     $('#rsDrawReset', el)?.addEventListener('click', () => { RS.drawn[st.id] = { current: '', used: [] }; rsRender(); });
   }
@@ -650,7 +893,7 @@ function rsBind(st) {
         const k = b.dataset.do, e = b.dataset.e;
         if (k === 'del') { await api2('DELETE', `/notes/${id}`); RS.s.notes = RS.s.notes.filter(x => x.id !== id); }
         else {
-          const body = k === 'vote' ? { vote: 1 } : k === 'unvote' ? { vote: -1 } : k === 'react' ? { react: e } : k === 'unreact' ? { unreact: e }
+          const body = k === 'vote' ? { vote: 1 } : k === 'unvote' ? { vote: -1 } : k === 'react' ? (RS.pop = id + e, { react: e }) : k === 'unreact' ? { unreact: e }
             : { col: st.columns[(st.columns.findIndex(c => c.id === note.col) + 1) % st.columns.length].id };
           Object.assign(note, await api2('PUT', `/notes/${id}`, body));
         }
@@ -673,7 +916,6 @@ function rsBind(st) {
         S.state = await api('GET', '/state');   // relu sans redessiner la page derrière le diaporama
         RS.touched = true;
         rsRender();
-        rsConfetti();
         toast('Action ajoutée.');
       });
     });
