@@ -15,6 +15,7 @@
 
 const L = require('./logic');
 const { CATEGORIES } = require('./retro-questions');
+const { FORMATS, buildFlow } = require('./retro-formats');
 const { InvalidInput } = require('./suivi');
 
 const trim = v => String(v ?? '').trim();
@@ -33,64 +34,6 @@ const DRAWS = ['question', 'member', 'icebreaker'];
 const CHECKIN_WEATHER = ['soleil', 'nuage', 'brouillard', 'orage'];   // clés de la table W du navigateur
 const MAX_ASKED = 200;
 const MAX_IMAGE = 900000;   // caractères de la data URL ; le navigateur réduit l'image avant l'envoi
-
-const QUESTIONS = [
-  'Quel super-pouvoir aurait aidé l’équipe pendant ce sprint ?',
-  'Si ce sprint était un film, quel serait son titre ?',
-  'Quel est le meilleur moment du sprint ?',
-  'Quelle petite victoire n’a pas été assez fêtée ?',
-  'Un mot pour résumer ce sprint ?',
-  'Qui voulez-vous remercier, et pourquoi ?',
-  'Si ce sprint était une météo, laquelle serait-ce ?',
-  'Qu’avez-vous appris de nouveau ces deux dernières semaines ?',
-];
-
-const col = (label, emoji, color) => ({ id: L.newID(), label, emoji, color });
-
-// Étape de données ou de texte, pour composer les formats prédéfinis.
-const boardStep = (title, text, minutes, scene, columns) => ({ kind: 'board', title, text, minutes, scene, bgImage: '', columns, vote: true, votes: 3, icon: '🗺️' });
-const dataStep = (title, slide, minutes, icon = '📊') => ({ kind: 'data', title, slide, minutes, text: '', icon });
-const textStep = (title, text, minutes, icon = '') => ({ kind: 'text', title, text, minutes, icon });
-const postitsStep = (title, text, minutes, columns, vote = true) => ({ kind: 'postits', title, text, minutes, columns, vote, votes: 3, icon: '📝' });
-const actionsStep = (title, text, minutes) => ({ kind: 'actions', title, text, minutes, icon: '🎯' });
-const drawStep = (title, draw, minutes, icon) => ({ kind: 'draw', title, draw, minutes, text: '', icon, ...(draw === 'question' ? { questions: [...QUESTIONS] } : {}) });
-
-const opening = () => [
-  textStep('Bienvenue', 'Rappel du cadre : on parle de ce qui s’est passé, pas des personnes. Ce qui est dit ici reste ici.', 3, '👋'),
-  drawStep('Brise-glace', 'question', 3, '🎲'),
-  dataStep('Le sprint en chiffres', 'stats', 4),
-  dataStep('Les actions de la dernière rétro', 'lastActions', 5, '✅'),
-];
-const closing = () => [
-  actionsStep('Décider des actions', 'Retenez peu d’actions, concrètes, avec un responsable et une échéance.', 10),
-  textStep('Clôture', 'Un mot chacun sur cette rétro : utile, à améliorer ?', 3, '🎉'),
-];
-
-// Formats prédéfinis. Les identifiants des colonnes et des étapes sont régénérés à chaque copie (voir instantiate).
-const BUILTIN = [
-  { id: 'builtin-ssc', name: 'Start / Stop / Continue', theme: 'jungle', description: 'Le classique : ce qu’on commence, arrête et continue.',
-    steps: () => [...opening(), postitsStep('Collecte', 'Chacun écrit ses post-its : qu’est-ce qu’on devrait commencer, arrêter, continuer ?', 10,
-      [col('Start', '🟢', 'green'), col('Stop', '🔴', 'red'), col('Continue', '🔵', 'blue')]), ...closing()] },
-  { id: 'builtin-msg', name: 'Mad / Sad / Glad', theme: 'cinema', description: 'Pour dire ce qu’on a ressenti pendant le sprint.',
-    steps: () => [...opening(), postitsStep('Collecte', 'Qu’est-ce qui vous a énervé, attristé, réjoui ?', 10,
-      [col('Mad', '😠', 'red'), col('Sad', '😢', 'blue'), col('Glad', '😀', 'yellow')]), ...closing()] },
-  { id: 'builtin-4l', name: '4L', theme: 'espace', description: 'Liked, Learned, Lacked, Longed for.',
-    steps: () => [...opening(), postitsStep('Collecte', 'Qu’avez-vous aimé, appris, manqué, désiré ?', 10,
-      [col('Liked', '❤️', 'pink'), col('Learned', '💡', 'yellow'), col('Lacked', '🕳️', 'purple'), col('Longed for', '✨', 'teal')]), ...closing()] },
-  { id: 'builtin-voilier', name: 'Voilier', theme: 'ocean', description: 'Le vent nous pousse, les ancres nous freinent, les rochers nous menacent.',
-    steps: () => [...opening(), postitsStep('Collecte', 'Qu’est-ce qui nous fait avancer ? Qu’est-ce qui nous freine ? Quels risques voyez-vous devant ?', 12,
-      [col('Vent', '🌬️', 'teal'), col('Ancres', '⚓', 'blue'), col('Rochers', '🪨', 'orange')]), ...closing()] },
-  { id: 'builtin-route', name: 'La route du sprint', theme: 'sobre', description: 'On place les post-its sur la route : ce qui nous a fait avancer, les obstacles, les idées.',
-    steps: () => [...opening(), boardStep('La route du sprint', 'Placez vos post-its sur la route, du départ à l’arrivée.', 12, 'route',
-      [col('Ce qui a fait avancer', '🚀', 'green'), col('Obstacles', '🚧', 'red'), col('Idées', '💡', 'yellow')]), ...closing()] },
-  { id: 'builtin-montagne', name: 'L’ascension', theme: 'sobre', description: 'Le sommet à atteindre, ce qui nous a aidés, ce qui nous a ralentis.',
-    steps: () => [...opening(), boardStep('L’ascension', 'Placez vos post-its sur la montagne : où en est-on, qu’est-ce qui nous porte, qu’est-ce qui nous ralentit ?', 12, 'montagne',
-      [col('Ce qui nous porte', '🧗', 'blue'), col('Ce qui nous ralentit', '🪨', 'orange'), col('Pour le sommet', '🚩', 'purple')]), ...closing()] },
-  { id: 'builtin-meteo', name: 'Météo', theme: 'sobre', description: 'Au diapason de Halo : soleil, nuages, orages.',
-    steps: () => [...opening(), dataStep('La météo de l’équipe', 'trend', 4, '🌦️'), dataStep('Sujets passés par le brouillard ou l’orage', 'journeys', 5, '⛈️'),
-      postitsStep('Collecte', 'Qu’est-ce qui nous a fait du bien, qui a fait de l’ombre, qui a fait de l’orage ?', 10,
-        [col('Soleil', '☀️', 'yellow'), col('Nuages', '☁️', 'blue'), col('Orages', '⛈️', 'purple')]), ...closing()] },
-];
 
 /* ----------------------------- Étapes ----------------------------- */
 
@@ -177,7 +120,13 @@ function cleanImage(v, max = MAX_IMAGE) {
 
 /* ----------------------------- Déroulés ----------------------------- */
 
-const builtinView = () => BUILTIN.map(b => ({ id: b.id, name: b.name, description: b.description, builtin: true, theme: b.theme, bgImage: '', steps: cleanSteps(b.steps()) }));
+// Formats prédéfinis : fil conducteur complet autour de la collecte du format (voir retro-formats.js).
+const formatView = f => {
+  const steps = cleanSteps(buildFlow(f));
+  return { id: f.id, name: f.name, description: f.description, builtin: true, theme: f.theme, bgImage: '', category: f.category, tags: f.tags,
+    minutes: steps.reduce((n, x) => n + x.minutes, 0), columns: f.collect.columns.map(x => ({ ...x })), steps };
+};
+const builtinView = () => FORMATS.map(formatView);
 
 function createTemplate(body, now = L.nowISO()) {
   const name = trim(body.name).slice(0, 80);
@@ -328,8 +277,8 @@ function recordAsked(s, question, now = L.nowISO()) {
 }
 
 module.exports = {
-  KINDS, SLIDES, SCENES, THEMES, COLORS, REACTIONS, QUESTIONS, MAX_STEPS, MAX_COLUMNS,
-  cleanSteps, copySteps, builtinView, findTemplate,
+  KINDS, SLIDES, SCENES, THEMES, COLORS, REACTIONS, MAX_STEPS, MAX_COLUMNS,
+  cleanSteps, copySteps, builtinView, formatView, findTemplate,
   createTemplate, updateTemplate, createSession, updateSession,
   addNote, updateNote, removeNote, cleanImage, setCheckin, recordAsked, CHECKIN_WEATHER,
 };

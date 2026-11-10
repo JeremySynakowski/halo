@@ -98,14 +98,14 @@ test('séance : retirer une étape supprime ses post-its, retirer une colonne le
   assert.throws(() => R.updateSession(s, { name: ' ' }), /nom/);
 });
 
-test('formats prédéfinis : thème, couleurs de colonnes, brise-glace tirant une question', () => {
+test('formats prédéfinis : thème, couleurs de colonnes, ice-breaker piochant dans le pool', () => {
   const all = R.builtinView();
   assert.deepEqual([...new Set(all.map(b => b.theme))].sort(), ['cinema', 'espace', 'jungle', 'ocean', 'sobre']);
   const ssc = all.find(b => b.id === 'builtin-ssc');
   assert.deepEqual(ssc.steps.find(s => s.kind === 'postits').columns.map(c => c.color), ['green', 'red', 'blue']);
   const draw = ssc.steps.find(s => s.kind === 'draw');
-  assert.equal(draw.draw, 'question');
-  assert.ok(draw.questions.length >= 5);
+  assert.equal(draw.draw, 'icebreaker');
+  assert.equal(draw.seconds, 30);
 });
 
 test('tirage au sort : type connu, questions obligatoires pour un tirage de question', () => {
