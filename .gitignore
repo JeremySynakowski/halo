@@ -9,3 +9,6 @@ meteo-equipe-donnees/
 *.xlsx
 !server/test/fixtures/*.xlsx
 !node/node.exe
+
+# Brainstorming (maquettes temporaires)
+.superpowers/
