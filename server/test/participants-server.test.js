@@ -119,3 +119,18 @@ test('des jetons inventés (constructor, __proto__…) sont refusés ; un en-tê
   for (let i = 0; i < 320; i++) if ((await h.call('GET', base + '/state', undefined, 'faux-' + i)).status === 429) limited++;
   assert.ok(limited > 0, 'la limite partagée des requêtes sans identité doit finir par répondre 429');
 });
+
+test('la page et l’API portent les en-têtes de sécurité (CSP, nosniff, pas de Referer)', async t => {
+  const h = await boot(t);
+  for (const p of [`/p/${h.code}/`, `/p/${h.code}/static/participant.js`, `/p/${h.code}/api/meta`, '/p/faux/api/meta']) {
+    const r = await fetch(h.base + p);
+    const csp = r.headers.get('content-security-policy') || '';
+    assert.match(csp, /default-src 'none'/, p);
+    assert.match(csp, /script-src 'self'(;|$)/, p);
+    assert.match(csp, /frame-ancestors 'none'/, p);
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff', p);
+    assert.equal(r.headers.get('referrer-policy'), 'no-referrer', p);
+    assert.equal(r.headers.get('cache-control'), 'no-store', p);
+    await r.arrayBuffer();
+  }
+});

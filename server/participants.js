@@ -16,6 +16,13 @@ const MAX_BODY = 16 * 1024;
 const RATE_MAX = 30, RATE_MS = 10000;
 const RATE_ANON_MAX = 300;   // requêtes sans identité valide (page, meta, join) : un seul compteur partagé, car derrière un tunnel toutes viennent de 127.0.0.1
 const FILES = { 'index.html': 'text/html; charset=utf-8', 'participant.js': 'text/javascript; charset=utf-8', 'participant.css': 'text/css; charset=utf-8' };
+// En-têtes de sécurité de toutes les réponses. Le code de la séance est dans l'URL : pas de Referer. Les `style` en ligne servent à la couleur des post-its.
+const SECURITY = {
+  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cache-Control': 'no-store',
+};
 const sha = v => crypto.createHash('sha256').update(String(v)).digest();
 
 class ParticipantServer {
@@ -38,7 +45,7 @@ class ParticipantServer {
   }
 
   send(res, status, v, type = 'application/json; charset=utf-8') {
-    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    res.writeHead(status, { ...SECURITY, 'Content-Type': type });
     res.end(typeof v === 'string' ? v : JSON.stringify(v));
   }
   notFound(res) { this.send(res, 404, 'introuvable', 'text/plain; charset=utf-8'); }
@@ -72,7 +79,7 @@ class ParticipantServer {
       const name = rel === '' ? 'index.html' : rel.slice(7);
       if (!Object.prototype.hasOwnProperty.call(FILES, name)) return this.notFound(res);
       let data; try { data = fs.readFileSync(path.join(this.webDir, name)); } catch (e) { return this.notFound(res); }
-      res.writeHead(200, { 'Content-Type': FILES[name], 'Cache-Control': 'no-store' });
+      res.writeHead(200, { ...SECURITY, 'Content-Type': FILES[name] });
       return res.end(data);
     }
     const nid = /^api\/notes\/([^/]+)$/.exec(rel);
