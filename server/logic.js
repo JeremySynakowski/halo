@@ -285,10 +285,13 @@ function epicPace(progress, startDate, dueDate, today) {
 
 // Retard d'une epic : { overdue: true } si l'échéance est passée et l'epic pas terminée ; { late: true, ...rythme } si son
 // rythme est en retard (voir epicPace) ; null sinon (pas d'échéance, terminée, dans le rythme ou en avance).
-function epicDelay(progress, pace, dueDate, today) {
+// Si le rythme n'est pas en retard mais que la fin estimée (forecast.endDate) dépasse l'échéance, le retard est signalé
+// avec le nombre de jours ouvrés d'écart : { late: true, dueDate, days, endDate }.
+function epicDelay(progress, pace, dueDate, today, forecast) {
   if (!dueDate || !progress || progress.done >= progress.total) return null;
   if (dueDate < today) return { overdue: true, dueDate };
   if (pace && pace.status === 'late') return { late: true, dueDate, pctTime: pace.pctTime, pctDone: pace.pctDone, unit: pace.unit, lost: pace.lost };
+  if (forecast && forecast.endDate && forecast.endDate > dueDate) return { late: true, dueDate, days: workdaysSince(dueDate, forecast.endDate), endDate: forecast.endDate };
   return null;
 }
 
