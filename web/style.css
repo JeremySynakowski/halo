@@ -961,3 +961,4 @@ body.rs-open { overflow: hidden; }
 
 /* Séance ouverte aux participants (retro-live.js) */
 .warn-box { background: var(--warn-soft); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 10px 12px; margin: 10px 0; }
+.rs-note-text.rl-hidden { font-style: italic; opacity: .65; }

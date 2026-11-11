@@ -13,7 +13,7 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-main { max-width: 640px; margin: 0 auto; padding: 16px; }
+main { max-width: 1000px; margin: 0 auto; padding: 16px; }
 h1 { font-size: 1.3rem; margin: 0 0 4px; }
 h2 { font-size: 1.1rem; margin: 16px 0 8px; }
 .muted { color: var(--muted); }
@@ -36,8 +36,21 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .big button { flex: 1 1 70px; font-size: 1.6rem; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .big button small { font-size: .7rem; }
 .err { background: var(--warn-soft); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
-.note { border-left: 6px solid var(--accent); background: var(--panel); border-radius: 6px; padding: 10px 12px; margin: 8px 0; border-top: 1px solid var(--line); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
-.note .tools { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; white-space: normal; }
+.pc-yellow { --pi: #fff3a3; --pi-head: #f6c945; } .pc-pink { --pi: #ffc9da; --pi-head: #ef6f8e; }
+.pc-blue { --pi: #c4e2ff; --pi-head: #4d9de0; } .pc-green { --pi: #ccf1d5; --pi-head: #4caf7d; }
+.pc-orange { --pi: #ffdcb4; --pi-head: #f28c38; } .pc-purple { --pi: #e0d3fb; --pi-head: #8e6bd8; }
+.pc-red { --pi: #ffcbc7; --pi-head: #e5584f; } .pc-teal { --pi: #bdeee8; --pi-head: #2bb3a3; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; align-items: start; margin-top: 8px; }
+.col { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: grid; gap: 10px; padding: 0 10px 10px; background: var(--panel); }
+.col h3 { margin: 0 -10px; padding: 10px 12px; color: #10131a; background: linear-gradient(135deg, var(--pi-head), color-mix(in srgb, var(--pi-head) 70%, #fff)); font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+.col h3 .count { margin-left: auto; background: rgba(255, 255, 255, .6); border-radius: 999px; min-width: 1.7em; text-align: center; font-size: .85rem; padding: 1px 8px; font-weight: 700; }
+.notes { display: grid; gap: 10px; }
+.note { background: var(--pi, #fff3a3); color: #1f2937; border-radius: 3px 3px 12px 3px; padding: 10px 12px 8px; box-shadow: 2px 4px 8px rgba(0, 0, 0, .22); transform: rotate(var(--tilt, 0deg)); overflow-wrap: anywhere; }
+.note-text.hid { font-style: italic; opacity: .6; }
+.note .tools { display: flex; gap: 8px; margin-top: 8px; align-items: center; justify-content: flex-end; }
+.note .tools button { min-height: 36px; background: rgba(255, 255, 255, .75); color: #1f2937; border-color: rgba(0, 0, 0, .18); }
+.add { display: flex; gap: 6px; }
+.add input { flex: 1; min-width: 0; }
 .who { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .pill { background: var(--accent-soft); border-radius: 999px; padding: 4px 10px; font-size: .9rem; }
 .theme { font-weight: 600; margin-top: 14px; }

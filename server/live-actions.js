@@ -44,16 +44,19 @@ function participantView(s, team, pid) {
       votes: coll ? budgetOf(coll) : 0 } : null,
     checkins: st && st.kind === 'checkin' ? { ...(s.checkins || {})[st.id] } : {},
     roti: st && st.kind === 'roti' ? { ...(s.roti || {})[st.id] } : {},
-    notes: [], themes: [], revealed: false, voteOpen: false, votesLeft: 0,
+    columns: [], notes: [], themes: [], revealed: false, voteOpen: false, votesLeft: 0,
   };
   if (coll) {
     const revealed = !!live.revealed[coll.id], voteOpen = !!live.voteOpen[coll.id];
     const mineOf = n => live.owners[n.id] === pid;
     const ofColl = s.notes.filter(n => n.stepId === coll.id);
     view.revealed = revealed; view.voteOpen = voteOpen;
-    view.notes = ofColl.filter(n => revealed || mineOf(n)).map(n => {
+    // Avant la révélation, aucun texte n'est envoyé : les post-its (les siens comme ceux des autres) apparaissent « masqués » dans leur colonne.
+    view.columns = (coll.columns || []).map(c => ({ id: c.id, label: c.label, emoji: c.emoji || '', color: c.color || '' }));
+    view.notes = ofColl.map(n => {
+      if (!revealed) return { id: n.id, col: n.col, hidden: true, mine: mineOf(n), myVotes: 0 };
       const o = { id: n.id, col: n.col, text: n.text, theme: n.theme || '', mine: mineOf(n), myVotes: (live.votes[pid] || {})[n.id] || 0 };
-      if (revealed && !voteOpen) o.votes = n.votes;   // totaux visibles une fois le vote fermé
+      if (!voteOpen) o.votes = n.votes;   // totaux visibles une fois le vote fermé
       return o;
     });
     view.themes = ((s.themes || {})[coll.id] || []).map(t => ({ id: t.id, name: t.name }));
