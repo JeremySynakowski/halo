@@ -1798,7 +1798,7 @@ async function renderRetroSansPhoto(cur, sprints) {
     { bilan, atelier: retroAnimHTML(cur), suivi: retroSuiviHTML(cur, isCurrent) });
   bindRetroShell(`retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`);
   bindRetroActions(cur);
-  S.retroCtx = { cur, ps: [], rows, objRows: [], isCurrentSprint: isCurrent, goal: meta.goal || '', velocity };
+  S.retroCtx = { cur, ps: [], rows, objRows: [], isCurrentSprint: isCurrent, goal: meta.goal || '', velocity, sprintList: sprints.map(s => ({ id: s.id, name: s.name })) };
   retroAnimFill(cur);
 }
 
@@ -1932,7 +1932,7 @@ async function renderHistory(mode = 'history') {
     $('#main').innerHTML = retroHTML(cur, ps, rows, photos, photoSprints, isCurrentSprint, objRows, sprints);
     bindRetroShell(`retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`);
     bindRetroActions(cur);
-    S.retroCtx = { cur, ps, rows, objRows, isCurrentSprint, goal: isCurrentSprint ? (a.sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean) };
+    S.retroCtx = { cur, ps, rows, objRows, isCurrentSprint, goal: isCurrentSprint ? (a.sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean), sprintList: sprints.map(s => ({ id: s.id, name: s.name })) };
     retroAnimFill(cur);
     return;
   }

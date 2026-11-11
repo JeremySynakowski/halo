@@ -56,3 +56,4 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .theme { font-weight: 600; margin-top: 14px; }
 .wait { text-align: center; padding: 28px 8px; }
 .wait .ico { font-size: 2.5rem; }
+.drawn { font-size: 1.25rem; font-weight: 600; }
