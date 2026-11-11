@@ -1303,7 +1303,7 @@ class App {
 
   liveStep({ params, body }) {
     const s = this.retroSession(this.ctx().t, params.id);
-    V.setLiveStep(s, trim(body.stepId));
+    V.setLiveStep(s, trim(body.stepId), body.shown);
     this.save();
     return this.liveView(s);
   }

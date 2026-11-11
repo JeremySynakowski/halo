@@ -42,6 +42,7 @@ function participantView(s, team, pid) {
     step: st ? { id: st.id, kind: st.kind, title: st.title, text: st.text || '', icon: st.icon || '', minutes: st.minutes || 0,
       columns: (st.columns || []).map(c => ({ id: c.id, label: c.label, emoji: c.emoji || '', color: c.color || '' })),
       votes: coll ? budgetOf(coll) : 0 } : null,
+    shown: st && st.kind === 'draw' ? { q: (live.shown[st.id] || {}).q || '', who: (live.shown[st.id] || {}).who || '' } : { q: '', who: '' },
     checkins: st && st.kind === 'checkin' ? { ...(s.checkins || {})[st.id] } : {},
     roti: st && st.kind === 'roti' ? { ...(s.roti || {})[st.id] } : {},
     columns: [], notes: [], themes: [], revealed: false, voteOpen: false, votesLeft: 0,
@@ -54,7 +55,8 @@ function participantView(s, team, pid) {
     // Avant la révélation, aucun texte n'est envoyé : les post-its (les siens comme ceux des autres) apparaissent « masqués » dans leur colonne.
     view.columns = (coll.columns || []).map(c => ({ id: c.id, label: c.label, emoji: c.emoji || '', color: c.color || '' }));
     view.notes = ofColl.map(n => {
-      if (!revealed) return { id: n.id, col: n.col, hidden: true, mine: mineOf(n), myVotes: 0 };
+      if (!revealed) return mineOf(n) ? { id: n.id, col: n.col, text: n.text, mine: true, myVotes: 0 }   // le sien : il sait ce qu'il a écrit
+        : { id: n.id, col: n.col, hidden: true, mine: false, myVotes: 0 };
       const o = { id: n.id, col: n.col, text: n.text, theme: n.theme || '', mine: mineOf(n), myVotes: (live.votes[pid] || {})[n.id] || 0 };
       if (!voteOpen) o.votes = n.votes;   // totaux visibles une fois le vote fermé
       return o;

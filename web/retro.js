@@ -513,6 +513,26 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
     if (!lines.length) return none('Aucun objectif saisi dans Jira pour ce sprint.');
     return `<ul class="retro-list rs-big-list">${lines.map(l => { const o = objRows.find(x => norm(x.title) === norm(l)); return `<li>${esc(l)} ${o ? achievedChip(o) || '<span class="muted small">en cours</span>' : ''}</li>`; }).join('')}</ul>`;
   }
+  // Story points : fermés, restants, burndown et vélocité comparée aux sprints précédents (valeurs mémorisées à la synchronisation Jira).
+  const pointsBlock = () => {
+    const bd = isCurrentSprint ? active().burndown : null, vels = active().sprintVelocities || {};
+    const closed = bd ? bd.total - bd.remaining : vels[cur.id];
+    if (!bd && closed == null) return '';
+    const f = n => String(n).replace('.', ',');
+    const past = (ctx.sprintList || []).filter(s => s.id && s.id !== cur.id && vels[s.id] != null).sort((p, q) => Number(p.id) - Number(q.id)).slice(-6)
+      .map(s => ({ name: s.name, v: vels[s.id] }));
+    const avg = past.length ? Math.round(10 * past.reduce((n, x) => n + x.v, 0) / past.length) / 10 : null;
+    const bars = [...past, ...(closed != null ? [{ name: cur.name, v: closed, cur: true }] : [])], max = Math.max(1, ...bars.map(x => x.v));
+    const col = light ? '#2f5bd8' : 'var(--accent)', dim = light ? '#9aa5b8' : 'var(--muted)';
+    const cmp = bars.length > 1 ? `<div class="card"><h3>Vélocité comparée aux sprints précédents</h3>
+      <div class="rs-vel" role="img" aria-label="Story points terminés par sprint">${bars.map(x => `<div class="rs-vel-col"><div class="small"><b>${f(x.v)}</b></div><div class="rs-vel-bar" style="height:${Math.max(4, Math.round(110 * x.v / max))}px;background:${x.cur ? col : dim}"></div><div class="muted small">${esc(x.name)}</div></div>`).join('')}</div>
+      ${avg != null ? `<p class="small" style="margin:8px 0 0">Moyenne des ${past.length} sprint(s) précédent(s) : <b>${f(avg)} pts</b>${closed != null ? ` · ce sprint : <b>${f(closed)} pts</b> (${closed >= avg ? '+' : ''}${f(Math.round(10 * (closed - avg)) / 10)})` : ''}</p>` : ''}</div>` : '';
+    return `<div class="summary retro-tiles" style="margin-top:12px">
+      ${tile('Story points fermés', `${f(closed)} <span class="muted small">pts</span>`, bd ? `sur ${bd.total} pts estimés dans le sprint` : 'points terminés (Jira)')}
+      ${bd ? tile('Story points restants', `${f(bd.remaining)} <span class="muted small">pts</span>`, bd.unestimated ? `${bd.unestimated} ticket(s) sans estimation, non comptés` : 'à terminer avant la fin du sprint') : ''}
+      ${past.length ? tile('Vélocité', `${f(closed ?? 0)} <span class="muted small">pts</span>`, avg != null ? `moyenne précédente : ${f(avg)} pts` : '') : ''}</div>
+      ${bd ? `<div class="card" style="margin-top:12px"><h3>Burndown du sprint</h3>${burndownHTML(bd, active().velocity, light)}</div>` : ''}${cmp ? `<div style="margin-top:12px">${cmp}</div>` : ''}`;
+  };
   if (kind === 'stats') {
     if (ps.length) {
       const st = sprintStats(ps, rows), delta = st.avgs.length > 1 ? st.avgs[st.avgs.length - 1].avg - st.avgs[0].avg : null;
@@ -520,11 +540,10 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
         ${tile('Météo de l’équipe', st.mean == null ? '—' : `${W[avgWeather(st.mean)].i} ${fmtAvg(st.mean)} <span class="muted small">/ 4</span>`, st.mean == null ? 'Aucune météo personnelle saisie.' : `moyenne du sprint${delta != null ? ` · ${delta > 0 ? '↗ +' : delta < 0 ? '↘ ' : '→ '}${fmtAvg(delta)}` : ''}`)}
         ${tile('Sujets terminés', `${st.done} <span class="muted small">/ ${st.tracked}</span>`, `${st.tracked ? Math.round((100 * st.done) / st.tracked) : 0} % des sujets suivis`)}
         ${tile('Dates cibles révisées', st.revised, st.revised ? `décalage cumulé : ${st.shift > 0 ? '+' : ''}${st.shift} jour(s)` : 'aucune révision')}
-        ${tile('Alertes levées', st.alerts, `sur ${st.photos} photo(s)`)}</div>`;
+        ${tile('Alertes levées', st.alerts, `sur ${st.photos} photo(s)`)}</div>${pointsBlock()}`;
     }
     const done = rows.filter(s => s.done).length;
-    return rows.length ? `<div class="summary retro-tiles">${tile('Tickets terminés', `${done} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done) / rows.length)} % des tickets du sprint`)}
-      ${ctx.velocity != null ? tile('Vélocité', `${String(ctx.velocity).replace('.', ',')} <span class="muted small">pts</span>`, 'points terminés') : ''}</div>` : none('Aucun ticket enregistré pour ce sprint.');
+    return rows.length ? `<div class="summary retro-tiles">${tile('Tickets terminés', `${done} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done) / rows.length)} % des tickets du sprint`)}</div>${pointsBlock()}` : none('Aucun ticket enregistré pour ce sprint.');
   }
   if (kind === 'trend') return ps.length ? teamTrendSVG(sprintStats(ps).avgs, light) : noPhoto;
   if (kind === 'burndown') return isCurrentSprint ? burndownHTML(active().burndown, active().velocity, light) : none('Le burndown n’est disponible que pour le sprint en cours.');
@@ -809,7 +828,7 @@ function rsDoDraw(st) {
   const pool = items.filter(x => !d.used.includes(x));
   const pick = pool[Math.floor(Math.random() * pool.length)];
   const card = $('#rsDrawCard', RS.el);
-  const done = () => { RS.rolling = false; d.current = pick; d.used.push(pick); rsRender(); };
+  const done = () => { RS.rolling = false; d.current = pick; d.used.push(pick); rsRender(); if (typeof rlPushStep === 'function') rlPushStep(); };
   if (rsReduced() || !card) return done();
   RS.rolling = true; rsAudio();
   card.classList.add('rolling');
@@ -1113,7 +1132,7 @@ function rsBind(st) {
     $('#rsIceQ', el).addEventListener('click', () => run(async () => {
       try { ice.q = (await api2('POST', '/draw', { categories: rsIceCats(st, ice) })).question; ice.msg = ''; (RS.s.asked = RS.s.asked || []).push({ q: ice.q.id, text: ice.q.text }); }
       catch (err) { if (!/Aucune question/.test(err.message)) throw err; ice.msg = 'Aucune question disponible : réactivez des questions ou changez de catégorie.'; }
-      rsRender();
+      rsRender(); if (typeof rlPushStep === 'function') rlPushStep();
     }));
     $('#rsIceWho', el).addEventListener('click', () => {
       const members = rsMembers();
@@ -1121,7 +1140,7 @@ function rsBind(st) {
       if (ice.used.length >= members.length) ice.used = [];
       const pool = members.filter(m => !ice.used.includes(m));
       ice.who = pool[Math.floor(Math.random() * pool.length)]; ice.used.push(ice.who);
-      RS.resp = st.seconds || 30; rsAudio(); rsRender();
+      RS.resp = st.seconds || 30; rsAudio(); rsRender(); if (typeof rlPushStep === 'function') rlPushStep();
     });
   } else if (st.kind === 'draw') {
     $('#rsDraw', el)?.addEventListener('click', () => rsDoDraw(st));

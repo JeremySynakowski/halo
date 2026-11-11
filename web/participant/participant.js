@@ -90,6 +90,7 @@ function render() {
   if (st.kind === 'checkin') body = checkinHTML(s, st);
   else if (st.kind === 'roti') body = rotiHTML(s, st);
   else if ((st.kind === 'postits' || st.kind === 'group') && s.step && (s.notes.length || st.kind === 'postits' || s.revealed || s.themes.length)) body = notesHTML(s, st);
+  else if (st.kind === 'draw' && (s.shown.q || s.shown.who)) body = `<div class="card wait"><div class="ico" aria-hidden="true">${esc(st.icon || '🎲')}</div><h2>${esc(st.title)}</h2>${s.shown.q ? `<p class="drawn">${esc(s.shown.q)}</p>` : ''}${s.shown.who ? `<p>C’est à <strong>${esc(s.shown.who)}</strong></p>` : ''}</div>`;
   else body = `<div class="card wait"><div class="ico" aria-hidden="true">${esc(st.icon || '⏳')}</div><h2>${esc(st.title)}</h2>${st.text ? `<p>${br(st.text)}</p>` : '<p class="muted">Suivez l’animation, rien à faire pour le moment.</p>'}</div>`;
   app.innerHTML = (lostConnection ? `<div class="err" role="alert">${fails >= 5 ? 'La connexion est perdue : la séance est peut-être terminée. Demandez le nouveau lien au Scrum Master.' : 'Connexion perdue, nouvelle tentative…'}</div>` : '') + header(s) + (errorMsg ? `<div class="err" role="alert">${esc(errorMsg)}</div>` : '') + body;
   app.querySelectorAll('[data-col-input]').forEach(i => { i.value = draft[i.dataset.colInput] || ''; });
@@ -119,9 +120,9 @@ function notesHTML(s, st) {
   const cls = c => 'pc-' + (c.color || 'yellow');
   const tilt = n => (parseInt(String(n.id).slice(0, 2), 16) % 5 - 2) * 0.45;
   // Un post-it non révélé (le sien comme celui des autres) est masqué : seul le sien peut être retiré.
-  const card = n => `<div class="note" style="--tilt:${tilt(n)}deg">${n.hidden ? '<div class="note-text hid">🔒 Post-it caché</div>' : `<div class="note-text">${br(n.text)}</div>`}${tools(s, n)}</div>`;
+  const card = n => `<div class="note" style="--tilt:${tilt(n)}deg">${n.hidden ? '<div class="note-text hid">🔒 Post-it d’un collègue, caché</div>' : `<div class="note-text">${br(n.text)}</div>`}${tools(s, n)}</div>`;
   let html = `<div class="card"><h2>${esc(st.title)}</h2>${st.text ? `<p class="muted">${br(st.text)}</p>` : ''}`;
-  if (!s.revealed) html += `<p class="muted small">${s.notes.length} post-it${s.notes.length > 1 ? 's' : ''} · ils restent cachés jusqu’à ce que le Scrum Master les révèle.</p>`;
+  if (!s.revealed) html += `<p class="muted small">${s.notes.length} post-it${s.notes.length > 1 ? 's' : ''} · les autres ne les voient pas avant que le Scrum Master les révèle.</p>`;
   else if (s.voteOpen) html += `<p><strong>Vote ouvert.</strong> Il vous reste ${s.votesLeft} voix.</p>`;
   if (s.revealed && st.kind === 'group') {
     const themes = s.themes.filter(t => s.notes.some(n => n.theme === t.id));

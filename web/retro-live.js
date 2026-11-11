@@ -30,7 +30,10 @@ function rlTimerOn() { clearInterval(RL.timer); RL.timer = setInterval(rlPoll, 2
 
 // Les participants suivent l'étape du Scrum Master.
 function rlPushStep() {
-  if (rlOpen() && RS.s) rsApi('PUT', '/live', { stepId: RS.s.steps[RS.i].id }).catch(() => { /* réessayé à la prochaine étape */ });
+  if (!rlOpen() || !RS.s) return;
+  const st = RS.s.steps[RS.i], ice = RS.ice && RS.ice[st.id], d = RS.drawn && RS.drawn[st.id];
+  const shown = st.kind !== 'draw' ? undefined : st.draw === 'icebreaker' ? { q: ice && ice.q ? ice.q.text : '', who: ice ? ice.who : '' } : st.draw === 'member' ? { q: '', who: d ? d.current : '' } : { q: d ? d.current : '', who: '' };
+  rsApi('PUT', '/live', { stepId: st.id, shown }).catch(() => { /* réessayé à la prochaine étape */ });
 }
 
 // Une saisie, une fenêtre ou un glisser en cours : on ne redessine pas l'écran sous les doigts du Scrum Master.

@@ -22,7 +22,7 @@ const trim = v => String(v ?? '').trim();
 function ensureLive(s) {
   const l = s.live = s.live || {};
   l.open = !!l.open; l.code = l.code || ''; l.stepId = l.stepId || '';
-  for (const k of ['revealed', 'voteOpen', 'participants', 'owners', 'votes']) l[k] = l[k] || {};
+  for (const k of ['revealed', 'voteOpen', 'participants', 'owners', 'votes', 'shown']) l[k] = l[k] || {};
   return l;
 }
 
@@ -38,9 +38,12 @@ function closeLive(s) {
   l.open = false; l.code = ''; l.voteOpen = {};
 }
 
-function setLiveStep(s, stepId) {
+// shown : ce que le SM a tiré au sort sur cette étape (question ou membre), montré aussi aux participants.
+function setLiveStep(s, stepId, shown) {
   if (!s.steps.some(x => x.id === stepId)) throw bad('Étape inconnue.');
-  ensureLive(s).stepId = stepId;
+  const l = ensureLive(s);
+  l.stepId = stepId;
+  if (shown && typeof shown === 'object') l.shown[stepId] = { q: trim(shown.q).slice(0, 300), who: trim(shown.who).slice(0, NAME_MAX) };
 }
 
 function collectStep(s, stepId) {
