@@ -126,7 +126,7 @@ function buildFlow(format) {
     { kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', minutes: 4, icon: '🎲', categories: [], seconds: 30,
       text: 'Une question pour libérer la parole : chacun répond en quelques mots.' },
     dataStep('lastActions', 'Les actions de la dernière rétro', 'Qu’est-ce qui a été fait, qu’est-ce qui ne l’a pas été, et pourquoi ?', 5, '✅'),
-    dataStep('stats', 'Le sprint en chiffres', 'Regardez les chiffres sans les interpréter tout de suite.', 4, '📊'),
+    dataStep('stats', 'Le sprint en chiffres', 'Analysons ces chiffres et que nous disent-ils sur ce sprint ?', 4, '📊'),
     ...(format.lead || []).map(k => dataStep(k, LEAD_STEPS[k].title, 'Regardons ces éléments ensemble : qu’est-ce qui vous frappe ?', 4, LEAD_STEPS[k].icon)),
     { ...format.collect, columns: format.collect.columns.map(col), icon: format.collect.kind === 'board' ? '🗺️' : '📝' },
     { kind: 'actions', title: 'Décider des actions', minutes: 10, icon: '🎯',
