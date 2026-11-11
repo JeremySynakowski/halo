@@ -1279,7 +1279,10 @@ class App {
   // Ce que le navigateur du SM relit pendant la séance : ce que les participants ont ajouté (post-its, météo, ROTI).
   liveData({ params }) {
     const s = this.retroSession(this.ctx().t, params.id);
-    return { notes: s.notes, checkins: s.checkins || {}, roti: s.roti || {}, themes: s.themes || {} };
+    // hidden : post-its de participants pas encore révélés (le SM les voit masqués, comme l'équipe).
+    const l = V.ensureLive(s), open = this.live.isOpen(s.id);
+    const hidden = open ? s.notes.filter(n => l.owners[n.id] && !l.revealed[n.stepId]).map(n => n.id) : [];
+    return { notes: s.notes, hidden, checkins: s.checkins || {}, roti: s.roti || {}, themes: s.themes || {} };
   }
 
   liveStatus({ params }) { return this.liveView(this.retroSession(this.ctx().t, params.id)); }

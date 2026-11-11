@@ -4,7 +4,7 @@
 // Les participants (page web/participant/) suivent son étape et ajoutent leurs réponses ; ce module les relit toutes les 2 secondes.
 // S'appuie sur retro.js (RS, rsApi, rsRender…) et app.js (api, modal, toast, run, esc, $, $$) au moment des appels.
 
-const RL = { info: null, timer: null, sig: '', modal: null };
+const RL = { info: null, timer: null, sig: '', modal: null, hidden: new Set() };
 
 const rlOpen = () => !!(RL.info && RL.info.open);
 const rlOnline = () => (RL.info ? RL.info.participants.filter(p => p.online).length : 0);
@@ -13,7 +13,7 @@ const rlCollect = st => (st.kind === 'postits' ? st : st.kind === 'group' ? RS.s
 // Au démarrage de l'animation : reprend une séance déjà ouverte (par exemple après avoir quitté puis rouvert l'animation).
 async function rlStart() {
   RL.info = null; RL.sig = '';
-  try { RL.info = await rsApi('GET', '/live'); } catch (e) { return; }
+  try { RL.info = await rsApi('GET', '/live'); if (rlOpen()) RL.hidden = new Set((await rsApi('GET', '/live/data')).hidden || []); } catch (e) { return; }
   if (rlOpen()) { rlTimerOn(); rlPushStep(); }
   if (RS.el) rsRender();
 }
@@ -40,7 +40,7 @@ async function rlPoll() {
   if (!RS.el || !rlOpen()) return;
   try {
     const [info, data] = await Promise.all([rsApi('GET', '/live'), rsApi('GET', '/live/data')]);
-    RL.info = info;
+    RL.info = info; RL.hidden = new Set(data.hidden || []);
     if (RL.modal) RL.modal.draw();
     const sig = JSON.stringify([data, info.participants, info.revealed, info.voteOpen, info.open]);
     if (sig === RL.sig) return;
@@ -114,6 +114,13 @@ function rlBind(st) {
   const el = RS.el, btn = $('#rsLive', el);
   if (btn) btn.addEventListener('click', rlModal);
   if (!rlOpen()) return;
+  // Post-its de participants pas encore révélés : le texte reste masqué, y compris pour le Scrum Master.
+  $$('.rs-note', el).forEach(div => {
+    const id = div.dataset.note, n = RS.s.notes.find(x => x.id === id);
+    if (!n || !RL.hidden.has(id) || RL.info.revealed[n.stepId]) return;
+    const t = $('.rs-note-text', div);
+    if (t) { t.textContent = '🔒 Post-it caché'; t.classList.add('rl-hidden'); }
+  });
   const coll = rlCollect(st), main = $('.rs-body', el);
   if (coll && main) {
     const revealed = !!RL.info.revealed[coll.id], voting = !!RL.info.voteOpen[coll.id], n = RS.s.notes.filter(x => x.stepId === coll.id).length;

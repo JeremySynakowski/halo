@@ -25,8 +25,12 @@ test('avant révélation, la vue d’un participant ne contient pas le texte d�
   A.participantAddNote(s, b, { text: 'idée de B' });
   const raw = JSON.stringify(A.participantView(s, team, b));
   assert.ok(!raw.includes('SECRET-DE-A'));
-  assert.ok(raw.includes('idée de B'));
-  assert.deepEqual(A.participantView(s, team, b).notes.map(n => n.mine), [true]);
+  assert.ok(!raw.includes('idée de B'));   // les siens aussi restent masqués jusqu'à la révélation
+  const notes = A.participantView(s, team, b).notes;
+  assert.deepEqual(notes.map(n => n.mine), [false, true]);
+  assert.ok(notes.every(n => n.hidden && !('text' in n)));
+  V.setRevealed(s, ids.coll, true);
+  assert.ok(JSON.stringify(A.participantView(s, team, b)).includes('idée de B'));
 });
 
 test('après révélation, tous les post-its sont visibles sans auteur ni propriétaire ni code', () => {

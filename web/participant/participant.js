@@ -17,7 +17,7 @@ const store = {
   del() { try { localStorage.removeItem(KEY); } catch (e) { /* rien */ } },
 };
 
-let me = null, state = null, last = '', timer = null, draft = { text: '', col: '' }, errorMsg = '', lostConnection = false, fails = 0;
+let me = null, state = null, last = '', timer = null, draft = {}, errorMsg = '', lostConnection = false, fails = 0;
 
 async function call(method, path, body) {
   const r = await fetch('api/' + path, { method, headers: { 'Content-Type': 'application/json', ...(me ? { 'X-Participant': me.token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -92,8 +92,7 @@ function render() {
   else if ((st.kind === 'postits' || st.kind === 'group') && s.step && (s.notes.length || st.kind === 'postits' || s.revealed || s.themes.length)) body = notesHTML(s, st);
   else body = `<div class="card wait"><div class="ico" aria-hidden="true">${esc(st.icon || '⏳')}</div><h2>${esc(st.title)}</h2>${st.text ? `<p>${br(st.text)}</p>` : '<p class="muted">Suivez l’animation, rien à faire pour le moment.</p>'}</div>`;
   app.innerHTML = (lostConnection ? `<div class="err" role="alert">${fails >= 5 ? 'La connexion est perdue : la séance est peut-être terminée. Demandez le nouveau lien au Scrum Master.' : 'Connexion perdue, nouvelle tentative…'}</div>` : '') + header(s) + (errorMsg ? `<div class="err" role="alert">${esc(errorMsg)}</div>` : '') + body;
-  const ta = app.querySelector('#draft');
-  if (ta) { ta.value = draft.text; const sel = app.querySelector('#col'); if (sel && draft.col) sel.value = draft.col; }
+  app.querySelectorAll('[data-col-input]').forEach(i => { i.value = draft[i.dataset.colInput] || ''; });
 }
 
 function checkinHTML(s, st) {
@@ -116,32 +115,33 @@ function answers(map, fmt) {
 }
 
 function notesHTML(s, st) {
-  const cols = (s.step.columns || []);
-  const colOf = id => cols.find(c => c.id === id);
-  const colColor = id => { const c = colOf(id); return (c && COLORS[c.color]) || 'var(--accent)'; };
-  const card = n => `<div class="note" style="border-left-color:${colColor(n.col)}">${br(n.text)}${tools(s, n)}</div>`;
+  const cols = s.columns && s.columns.length ? s.columns : [{ id: '', label: 'Post-its', emoji: '', color: '' }];
+  const cls = c => 'pc-' + (c.color || 'yellow');
+  const tilt = n => (parseInt(String(n.id).slice(0, 2), 16) % 5 - 2) * 0.45;
+  // Un post-it non révélé (le sien comme celui des autres) est masqué : seul le sien peut être retiré.
+  const card = n => `<div class="note" style="--tilt:${tilt(n)}deg">${n.hidden ? '<div class="note-text hid">🔒 Post-it caché</div>' : `<div class="note-text">${br(n.text)}</div>`}${tools(s, n)}</div>`;
   let html = `<div class="card"><h2>${esc(st.title)}</h2>${st.text ? `<p class="muted">${br(st.text)}</p>` : ''}`;
-  if (!s.revealed) {
-    if (st.kind === 'postits') {
-      html += `<label for="draft">Votre idée</label><textarea id="draft" maxlength="300" placeholder="Un post-it, une idée…"></textarea>
-        <div class="row">${cols.length > 1 ? `<select id="col" aria-label="Colonne">${cols.map(c => `<option value="${esc(c.id)}">${esc(`${c.emoji || ''} ${c.label}`.trim())}</option>`).join('')}</select>` : ''}
-        <button class="primary" data-act="addnote">Ajouter</button></div>
-        <p class="muted small">Vos post-its restent cachés jusqu’à ce que le Scrum Master les révèle.</p>`;
-    } else html += '<p class="muted">Les post-its seront montrés bientôt.</p>';
-    html += s.notes.length ? `<h2>Vos post-its (${s.notes.length})</h2>${s.notes.map(card).join('')}` : '';
-  } else {
-    html += s.voteOpen ? `<p><strong>Vote ouvert.</strong> Il vous reste ${s.votesLeft} voix.</p>` : '';
+  if (!s.revealed) html += `<p class="muted small">${s.notes.length} post-it${s.notes.length > 1 ? 's' : ''} · ils restent cachés jusqu’à ce que le Scrum Master les révèle.</p>`;
+  else if (s.voteOpen) html += `<p><strong>Vote ouvert.</strong> Il vous reste ${s.votesLeft} voix.</p>`;
+  if (s.revealed && st.kind === 'group') {
     const themes = s.themes.filter(t => s.notes.some(n => n.theme === t.id));
     const loose = s.notes.filter(n => !themes.some(t => t.id === n.theme));
     for (const t of themes) html += `<div class="theme">${esc(t.name)}</div>${s.notes.filter(n => n.theme === t.id).map(card).join('')}`;
     if (loose.length) html += (themes.length ? '<div class="theme">Sans thème</div>' : '') + loose.map(card).join('');
     if (!s.notes.length) html += '<p class="muted">Aucun post-it.</p>';
+    return html + '</div>';
   }
+  html += `<div class="cols">${cols.map(c => {
+    const mine = s.notes.filter(n => n.col === c.id);
+    return `<section class="col ${cls(c)}"><h3>${c.emoji ? `<span aria-hidden="true">${esc(c.emoji)}</span> ` : ''}${esc(c.label)} <span class="count">${mine.length}</span></h3>
+      <div class="notes">${mine.map(card).join('')}</div>
+      ${!s.revealed && st.kind === 'postits' ? `<form class="add" data-col="${esc(c.id)}"><input type="text" maxlength="300" placeholder="Nouveau post-it…" autocomplete="off" aria-label="Nouveau post-it, ${esc(c.label)}" data-col-input="${esc(c.id)}"><button class="primary" aria-label="Ajouter">+</button></form>` : ''}</section>`;
+  }).join('')}</div>`;
   return html + '</div>';
 }
 
 function tools(s, n) {
-  if (!s.revealed) return `<div class="tools"><button data-act="edit" data-id="${esc(n.id)}">Modifier</button><button data-act="del" data-id="${esc(n.id)}">Supprimer</button></div>`;
+  if (!s.revealed) return n.mine && s.step.kind === 'postits' ? `<div class="tools"><button data-act="del" data-id="${esc(n.id)}" aria-label="Supprimer mon post-it">✕</button></div>` : '';
   if (s.voteOpen) return `<div class="tools"><button data-act="vote" data-d="-1" data-id="${esc(n.id)}" ${n.myVotes ? '' : 'disabled'} aria-label="Retirer une voix">−</button><strong aria-label="Vos voix">${n.myVotes}</strong>
     <button data-act="vote" data-d="1" data-id="${esc(n.id)}" ${s.votesLeft ? '' : 'disabled'} aria-label="Ajouter une voix">+</button></div>`;
   return 'votes' in n ? `<div class="tools muted small">${n.votes} voix${n.myVotes ? ` (dont ${n.myVotes} de vous)` : ''}</div>` : '';
@@ -155,8 +155,14 @@ async function act(fn) {
 }
 
 app.addEventListener('input', e => {
-  if (e.target.id === 'draft') draft.text = e.target.value;
-  if (e.target.id === 'col') draft.col = e.target.value;
+  if (e.target.dataset.colInput !== undefined) draft[e.target.dataset.colInput] = e.target.value;
+});
+
+app.addEventListener('submit', e => {
+  e.preventDefault();
+  const col = e.target.dataset.col, text = (draft[col] || '').trim();
+  if (!text) return;
+  act(async () => { await call('POST', 'notes', { text, col: col || undefined }); draft[col] = ''; });
 });
 
 app.addEventListener('click', async e => {
@@ -171,16 +177,7 @@ app.addEventListener('click', async e => {
   else if (a === 'force') join({ name: b.dataset.name, add: true, force: true });
   else if (a === 'weather') act(() => call('POST', 'checkin', { weather: state.checkins[state.me.name] === b.dataset.w ? '' : b.dataset.w }));
   else if (a === 'roti') act(() => call('POST', 'roti', { score: state.roti[state.me.name] === Number(b.dataset.score) ? 0 : Number(b.dataset.score) }));
-  else if (a === 'addnote') {
-    const text = draft.text.trim(); if (!text) return;
-    act(async () => { await call('POST', 'notes', { text, col: draft.col || undefined }); draft.text = ''; });
-  }
   else if (a === 'del') act(() => call('DELETE', 'notes/' + b.dataset.id));
-  else if (a === 'edit') {
-    const n = state.notes.find(x => x.id === b.dataset.id);
-    const t = window.prompt('Modifier votre post-it', n ? n.text : '');
-    if (t !== null && t.trim()) act(() => call('PUT', 'notes/' + b.dataset.id, { text: t.trim() }));
-  }
   else if (a === 'vote') act(() => call('POST', 'vote', { noteId: b.dataset.id, delta: Number(b.dataset.d) }));
 });
 
