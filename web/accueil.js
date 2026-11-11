@@ -113,6 +113,29 @@ function homeImpedimentsCard(a) {
   return homeCard('Impediments', body, '<button class="btn small" data-home="impediments">Voir les impediments</button>');
 }
 
+/* ----------------------------- Alerte ----------------------------- */
+// Brique affichée en tête de l'accueil seulement s'il y a au moins une alerte. Pour ajouter un type d'alerte, ajouter une
+// entrée à HOME_ALERTS : { type, label (pastille), test: (a, today) => [{ text, sub?, go }] }.
+const HOME_ALERTS = [
+  { type: 'retard', label: 'Retard',
+    test: a => lateEpics(a).map(e => {
+      const own = a.subjects.find(s => s.jiraKey === e.key);
+      return { text: `${e.key}${e.summary ? ' · ' + e.summary : ''}`, sub: delayText(e.delay, true), go: own ? 'subject:' + own.id : 'board' };
+    }) },
+];
+function homeAlerts(a, today) {
+  return HOME_ALERTS.flatMap(t => t.test(a, today).map(x => ({ ...x, type: t.type, label: t.label })));
+}
+function homeAlertCard(a, today) {
+  const list = homeAlerts(a, today);
+  if (!list.length) return '';
+  const rows = list.slice(0, HOME_LIST).map(x => `<li><span class="home-when"><span class="chip late">⚠️ ${esc(x.label)}</span></span>
+    <span class="home-what"><button class="btn link" data-home="${esc(x.go)}">${esc(x.text)}</button><br><span class="muted small">${esc(x.sub || '')}</span></span></li>`).join('');
+  const more = list.length > HOME_LIST ? `<p class="muted small">+ ${list.length - HOME_LIST} autre${list.length - HOME_LIST > 1 ? 's' : ''}.</p>` : '';
+  return homeCard(`Alerte${list.length > 1 ? 's' : ''}`, `<ul class="home-list">${rows}</ul>${more}`, '<button class="btn small" data-home="board">Voir le tableau</button>')
+    .replace('class="card home-card"', 'class="card home-card home-alert" role="alert"');
+}
+
 const homeCard = (title, body, foot) => `<section class="card home-card"><h3>${title}</h3>${body}${foot ? `<div class="home-foot">${foot}</div>` : ""}</section>`;
 
 function homePhotoCard(a) {
@@ -126,7 +149,7 @@ function renderHome() {
   $('#main').innerHTML = `
     ${bandeauHTML(a)}
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
-    <div class="home-grid">${homeTrendCard(a, today)}${homeDeadlinesCard(a, today)}${homeSinceCard(a, today)}${homeImpedimentsCard(a)}${homePhotoCard(a)}</div>`;
+    <div class="home-grid">${homeAlertCard(a, today)}${homeTrendCard(a, today)}${homeDeadlinesCard(a, today)}${homeSinceCard(a, today)}${homeImpedimentsCard(a)}${homePhotoCard(a)}</div>`;
   bdBind(a);
   if (a.photoTodayId) {
     photoThumb(a.photoTodayId, 230);

@@ -460,6 +460,7 @@ a.btn.primary { color: var(--on-accent); }
 .home-foot { margin-top: auto; padding-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
 .home-card .btn.small { padding: 3px 10px; font-size: var(--t-sm); }
 .home-card .btn.link { padding: 0; text-align: left; white-space: normal; }
+.home-card.home-alert { grid-column: 1 / -1; border-left: 4px solid var(--danger); background: var(--danger-soft); }
 .home-list { list-style: none; margin: 0; padding: 0; }
 .home-list li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); }
 .home-list li:first-child { border-top: none; }
