@@ -8,7 +8,7 @@ const RL = { info: null, timer: null, sig: '', modal: null, hidden: new Set() };
 
 const rlOpen = () => !!(RL.info && RL.info.open);
 const rlOnline = () => (RL.info ? RL.info.participants.filter(p => p.online).length : 0);
-const rlCollect = st => (st.kind === 'postits' ? st : st.kind === 'group' ? RS.s.steps.find(x => x.id === st.source) || null : null);
+const rlCollect = st => (st.kind === 'postits' || st.kind === 'board' ? st : (st.kind === 'group' || st.kind === 'vote') ? RS.s.steps.find(x => x.id === st.source) || null : null);
 
 // Au démarrage de l'animation : reprend une séance déjà ouverte (par exemple après avoir quitté puis rouvert l'animation).
 async function rlStart() {
@@ -130,10 +130,13 @@ function rlBind(st) {
     const bar = document.createElement('div');
     bar.className = 'rs-tools'; bar.id = 'rlBar';
     bar.innerHTML = `<span class="muted">👥 ${rlOnline()} en ligne · ${revealed ? 'post-its révélés aux participants' : `${n} post-it${n > 1 ? 's' : ''} caché${n > 1 ? 's' : ''} aux participants`}${voting ? ' · vote ouvert' : ''}</span>
-      <span class="row" style="gap:12px">${st.kind === 'postits' && !revealed ? '<button class="btn primary" id="rlReveal">Révéler les post-its</button>' : ''}
-      ${revealed && coll.vote ? `<button class="btn ${voting ? '' : 'primary'}" id="rlVote">${voting ? 'Clore le vote des participants' : 'Ouvrir le vote aux participants'}</button>` : ''}</span>`;
+      <span class="row" style="gap:12px">${!revealed ? '<button class="btn primary" id="rlReveal">Révéler les post-its</button>' : ''}
+      ${revealed && st.kind === 'vote' ? `<button class="btn ${voting ? '' : 'primary'}" id="rlVote">${voting ? 'Clore le vote des participants' : 'Ouvrir le vote aux participants'}</button>` : ''}</span>`;
     main.prepend(bar);
-    const act = (id, path, body) => $(id, bar) && $(id, bar).addEventListener('click', () => run(async () => { RL.info = await rsApi('POST', path, body); rsRender(); }));
+    const act = (id, path, body) => $(id, bar) && $(id, bar).addEventListener('click', () => run(async () => {
+      RL.info = await rsApi('POST', path, body); rsRender();
+      if (id === '#rlVote' && voting && RS.s.notes.some(x => x.stepId === coll.id && x.votes > 0)) rsConfetti();   // vote clos
+    }));
     act('#rlReveal', '/live/reveal', { stepId: coll.id, revealed: true });
     act('#rlVote', '/live/vote', { stepId: coll.id, open: !voting });
   }

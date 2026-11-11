@@ -73,7 +73,7 @@ test('post-its : texte obligatoire, étape de collecte et colonne connues', () =
 test('post-its : votes jamais sous zéro, déplacement, lien vers une action, suppression', () => {
   const s = session(), st = s.steps[1];
   const n = R.addNote(s, { stepId: st.id, text: 'a' });
-  R.updateNote(s, n.id, { vote: -1 });
+  assert.throws(() => R.updateNote(s, n.id, { vote: -1 }), /pas voté/);
   assert.equal(n.votes, 0);
   R.updateNote(s, n.id, { vote: 1 }); R.updateNote(s, n.id, { vote: 1 });
   assert.equal(n.votes, 2);
@@ -410,4 +410,23 @@ test('updateSession : retirer l\'étape group supprime ses thèmes et vide theme
   assert.deepEqual(s.themes, {});
   assert.equal(s.notes[0].theme, '');
   assert.equal(s.notes[0].votes, 1);
+});
+
+test('étape « Vote » : exige une collecte placée avant ; les formats en ajoutent une après la collecte', () => {
+  const col = [{ label: 'A' }];
+  assert.throws(() => R.cleanSteps([{ kind: 'vote', title: 'V', source: 'x' }]), /collecte à voter/);
+  const ok = R.cleanSteps([{ id: 'c', kind: 'postits', title: 'C', columns: col.map(x => ({ ...x, id: 'k' })) }, { kind: 'vote', title: 'V', source: 'c' }]);
+  assert.equal(ok[1].source, 'c');
+  const flow = R.builtinView()[0].steps, i = flow.findIndex(x => x.kind === 'postits');
+  assert.equal(flow[i + 1].kind, 'vote'); assert.equal(flow[i + 1].source, flow[i].id);
+});
+
+test('le Scrum Master ne dispose que de 3 voix (ou `votes`) sur une collecte', () => {
+  const s = R.createSession({ name: 'R', sprintId: 1, sprintName: 'S' }, { name: 'D', steps: [{ kind: 'postits', title: 'C', minutes: 5, vote: true, votes: 3, columns: [{ label: 'A' }] }] });
+  const id = s.steps[0].id, a = R.addNote(s, { stepId: id, text: 'a' }), b = R.addNote(s, { stepId: id, text: 'b' });
+  for (let i = 0; i < 3; i++) R.updateNote(s, i < 2 ? a.id : b.id, { vote: 1 });
+  assert.throws(() => R.updateNote(s, b.id, { vote: 1 }), /utilisé vos 3 voix/);
+  R.updateNote(s, a.id, { vote: -1 });
+  assert.equal(R.updateNote(s, b.id, { vote: 1 }).votes, 2);
+  assert.throws(() => R.updateNote(s, a.id, { vote: -1 }) && R.updateNote(s, a.id, { vote: -1 }), /pas voté/);
 });

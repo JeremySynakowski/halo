@@ -26,7 +26,7 @@ function currentStep(s) {
 function collectOf(s, st) {
   if (!st) return null;
   if (st.kind === 'postits' || st.kind === 'board') return st;
-  if (st.kind === 'group') return s.steps.find(x => x.id === st.source && x.kind === 'postits') || null;
+  if (st.kind === 'group' || st.kind === 'vote') return s.steps.find(x => x.id === st.source && (x.kind === 'postits' || x.kind === 'board')) || null;
   return null;
 }
 
@@ -48,7 +48,7 @@ function participantView(s, team, pid) {
     columns: [], notes: [], themes: [], revealed: false, voteOpen: false, votesLeft: 0,
   };
   if (coll) {
-    const revealed = !!live.revealed[coll.id], voteOpen = !!live.voteOpen[coll.id];
+    const revealed = !!live.revealed[coll.id], voteOpen = !!live.voteOpen[coll.id] && st.kind === 'vote';   // le vote ne se joue que dans l'étape « Vote »
     const mineOf = n => live.owners[n.id] === pid;
     const ofColl = s.notes.filter(n => n.stepId === coll.id);
     view.revealed = revealed; view.voteOpen = voteOpen;
@@ -126,8 +126,8 @@ function participantVote(s, pid, noteId, delta) {
   who(s, pid);
   const live = V.ensureLive(s), n = s.notes.find(x => x.id === noteId);
   if (!n) throw denied(404, 'Post-it introuvable.');
-  const coll = s.steps.find(x => x.id === n.stepId && x.kind === 'postits');
-  if (!coll || !live.revealed[coll.id] || !live.voteOpen[coll.id]) throw denied(409, 'Le vote n’est pas ouvert.');
+  const cur = currentStep(s), coll = s.steps.find(x => x.id === n.stepId && (x.kind === 'postits' || x.kind === 'board'));
+  if (!coll || !cur || cur.kind !== 'vote' || cur.source !== coll.id || !live.revealed[coll.id] || !live.voteOpen[coll.id]) throw denied(409, 'Le vote n’est pas ouvert.');
   const d = Number(delta) > 0 ? 1 : -1;
   const mine = live.votes[pid] = live.votes[pid] || {};
   const ids = s.notes.filter(x => x.stepId === coll.id).map(x => x.id);

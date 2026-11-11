@@ -17,7 +17,7 @@ const bad = msg => new InvalidInput(msg);
 const PAGE_W = 960, PAGE_H = 540;
 const TYPES = ['text', 'image', 'widget', 'notes', 'shape', 'emoji'];
 // Données du sprint proposées en widget : les diapos de l'animation, plus le burndown et les actions décidées.
-const WIDGETS = [...RET.SLIDES, 'burndown', 'actions'];
+const WIDGETS = [...RET.SLIDES, 'burndown', 'actions', 'points', 'velocity'];
 // Mêmes décors que l'animation (sauf « sobre », qui suit le mode de l'outil), plus la page blanche.
 const PAGE_THEMES = ['blanc', ...RET.THEMES.filter(t => t !== 'sobre')];
 const MAX_PAGES = 30, MAX_BLOCKS = 40, MAX_IMG = 400000, MAX_PAGE_IMG = 900000, MAX_HTML = 120000, MAX_PAGE_HTML = 300000;
