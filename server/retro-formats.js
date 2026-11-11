@@ -117,7 +117,7 @@ const dataStep = (slide, title, text, minutes, icon) => ({ kind: 'data', slide, 
 
 // Fil conducteur complet (étapes brutes, à valider avec cleanSteps) d'un format.
 function buildFlow(format) {
-  const col = x => ({ ...x });
+  const col = x => ({ ...x }), collectId = require('node:crypto').randomBytes(8).toString('hex');
   return [
     { kind: 'text', title: 'Bienvenue', minutes: 3, icon: '👋',
       text: 'Rappel du cadre : on parle de ce qui s’est passé, pas des personnes. Ce qui est dit ici reste ici.' },
@@ -128,7 +128,9 @@ function buildFlow(format) {
     dataStep('lastActions', 'Les actions de la dernière rétro', 'Qu’est-ce qui a été fait, qu’est-ce qui ne l’a pas été, et pourquoi ?', 5, '✅'),
     dataStep('stats', 'Le sprint en chiffres', 'Analysons ces chiffres et que nous disent-ils sur ce sprint ?', 4, '📊'),
     ...(format.lead || []).map(k => dataStep(k, LEAD_STEPS[k].title, 'Regardons ces éléments ensemble : qu’est-ce qui vous frappe ?', 4, LEAD_STEPS[k].icon)),
-    { ...format.collect, columns: format.collect.columns.map(col), icon: format.collect.kind === 'board' ? '🗺️' : '📝' },
+    { ...format.collect, id: collectId, columns: format.collect.columns.map(col), icon: format.collect.kind === 'board' ? '🗺️' : '📝' },
+    { kind: 'vote', source: collectId, title: 'Vote', minutes: 5, icon: '🗳️',
+      text: 'Chacun répartit ses voix sur les post-its qui comptent le plus pour lui.' },
     { kind: 'actions', title: 'Décider des actions', minutes: 10, icon: '🎯',
       text: 'Retenez peu d’actions, concrètes, avec un responsable et une échéance.' },
     { kind: 'roti', title: 'ROTI', minutes: 3, icon: '📈',

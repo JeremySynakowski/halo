@@ -2,9 +2,10 @@
 // Animation de rétrospective : déroulés (modèles réutilisables), séances par sprint et post-its collectés en direct.
 // Stockés par équipe (t.retroTemplates, t.retroSessions) ; ce module ne contient que les règles, sans accès disque.
 //
-//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw' | 'board' | 'checkin' | 'roti' | 'summary' | 'group', title, minutes, text, icon,
+//  - Étape : { id, kind: 'text' | 'data' | 'postits' | 'actions' | 'draw' | 'board' | 'checkin' | 'roti' | 'summary' | 'group' | 'vote', title, minutes, text, icon,
 //              slide (kind data), columns [{ id, label, emoji, color }] + vote + votes (kind postits),
 //              draw 'question' | 'member' | 'icebreaker' + questions (question) ou categories + seconds (icebreaker) (kind draw),
+//              source (kind vote : id d'une collecte postits ou board placée avant ; c'est dans cette étape que le vote s'ouvre et se ferme),
 //              source (kind group : id d'une collecte kind postits placée avant ; regroupe ses post-its par thèmes),
 //              scene 'route' | 'voilier' | 'montagne' | … | 'custom' (liste SCENES) + bgImage + columns + vote (kind board : post-its placés librement) }
 //  - Déroulé (modèle) : { id, name, steps, theme, bgImage, createdAt }. Les formats prédéfinis (BUILTIN) ne sont pas stockés.
@@ -24,7 +25,7 @@ const { InvalidInput } = require('./suivi');
 const trim = v => String(v ?? '').trim();
 const bad = msg => new InvalidInput(msg);
 
-const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin', 'roti', 'summary', 'group'];
+const KINDS = ['text', 'data', 'postits', 'actions', 'draw', 'board', 'checkin', 'roti', 'summary', 'group', 'vote'];
 const SCENES = ['route', 'voilier', 'montagne', 'etoile', 'montgolfiere', 'speedboat', 'cochons', 'journal', 'film', 'chapeaux', 'rose', 'swot', 'meteo', 'frise', 'pourquoi', 'feux', 'custom'];
 // Diapos de données du sprint, calculées côté navigateur à partir des photos et de Jira.
 const SLIDES = ['goal', 'stats', 'trend', 'journeys', 'unfinished', 'impediments', 'lastActions'];
@@ -70,6 +71,11 @@ function cleanSteps(list) {
       if (kinds.get(source) !== 'postits') throw bad(`Étape ${i + 1} : choisissez la collecte à regrouper (une collecte en colonnes placée avant).`);
       if (grouped.has(source)) throw bad(`Étape ${i + 1} : cette collecte est déjà regroupée par une autre étape.`);
       grouped.add(source);
+      s.source = source;
+    }
+    if (kind === 'vote') {
+      const source = trim(raw.source);
+      if (kinds.get(source) !== 'postits' && kinds.get(source) !== 'board') throw bad(`Étape ${i + 1} : choisissez la collecte à voter (une collecte placée avant).`);
       s.source = source;
     }
     if (kind === 'data') {
@@ -249,7 +255,19 @@ function updateNote(s, id, body, now = L.nowISO()) {
     if (body.x !== undefined) n.x = pct(body.x, n.x);
     if (body.y !== undefined) n.y = pct(body.y, n.y);
   }
-  if (body.vote !== undefined) n.votes = Math.max(0, n.votes + (Number(body.vote) > 0 ? 1 : -1));
+  if (body.vote !== undefined) {
+    // Le Scrum Master vote comme un participant : au plus `votes` voix (3 par défaut) sur l'ensemble des post-its de la collecte.
+    const d = Number(body.vote) > 0 ? 1 : -1, budget = st.votes || 3;
+    if (d > 0) {
+      const spent = s.notes.filter(x => x.stepId === n.stepId).reduce((t, x) => t + (x.smVotes || 0), 0);
+      if (spent >= budget) throw bad(`Vous avez utilisé vos ${budget} voix.`);
+      n.smVotes = (n.smVotes || 0) + 1;
+    } else {
+      if (!n.smVotes) throw bad('Vous n’avez pas voté pour ce post-it.');
+      n.smVotes--;
+    }
+    n.votes = Math.max(0, n.votes + d);
+  }
   // Réaction par émoji : `react` en ajoute une, `unreact` en retire une (l'émoji disparaît à zéro).
   for (const [k, d] of [['react', 1], ['unreact', -1]]) {
     if (body[k] === undefined) continue;

@@ -8,12 +8,13 @@ const A = require('../live-actions');
 function setup() {
   const s = R.createSession({ name: 'R', sprintId: 1, sprintName: 'S1' }, { name: 'D', steps: [
     { kind: 'checkin', title: 'Météo', minutes: 2 },
-    { kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'A' }, { label: 'B' }] },
+    { id: 'coll1', kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'A' }, { label: 'B' }] },
+    { kind: 'vote', title: 'Vote', minutes: 3, source: 'coll1' },
     { kind: 'roti', title: 'ROTI', minutes: 2 },
     { kind: 'text', title: 'Texte', minutes: 1 }] });
   const team = { members: ['Jérémy', 'Sam', 'Zoé'].map((name, i) => ({ id: 'm' + i, name, active: true })) };
   V.openLive(s);
-  const ids = { check: s.steps[0].id, coll: s.steps[1].id, roti: s.steps[2].id, text: s.steps[3].id };
+  const ids = { check: s.steps[0].id, coll: s.steps[1].id, vote: s.steps[2].id, roti: s.steps[3].id, text: s.steps[4].id };
   const join = name => V.joinParticipant(s, team, { name }).token;
   return { s, team, ids, a: join('Jérémy'), b: join('Sam') };
 }
@@ -73,6 +74,7 @@ function votable() {
   V.setLiveStep(c.s, c.ids.coll);
   c.notes = [1, 2, 3, 4].map(i => A.participantAddNote(c.s, c.b, { text: 'n' + i }));
   V.setRevealed(c.s, c.ids.coll, true); V.setVoteOpen(c.s, c.ids.coll, true);
+  V.setLiveStep(c.s, c.ids.vote);   // le vote se joue dans l'étape « Vote »
   return c;
 }
 
@@ -97,8 +99,18 @@ test('vote refusé tant que voteOpen est faux ou que la collecte n’est pas ré
   V.setLiveStep(s, ids.coll);
   const n = A.participantAddNote(s, b, { text: 'x' });
   assert.throws(() => A.participantVote(s, a, n.id, 1), e => e.status === 409);   // pas révélée
-  V.setRevealed(s, ids.coll, true);
+  V.setRevealed(s, ids.coll, true); V.setLiveStep(s, ids.vote);
   assert.throws(() => A.participantVote(s, a, n.id, 1), e => e.status === 409);   // vote fermé
+});
+
+test('le vote ne se joue que dans l’étape « Vote » : pas pendant la collecte', () => {
+  const { s, team, ids, a, notes } = votable();
+  V.setLiveStep(s, ids.coll);
+  assert.throws(() => A.participantVote(s, a, notes[0].id, 1), e => e.status === 409);
+  assert.equal(A.participantView(s, team, a).voteOpen, false);
+  V.setLiveStep(s, ids.vote);
+  assert.equal(A.participantView(s, team, a).voteOpen, true);
+  assert.equal(A.participantVote(s, a, notes[0].id, 1).votesLeft, 2);
 });
 
 test('les anciens votes sans votant restent dans le total ; les totaux ne sont visibles qu’après fermeture', () => {
@@ -148,7 +160,7 @@ test('un participant qui revient (même prénom, session rouverte) garde ses voi
   const { s, team, ids, a, b } = setup();
   V.setLiveStep(s, ids.coll);
   const n = A.participantAddNote(s, a, { text: 'à moi' });
-  V.setRevealed(s, ids.coll, true); V.setVoteOpen(s, ids.coll, true);
+  V.setRevealed(s, ids.coll, true); V.setVoteOpen(s, ids.coll, true); V.setLiveStep(s, ids.vote);
   for (let i = 0; i < 3; i++) A.participantVote(s, a, n.id, 1);
   V.closeLive(s); V.openLive(s);
   const back = V.joinParticipant(s, team, { name: 'Jérémy' }, new Date(Date.now() + 60000).toISOString());
