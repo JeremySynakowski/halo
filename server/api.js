@@ -5,6 +5,8 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { JiraClient } = require('./jira');
+let APP_VERSION = '';
+try { APP_VERSION = require('../package.json').version || ''; } catch (e) { /* package.json absent : pas de version affichée */ }
 const { protect, unprotect } = require('./secret');
 const { team, cleanTodo } = require('./store');
 const L = require('./logic');
@@ -352,7 +354,7 @@ class App {
     const now = new Date();
     this.st.d.todo = cleanTodo(this.st.d.todo, now);
     const today = L.dateStr(now);
-    const out = { sync: this.synchro.brief(), passwordEnabled: this.authRequired(), today, weekend: L.isWeekend(now), syncMinutes: this.st.d.syncMinutes, stallDays: this.st.d.stallDays, clients: this.st.d.clients.map(c => this.summarize(c)), todo: this.st.d.todo };
+    const out = { version: APP_VERSION, sync: this.synchro.brief(), passwordEnabled: this.authRequired(), today, weekend: L.isWeekend(now), syncMinutes: this.st.d.syncMinutes, stallDays: this.st.d.stallDays, clients: this.st.d.clients.map(c => this.summarize(c)), todo: this.st.d.todo };
     const c = this.activeClient();
     if (!c) return out;
     out.client = this.summarize(c);

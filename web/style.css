@@ -277,7 +277,6 @@ body.presenting { font-size: 17px; }
 /* Toasts */
 #toasts { position: fixed; bottom: 36px; right: 20px; display: grid; gap: 8px; z-index: 100; }
 /* Crédits, discrets, en bas à droite de l'écran. */
-#credits { position: fixed; bottom: 6px; right: 12px; font-size: 11px; color: var(--muted); opacity: .85; z-index: 40; pointer-events: none; }
 main { padding-bottom: 36px; }
 .toast { background: var(--toast-bg); color: var(--toast-text); padding: 10px 16px; border-radius: var(--r-ctl); box-shadow: var(--shadow-pop); max-width: 420px; }
 .toast.error { background: var(--danger); }
@@ -967,3 +966,17 @@ body.rs-open { overflow: hidden; }
 .rs-vel-col { flex: 1; text-align: center; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
 .rs-vel-bar { border-radius: 4px 4px 0 0; }
 .rs-vel-col .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.about { text-align: center; }
+.about h2 { margin: 8px 0 2px; }
+.about dl { margin: 18px 0 6px; display: grid; gap: 2px; }
+.about dt { font-size: .8rem; color: var(--muted); margin-top: 10px; }
+.about dd { margin: 0; font-weight: 600; font-size: 1.05rem; }
+.about .actions { justify-content: center; margin-top: 18px; }
+
+.about-more { text-align: left; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.about-more summary { cursor: pointer; color: var(--accent); font-weight: 600; list-style: none; text-align: center; }
+.about-more summary::-webkit-details-marker { display: none; }
+.about-more[open] summary { margin-bottom: 8px; }
+.about-more p, .about-more li { font-size: .9rem; line-height: 1.5; margin: 0 0 8px; }
+.about-more ul { margin: 0; padding-left: 18px; }

@@ -29,6 +29,7 @@ const ICONS = {
   sun: '<circle cx="8" cy="8" r="2.7"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
   moon: '<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/>',
   themeAuto: '<circle cx="8" cy="8" r="6.2"/><path class="f" d="M8 1.8a6.2 6.2 0 0 0 0 12.4z"/>',
+  info: '<circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4"/><path d="M8 4.8v.1"/>',
   power: '<path d="M8 1.8v5.6"/><path d="M4.6 4a5.6 5.6 0 1 0 6.8 0"/>',
   team: '<circle cx="6" cy="5.5" r="2.2"/><path d="M1.8 13c.3-2.4 2-3.8 4.2-3.8s3.9 1.4 4.2 3.8"/><path d="M10.6 3.6a2.2 2.2 0 0 1 0 3.8M12 9.5c1.3.5 2.1 1.7 2.3 3.5"/>',
   download: '<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7"/><path d="M2.5 13.5h11"/>',
@@ -135,6 +136,25 @@ function toast(msg, error = false) {
   setTimeout(() => t.remove(), error ? 7000 : 3500);
 }
 async function run(fn) { try { return await fn(); } catch (e) { toast(e.message, true); } }
+
+// Fenêtre « À propos » : qui a conçu l'outil, version, origine de l'idée.
+function aboutModal() {
+  modal(`<div class="about"><img class="logo" src="logo.svg" alt="" width="56" height="56">
+    <h2>Halo</h2><p class="muted">Le compagnon du Scrum Master${S.state.version ? ` · version ${esc(S.state.version)}` : ''}</p>
+    <dl><dt>Conçu et développé par</dt><dd>Jérémy Synakowski</dd>
+      <dt>Première version</dt><dd>Octobre 2026</dd></dl>
+    <details class="about-more"><summary>Pourquoi Halo ?</summary>
+      <p>Un halo, c’est la lumière autour d’un astre : elle ne remplace rien, elle fait voir ce qui est déjà là. Halo veut faire de même pour une équipe : éclairer le sprint, la météo de chacun, les sujets qui coincent, pour que la conversation porte sur l’essentiel.</p>
+      <p>Il prépare le terrain pour que le Scrum Master garde du temps pour ce qui compte : l’écoute, le dialogue, l’accompagnement. Le Scrum Master pilote ; les décisions restent à l’équipe.</p></details>
+    <details class="about-more"><summary>Que fait Halo ?</summary>
+      <ul><li><b>Daily</b> : tableau du sprint synchronisé avec Jira, météo de l’équipe, photo du jour, mode présentation.</li>
+        <li><b>Suivi</b> : objectifs, impediments avec leur âge, actions de rétrospective suivies d’un sprint à l’autre.</li>
+        <li><b>Rétrospective</b> : chiffres du sprint (story points, burndown, vélocité), ateliers animés pas à pas, collecte, regroupement et vote.</li>
+        <li><b>Séance partagée</b> : chaque participant rejoint depuis son poste pour saisir sa météo, ses post-its anonymes, ses votes et son ROTI.</li>
+        <li><b>Historique</b> : comparaison des sprints et tendances de l’équipe.</li>
+        <li><b>Supports</b> : bilan de sprint à composer et à exporter en PDF.</li></ul></details>
+    <div class="actions"><button class="btn primary" data-close>Fermer</button></div></div>`);
+}
 
 function modal(html, { wide = false, full = false, onClose } = {}) {
   const ov = document.createElement('div');
@@ -261,6 +281,7 @@ function render() {
       ${postesPillHTML()}
       <button class="btn ghost cfg" id="syncBtn" title="Synchroniser avec Jira (${a.lastSync && !a.lastSync.startsWith('0001') ? 'dernière synchro à ' + new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais synchronisé'}${S.state.syncMinutes ? ', automatique toutes les ' + S.state.syncMinutes + ' min' : ', synchro automatique désactivée'})">${ico('sync')}<span class="sync-at">${a.lastSync && !a.lastSync.startsWith('0001') ? new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais'}</span></button>
       <button class="btn ghost icon cfg" id="themeBtn" title="Thème : ${THEMES[theme()].label} (cliquez pour changer ; Auto suit le système)" aria-label="Thème : ${THEMES[theme()].label}">${ico(THEMES[theme()].icon)}</button>
+      <button class="btn ghost icon cfg" id="aboutBtn" title="À propos de Halo" aria-label="À propos de Halo">${ico('info')}</button>
       <button class="btn ghost icon cfg" id="quitBtn" title="Arrêter l'outil" aria-label="Quitter">${ico('power')}</button>
     </div>
   </header>
@@ -281,6 +302,7 @@ function render() {
   $('#presentBtn')?.addEventListener('click', togglePresent);
   $('#photoBtn')?.addEventListener('click', takePhoto);
   $('#themeBtn').addEventListener('click', () => { savePref('theme', THEMES[theme()].next); applyTheme(); render(); }); // redessine : les graphiques lisent les couleurs à l'affichage
+  $('#aboutBtn').addEventListener('click', aboutModal);
   $('#quitBtn').addEventListener('click', quitApp);
   ({ home: renderHome, board: renderBoard, team: renderTeam, objectives: renderObjectives, impediments: renderImpediments, history: renderHistory, retro: () => renderHistory('retro'), settings: renderSettings })[S.view]();
   postesBindPill();
