@@ -140,9 +140,9 @@ async function run(fn) { try { return await fn(); } catch (e) { toast(e.message,
 // Fenêtre « À propos » : qui a conçu l'outil, version, origine de l'idée.
 function aboutModal() {
   modal(`<div class="about"><img class="logo" src="logo.svg" alt="" width="56" height="56">
-    <h2>Halo</h2><p class="muted">Le compagnon du Scrum Master${S.state.version ? ` · version ${esc(S.state.version)}` : ''}</p>
+    <h2>Halo</h2><p class="muted">Le compagnon du Scrum Master</p>
     <dl><dt>Conçu et développé par</dt><dd>Jérémy Synakowski</dd>
-      <dt>Première version</dt><dd>Octobre 2026</dd></dl>
+      ${S.state.version ? `<dt>Version</dt><dd>${esc(S.state.version)}</dd>` : ''}</dl>
     <details class="about-more"><summary>Pourquoi Halo ?</summary>
       <p>Un halo, c’est la lumière autour d’un astre : elle ne remplace rien, elle fait voir ce qui est déjà là. Halo veut faire de même pour une équipe : éclairer le sprint, la météo de chacun, les sujets qui coincent, pour que la conversation porte sur l’essentiel.</p>
       <p>Il prépare le terrain pour que le Scrum Master garde du temps pour ce qui compte : l’écoute, le dialogue, l’accompagnement. Le Scrum Master pilote ; les décisions restent à l’équipe.</p></details>
