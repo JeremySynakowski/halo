@@ -247,6 +247,9 @@ test("retard d'epic : échéance passée, ou rythme en retard", () => {
   assert.deepEqual(L.epicDelay(p, null, '2030-02-08', '2030-02-11'), { overdue: true, dueDate: '2030-02-08' });
   assert.equal(L.epicDelay({ done: 6, total: 6 }, late, '2030-02-08', '2030-02-11'), null); // terminée
   assert.equal(L.epicDelay(p, late, '', '2030-02-11'), null); // pas d'échéance
+  // Rythme correct mais fin estimée après l'échéance : retard en jours ouvrés
+  assert.deepEqual(L.epicDelay(p, { status: 'ontrack' }, '2030-02-15', '2030-02-11', { endDate: '2030-02-21' }), { late: true, dueDate: '2030-02-15', days: 4, endDate: '2030-02-21' });
+  assert.equal(L.epicDelay(p, { status: 'ontrack' }, '2030-02-15', '2030-02-11', { endDate: '2030-02-14' }), null);
 });
 
 test("prévision de fin d'epic à la vélocité : points restants / points par jour ouvré", () => {
