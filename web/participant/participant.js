@@ -89,8 +89,8 @@ function render() {
   let body;
   if (st.kind === 'checkin') body = checkinHTML(s, st);
   else if (st.kind === 'roti') body = rotiHTML(s, st);
-  else if ((st.kind === 'postits' || st.kind === 'group') && s.step && (s.notes.length || st.kind === 'postits' || s.revealed || s.themes.length)) body = notesHTML(s, st);
-  else if (st.kind === 'draw' && (s.shown.q || s.shown.who)) body = `<div class="card wait"><div class="ico" aria-hidden="true">${esc(st.icon || '🎲')}</div><h2>${esc(st.title)}</h2>${s.shown.q ? `<p class="drawn">${esc(s.shown.q)}</p>` : ''}${s.shown.who ? `<p>C’est à <strong>${esc(s.shown.who)}</strong></p>` : ''}</div>`;
+  else if ((st.kind === 'postits' || st.kind === 'board' || st.kind === 'group') && s.step && (s.notes.length || st.kind !== 'group' || s.revealed || s.themes.length)) body = notesHTML(s, st);
+  else if (st.kind === 'draw') body = `<div class="card wait"><div class="ico" aria-hidden="true">${esc(st.icon || '🎲')}</div><h2>${esc(st.title)}</h2>${s.shown.q ? `<p class="drawn">${esc(s.shown.q)}</p>` : ''}${s.shown.who ? `<p>C’est à <strong>${esc(s.shown.who)}</strong></p>` : ''}${s.shown.q || s.shown.who ? '' : '<p class="muted">En attente du tirage au sort…</p>'}</div>`;
   else body = `<div class="card wait"><div class="ico" aria-hidden="true">${esc(st.icon || '⏳')}</div><h2>${esc(st.title)}</h2>${st.text ? `<p>${br(st.text)}</p>` : '<p class="muted">Suivez l’animation, rien à faire pour le moment.</p>'}</div>`;
   app.innerHTML = (lostConnection ? `<div class="err" role="alert">${fails >= 5 ? 'La connexion est perdue : la séance est peut-être terminée. Demandez le nouveau lien au Scrum Master.' : 'Connexion perdue, nouvelle tentative…'}</div>` : '') + header(s) + (errorMsg ? `<div class="err" role="alert">${esc(errorMsg)}</div>` : '') + body;
   app.querySelectorAll('[data-col-input]').forEach(i => { i.value = draft[i.dataset.colInput] || ''; });
@@ -136,13 +136,13 @@ function notesHTML(s, st) {
     const mine = s.notes.filter(n => n.col === c.id);
     return `<section class="col ${cls(c)}"><h3>${c.emoji ? `<span aria-hidden="true">${esc(c.emoji)}</span> ` : ''}${esc(c.label)} <span class="count">${mine.length}</span></h3>
       <div class="notes">${mine.map(card).join('')}</div>
-      ${!s.revealed && st.kind === 'postits' ? `<form class="add" data-col="${esc(c.id)}"><input type="text" maxlength="300" placeholder="Nouveau post-it…" autocomplete="off" aria-label="Nouveau post-it, ${esc(c.label)}" data-col-input="${esc(c.id)}"><button class="primary" aria-label="Ajouter">+</button></form>` : ''}</section>`;
+      ${!s.revealed && st.kind !== 'group' ? `<form class="add" data-col="${esc(c.id)}"><input type="text" maxlength="300" placeholder="Nouveau post-it…" autocomplete="off" aria-label="Nouveau post-it, ${esc(c.label)}" data-col-input="${esc(c.id)}"><button class="primary" aria-label="Ajouter">+</button></form>` : ''}</section>`;
   }).join('')}</div>`;
   return html + '</div>';
 }
 
 function tools(s, n) {
-  if (!s.revealed) return n.mine && s.step.kind === 'postits' ? `<div class="tools"><button data-act="del" data-id="${esc(n.id)}" aria-label="Supprimer mon post-it">✕</button></div>` : '';
+  if (!s.revealed) return n.mine && s.step.kind !== 'group' ? `<div class="tools"><button data-act="del" data-id="${esc(n.id)}" aria-label="Supprimer mon post-it">✕</button></div>` : '';
   if (s.voteOpen) return `<div class="tools"><button data-act="vote" data-d="-1" data-id="${esc(n.id)}" ${n.myVotes ? '' : 'disabled'} aria-label="Retirer une voix">−</button><strong aria-label="Vos voix">${n.myVotes}</strong>
     <button data-act="vote" data-d="1" data-id="${esc(n.id)}" ${s.votesLeft ? '' : 'disabled'} aria-label="Ajouter une voix">+</button></div>`;
   return 'votes' in n ? `<div class="tools muted small">${n.votes} voix${n.myVotes ? ` (dont ${n.myVotes} de vous)` : ''}</div>` : '';

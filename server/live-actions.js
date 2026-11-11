@@ -84,9 +84,9 @@ function participantRoti(s, team, pid, score) {
   RET.setRoti(s, { stepId: st.id, member: p.name, score }, roster);
 }
 
-// Collecte ouverte : étape courante de type « postits » (les tableaux libres restent au SM) et non révélée.
+// Collecte ouverte : étape courante de type « postits » ou tableau libre, et non révélée.
 function openCollect(s) {
-  const st = requireStep(s, 'postits');
+  const cur = currentStep(s), st = cur && (cur.kind === 'postits' || cur.kind === 'board') ? cur : requireStep(s, 'postits');
   if (V.ensureLive(s).revealed[st.id]) throw denied(409, 'La collecte est terminée : les post-its sont révélés.');
   return st;
 }
@@ -102,7 +102,8 @@ function ownNote(s, pid, nid) {
 function participantAddNote(s, pid, body) {
   who(s, pid);
   const st = openCollect(s);
-  const n = RET.addNote(s, { stepId: st.id, text: body.text, col: body.col });   // author reste '' : anonyme
+  const n = RET.addNote(s, { stepId: st.id, text: body.text, col: body.col,
+    ...(st.kind === 'board' ? { x: 8 + Math.random() * 70, y: 8 + Math.random() * 70 } : {}) });   // tableau : posé au hasard, le SM le déplace   // author reste '' : anonyme
   V.ensureLive(s).owners[n.id] = pid;
   return noteView(n, pid);
 }
