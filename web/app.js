@@ -899,8 +899,7 @@ function epicRowsHTML(nested, group, byKey, collapsed, row, a) {
   blocks.delete(NO_EPIC);
   if (!blocks.size) return nested.map(s => row(s, group)).join(''); // aucune epic : pas d'en-tête
   const header = (key, label, n, folded) => `<tr class="epic${key === NO_EPIC ? ' none' : ''}" data-epic="${esc(key)}" title="Cliquez pour ${folded ? 'déplier' : 'replier'} ces tickets"><td colspan="6">
-      <span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${label}
-      <span class="muted small" title="Seuls les tickets de l'epic embarqués dans ce sprint sont comptés ; le reste de l'epic est dans le backlog ou les sprints suivants">· ${n} ticket(s) dans ce sprint${folded ? ' (masqué(s))' : ''}</span></td></tr>`;
+      <span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${label}</td></tr>`;
   const block = (key, label, items) => {
     const folded = collapsed.has(key);
     return header(key, label, items.length, folded) + (folded ? '' : items.map(s => row(s, group, key !== NO_EPIC)).join(''));
@@ -1907,7 +1906,7 @@ function historyRowsHTML(rows, span, row, dayCells) {
   blocks.delete(NO_EPIC);
   const block = (k, label, items) => {
     const folded = collapsed.has(k);
-    const head = `<span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${label} <span class="muted small" title="Seuls les tickets de l'epic embarqués dans ce sprint sont comptés ; le reste de l'epic est dans le backlog ou les sprints suivants">· ${items.length} ticket(s) dans ce sprint${folded ? ' (masqué(s))' : ''}</span>`;
+    const head = `<span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${label}`;
     return `<tr class="epic${k === NO_EPIC ? ' none' : ''}" data-epic="${esc(k)}" title="Cliquez pour ${folded ? 'déplier' : 'replier'} ces tickets">
       ${k === NO_EPIC || !dayCells ? `<td colspan="${span}">${head}</td>` : `<td>${head}</td>${dayCells(items)}`}</tr>`
       + (folded ? '' : items.map(s => row(s, k !== NO_EPIC)).join(''));
