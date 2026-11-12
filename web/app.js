@@ -234,9 +234,18 @@ function disablePasswordModal() {
   });
 }
 
-async function load() {
-  S.state = await api('GET', '/state');
+// Reconstruit la page en gardant la position de défilement (rafraîchissement automatique, synchro Jira) : sans cela, la page
+// remontait en haut à chaque rafraîchissement.
+function renderKeepScroll() {
+  const x = window.scrollX, y = window.scrollY;
   render();
+  window.scrollTo(x, y);
+  requestAnimationFrame(() => window.scrollTo(x, y));
+}
+
+async function load(keepScroll) {
+  S.state = await api('GET', '/state');
+  if (keepScroll) renderKeepScroll(); else render();
   if (!S.synced && active()) { S.synced = true; doSync(true); }
 }
 
@@ -248,7 +257,7 @@ setInterval(() => {
   const el = document.activeElement;
   if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
   if (S.view === 'history' || S.view === 'retro') return;
-  api('GET', '/state').then(st => { S.state = st; render(); }).catch(() => {});
+  api('GET', '/state').then(st => { S.state = st; renderKeepScroll(); }).catch(() => {});
 }, 60000);
 async function refresh() { await run(load); }
 
@@ -329,7 +338,7 @@ async function doSync(quiet) {
     if (!quiet) { toast('Synchronisation Jira terminée.'); delete S.sprints[active()?.teamInfo?.id]; }
     if (S.missingMembers.length) toast(`${S.missingMembers.length} personne(s) du sprint ne sont pas dans la liste des membres : voir Paramètres.`);
   } catch (e) { toast(e.message, true); }
-  await refresh();
+  await run(() => load(true));
 }
 
 async function quitApp() {
