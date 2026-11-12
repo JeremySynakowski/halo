@@ -197,8 +197,12 @@ function epicForecast(progress, closedSprints, sprint, today, velocity) {
   // Vélocité de l'équipe (story points terminés par jour ouvré) : prioritaire dès que l'epic a des points restants.
   if (velocity && velocity.perDay > 0 && progress.pointsLeft > 0) {
     const daysLeft = Math.ceil(progress.pointsLeft / velocity.perDay);
-    return { mode: 'velocity', velocity: velocity.perSprint, sprints: velocity.sprints, pointsLeft: progress.pointsLeft, unestimated: progress.unestimated || 0,
-      remaining, daysLeft, endDate: addWorkdays(today, daysLeft), since: '' };
+    // Fourchette : date optimiste (sprint le plus rapide) et pessimiste (le plus lent, absente si sa vélocité est nulle : pas de division par zéro).
+    const at = perDay => addWorkdays(today, Math.max(1, Math.ceil(progress.pointsLeft / perDay - 1e-9)));
+    return { mode: 'velocity', velocity: velocity.perSprint, velocityLow: velocity.perSprintLow, velocityHigh: velocity.perSprintHigh, sprints: velocity.sprints, pointsLeft: progress.pointsLeft, unestimated: progress.unestimated || 0,
+      remaining, daysLeft, endDate: addWorkdays(today, daysLeft),
+      optEndDate: velocity.perDayHigh > 0 ? at(velocity.perDayHigh) : addWorkdays(today, daysLeft),
+      pesEndDate: velocity.perDayLow > 0 ? at(velocity.perDayLow) : '', since: '' };
   }
   const periods = (closedSprints || []).filter(s => s.start && s.end).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 3);
   if (sprint && sprint.start) periods.unshift({ start: sprint.start, end: today });
@@ -219,7 +223,12 @@ function teamVelocity(samples) {
   if (!used.length) return null;
   const points = used.reduce((n, x) => n + x.points, 0);
   const days = used.reduce((n, x) => n + Math.max(1, workdaysSince(x.start, x.end) + 1), 0);
-  return { perDay: points / days, perSprint: Math.round((10 * points) / used.length) / 10, sprints: used.length };
+  // Fourchette : vélocité par jour ouvré (et par sprint) du sprint le plus rapide et du plus lent parmi ceux retenus.
+  const per = used.map(x => ({ day: x.points / Math.max(1, workdaysSince(x.start, x.end) + 1), points: x.points }));
+  const perSprint = x => Math.round(10 * x) / 10;
+  return { perDay: points / days, perSprint: Math.round((10 * points) / used.length) / 10, sprints: used.length,
+    perDayHigh: Math.max(...per.map(x => x.day)), perDayLow: Math.min(...per.map(x => x.day)),
+    perSprintHigh: perSprint(Math.max(...per.map(x => x.points))), perSprintLow: perSprint(Math.min(...per.map(x => x.points))) };
 }
 
 // Burndown du sprint en story points : points restants à la fin de chaque jour ouvré du sprint (jusqu'à aujourd'hui),
@@ -291,8 +300,19 @@ function epicDelay(progress, pace, dueDate, today, forecast) {
   if (!dueDate || !progress || progress.done >= progress.total) return null;
   if (dueDate < today) return { overdue: true, dueDate };
   if (pace && pace.status === 'late') return { late: true, dueDate, pctTime: pace.pctTime, pctDone: pace.pctDone, unit: pace.unit, lost: pace.lost };
-  if (forecast && forecast.endDate && forecast.endDate > dueDate) return { late: true, dueDate, days: workdaysSince(dueDate, forecast.endDate), endDate: forecast.endDate };
+  // En retard seulement si même la date optimiste (vélocité la plus haute) dépasse l'échéance ; sans fourchette, la fin estimée.
+  const sure = forecast && (forecast.optEndDate || forecast.endDate);
+  if (sure && sure > dueDate) return { late: true, dueDate, days: workdaysSince(dueDate, sure), endDate: sure, ...(forecast.pesEndDate ? { pesEndDate: forecast.pesEndDate } : {}) };
   return null;
+}
+
+// Epic « à risque » : pas en retard (voir epicDelay), mais la date pessimiste (vélocité la plus basse) dépasse l'échéance, ou
+// n'existe pas faute de vélocité basse. Renvoie { risk: true, dueDate, optEndDate, pesEndDate, days } ou null.
+function epicRisk(progress, delay, dueDate, today, forecast) {
+  if (delay || !dueDate || dueDate < today || !progress || progress.done >= progress.total) return null;
+  if (!forecast || !forecast.optEndDate || forecast.optEndDate > dueDate) return null;
+  if (forecast.pesEndDate && forecast.pesEndDate <= dueDate) return null;
+  return { risk: true, dueDate, optEndDate: forecast.optEndDate, pesEndDate: forecast.pesEndDate || '', days: forecast.pesEndDate ? workdaysSince(dueDate, forecast.pesEndDate) : 0 };
 }
 
 // Date (AAAA-MM-JJ) située n jours ouvrés après une date.
@@ -486,5 +506,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, stableID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
-  applySync, importSprintGoal, epicForecast, teamVelocity, burndown, epicStart, epicPace, epicDelay, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, epicForecast, teamVelocity, burndown, epicStart, epicPace, epicDelay, epicRisk, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };
