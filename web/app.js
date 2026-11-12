@@ -844,11 +844,16 @@ function riskText(r, long = false) {
 // Verdict de rythme d'une epic quand il n'y a pas de retard : « Dans les temps » ou « En avance » (rien avant 20 % du temps écoulé).
 function paceText(pace) { return pace ? (pace.status === 'ahead' ? 'En avance' : 'Dans les temps') : ''; }
 function paceTip(pace) { return `${paceText(pace)} : ${pace.pctDone} % du travail terminé pour ${pace.pctTime} % du temps écoulé`; }
-// Échéance de l'epic et fin estimée (celle de la prévision, même date que dans l'infobulle et le tableau), côte à côte pour les comparer.
+// Échéance de l'epic et fin estimée, côte à côte pour les comparer. À la vélocité, la fin estimée est la fourchette qui fonde le verdict
+// (du meilleur au plus lent rythme des derniers sprints) ; sinon la date de la prévision.
 function datesNote(e) {
   if (!e || !e.dueDate) return '';
-  const end = e.forecast && e.forecast.endDate;
-  return ` <span class="muted small epic-dates">échéance ${fmtDate(e.dueDate)}${end ? ` · fin estimée ${fmtDate(end)}` : ''}</span>`;
+  const f = e.forecast || {};
+  let end = '';
+  if (f.optEndDate) end = f.pesEndDate && f.pesEndDate !== f.optEndDate ? ` · fin estimée entre le ${fmtDate(f.optEndDate)} et le ${fmtDate(f.pesEndDate)}` : ` · fin estimée ${fmtDate(f.optEndDate)}`;
+  else if (f.endDate) end = ` · fin estimée ${fmtDate(f.endDate)}`;
+  const tip = f.optEndDate ? `Fourchette des derniers sprints : du meilleur rythme (${fmtDate(f.optEndDate)}) au plus lent (${f.pesEndDate ? fmtDate(f.pesEndDate) : 'indéterminé'}) ; moyenne : ${fmtDate(f.endDate)}` : '';
+  return ` <span class="muted small epic-dates"${tip ? ` title="${esc(tip)}"` : ''}>échéance ${fmtDate(e.dueDate)}${end}</span>`;
 }
 function paceChip(e) {
   if (!e) return '';
