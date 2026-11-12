@@ -58,8 +58,8 @@ const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `
 // Bande de sous-onglets, la même pour le Daily et la Rétrospective : sous la barre des sections, pastilles, pastille de compteur,
 // sémantique d'onglets. items : [clé, libellé, compteur]. attr : nom de l'attribut data-* qui porte la clé.
 // extra : actions à droite de la bande (hors sémantique d'onglets).
-const subtabsHTML = (label, items, current, attr, id = '', extra = '') => `<nav class="subtabs"${id ? ` id="${id}"` : ''} role="tablist" aria-label="${label}">${items.map(([k, l, n]) =>
-  `<button role="tab" data-${attr}="${k}" class="${k === current ? 'active' : ''}" aria-selected="${k === current}">${l}${n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}${extra ? `<div class="subactions" role="presentation">${extra}</div>` : ''}</nav>`;
+const subtabsHTML = (label, items, current, attr, id = '', extra = '') => `<nav class="subtabs"${id ? ` id="${id}"` : ''} aria-label="${label}">${items.map(([k, l, n]) =>
+  `<button data-${attr}="${k}" class="${k === current ? 'active' : ''}"${k === current ? ' aria-current="page"' : ''}>${l}${n ? ` <span class="count">${n}</span>` : ''}</button>`).join('')}${extra ? `<div class="subactions">${extra}</div>` : ''}</nav>`;
 
 // Sous-onglets de l'onglet « Daily » : ce qui sert pendant le daily (et seul visible en mode présentation).
 const DAILY_VIEWS = [{ k: 'board', label: 'Tableau' }, { k: 'objectives', label: 'Objectifs' }, { k: 'impediments', label: 'Impediments' }, { k: 'team', label: 'Météo équipe' }];
@@ -131,6 +131,7 @@ async function api(method, path, body) {
 function toast(msg, error = false) {
   const t = document.createElement('div');
   t.className = 'toast' + (error ? ' error' : '');
+  if (error) t.setAttribute('role', 'alert');   // une erreur est annoncée tout de suite par les lecteurs d'écran
   t.textContent = msg;
   $('#toasts').appendChild(t);
   setTimeout(() => t.remove(), error ? 7000 : 3500);
@@ -178,6 +179,17 @@ function confirmBox(title, text, okLabel = 'Confirmer', danger = false) {
       <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn ${danger ? 'danger' : 'primary'}" data-ok>${esc(okLabel)}</button></div>`,
       { onClose: () => { if (!done) resolve(false); } });
     $('[data-ok]', m.el).addEventListener('click', () => { done = true; m.close(); resolve(true); });
+  });
+}
+
+// Remplace window.prompt : saisie d'une ligne dans une fenêtre de l'outil. Renvoie le texte saisi, ou null si l'on annule.
+function promptBox(title, label, value = '', okLabel = 'Valider') {
+  return new Promise(resolve => {
+    let done = false;
+    const m = modal(`<h2>${esc(title)}</h2><form><label>${esc(label)}<input type="text" name="v" value="${esc(value)}" autocomplete="off"></label>
+      <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">${esc(okLabel)}</button></div></form>`,
+      { onClose: () => { if (!done) resolve(null); } });
+    $('form', m.el).addEventListener('submit', e => { e.preventDefault(); done = true; m.close(); resolve(e.target.v.value); });
   });
 }
 
@@ -302,7 +314,9 @@ function render() {
   if (S.presenting && !DAILY_VIEWS.some(v => v.k === S.view)) S.view = S.lastDaily;
   if (DAILY_VIEWS.some(v => v.k === S.view)) { S.lastDaily = S.view; savePref('dailyView', S.view); }
   $$('nav.tabs button').forEach(b => {
-    b.classList.toggle('on', b.dataset.v === S.view || (b.dataset.v === 'daily' && DAILY_VIEWS.some(v => v.k === S.view)));
+    const cur = b.dataset.v === S.view || (b.dataset.v === 'daily' && DAILY_VIEWS.some(v => v.k === S.view));
+    b.classList.toggle('on', cur);
+    if (cur) b.setAttribute('aria-current', 'page');
     b.addEventListener('click', () => { S.view = b.dataset.v === 'daily' ? S.lastDaily : b.dataset.v; render(); });
   });
   $$('nav.subtabs button[data-ht]').forEach(b => b.addEventListener('click', () => { S.histTab = b.dataset.ht; savePref('histTab', S.histTab); render(); }));
@@ -1083,7 +1097,8 @@ async function subjectDetail(id) {
     run(async () => { await api('POST', `/subjects/${id}/alerts`, { reason: f.reason.value, raisedBy: f.raisedBy.value }); toast('Alerte enregistrée.'); await load(); reopen(); subjectDetail(id); });
   });
   $$('[data-resolve]', m.el).forEach(b => b.addEventListener('click', async () => {
-    const comment = prompt('Comment l\'alerte a-t-elle été résolue ?') ?? '';
+    const comment = await promptBox('Résoudre l’alerte', 'Comment l’alerte a-t-elle été résolue ?', '', 'Résoudre');
+    if (comment === null) return;
     run(async () => { await api('POST', `/subjects/${id}/alerts/${b.dataset.resolve}/resolve`, { comment }); await load(); reopen(); subjectDetail(id); });
   }));
   $$('[data-status]', m.el).forEach(b => b.addEventListener('click', () => run(async () => {
@@ -1806,14 +1821,14 @@ function retroShellHTML(cur, sprints, sub, isCurrentSprint, panels) {
     <div class="rt-head" ${NO_PDF}>
       <div class="row"><h2>${ico('sprint')} Rétrospective</h2>${retroSprintSelect(sprints, cur)}<span class="muted small">${sub}</span>
         <span class="spacer"></span><button class="btn" id="retroPdf" title="Exporte le bilan, l’atelier et le suivi">${ico('download')}PDF</button>
-        <button class="btn primary" id="retroGo">${ico('present')}Animer</button></div></div>
+        <button class="btn" id="retroGo">${ico('present')}Animer</button><button class="btn primary" id="retroPresent" title="Rouvre l’animation de la dernière séance, là où vous l’aviez quittée">${ico('present')}Présenter</button></div></div>
     <h2 class="rt-printtitle">Rétrospective · ${esc(cur.name)}</h2>
-    ${RETRO_TABS.map(([k]) => `<section class="rt-panel" data-p="${k}" role="tabpanel" ${k === tab ? '' : 'hidden'}>${panels[k]}</section>`).join('')}</div>`;
+    ${RETRO_TABS.map(([k]) => `<section class="rt-panel" data-p="${k}" ${k === tab ? '' : 'hidden'}>${panels[k]}</section>`).join('')}</div>`;
 }
 function retroSetTab(t) {
   S.retroTab = t; savePref('retroTab', t);
   $$('#retro .rt-panel').forEach(p => { p.hidden = p.dataset.p !== t; });
-  $$('#retroSubtabs button').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+  $$('#retroSubtabs button').forEach(b => { const on = b.dataset.t === t; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
 }
 function bindRetroShell(pdfName) {
   $('#hs').addEventListener('change', e => { S.historySprint = e.target.value; renderHistory('retro'); });
@@ -1823,6 +1838,7 @@ function bindRetroShell(pdfName) {
     $$('#retroSubtabs button').forEach(b => b.addEventListener('click', () => retroSetTab(b.dataset.t)));
   }
   $('#retroGo').addEventListener('click', () => retroSetTab('atelier'));
+  $('#retroPresent').addEventListener('click', () => retroPresent(S.retroCtx.cur));
   $('#retroPdf').addEventListener('click', () => run(async () => {
     const root = $('#retro'), hid = $$('.rt-panel[hidden]', root);
     hid.forEach(p => { p.hidden = false; }); root.classList.add('retro-print');

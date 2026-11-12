@@ -68,9 +68,9 @@ nav.tabs button:hover { background: var(--panel2); color: var(--text); }
 nav.tabs button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 nav.subtabs { display: flex; align-items: center; gap: 6px; padding: 8px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
 nav.subtabs .subactions { margin-left: auto; display: flex; gap: 8px; }
-nav.subtabs button[role=tab] { border: 1px solid var(--line); background: none; padding: 4px 14px; border-radius: 999px; cursor: pointer; color: var(--muted); font: inherit; }
-nav.subtabs button[role=tab]:hover { color: var(--text); }
-nav.subtabs button[role=tab].active { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
+nav.subtabs > button { border: 1px solid var(--line); background: none; padding: 4px 14px; border-radius: 999px; cursor: pointer; color: var(--muted); font: inherit; }
+nav.subtabs > button:hover { color: var(--text); }
+nav.subtabs > button.active { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); font-weight: 600; }
 main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); box-shadow: var(--shadow); padding: 16px; }
@@ -279,7 +279,7 @@ body.presenting { font-size: 17px; }
 /* Crédits, discrets, en bas à droite de l'écran. */
 main { padding-bottom: 36px; }
 .toast { background: var(--toast-bg); color: var(--toast-text); padding: 10px 16px; border-radius: var(--r-ctl); box-shadow: var(--shadow-pop); max-width: 420px; }
-.toast.error { background: var(--danger); }
+.toast.error { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger); }   /* contraste suffisant dans les deux thèmes */
 
 /* ---------- Synthèse (rendue en image : couleurs fixes, largeur A4 paysage) ---------- */
 .synth-wrap { overflow: auto; background: #e5e8ee; padding: 12px; border-radius: 8px; }

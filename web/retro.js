@@ -403,7 +403,9 @@ function retroStage(session, cur) {
   Object.assign(RS, { s: session, cur, ctx: S.retroCtx || { cur, ps: [], rows: [], objRows: [], isCurrentSprint: false, goal: '' }, i: 0, running: false, sort: false, touched: false, focus: '',
     closed: new Set(), drawn: {}, anim: false, rolling: false, pick: '', ice: {}, resp: 0, gmode: {}, gedit: '', gsug: {}, themeCat: undefined });
   session.checkins = session.checkins || {}; session.roti = session.roti || {};
-  RS.secs = (session.steps[0].minutes || 0) * 60;
+  const back = (S.retroResume || {})[session.id];   // reprise : on revient à l'étape où l'on avait quitté
+  if (Number.isInteger(back) && back > 0 && back < session.steps.length) RS.i = back;
+  RS.secs = (session.steps[RS.i].minutes || 0) * 60;
   RS.el = document.createElement('div');
   RS.el.setAttribute('role', 'dialog');
   RS.el.setAttribute('aria-label', 'Animation de la rétrospective');
@@ -426,6 +428,8 @@ async function retroStageClose() {
   if (!RS.el) return;
   const done = RS.i === RS.s.steps.length - 1 ? { s: RS.s, ctx: RS.ctx, cur: RS.cur } : null;   // déroulé mené jusqu'à la clôture
   clearInterval(RS.tick); clearInterval(RS.tickResp);
+  S.retroResume = S.retroResume || {};
+  if (done) delete S.retroResume[RS.s.id]; else S.retroResume[RS.s.id] = RS.i;   // quitté en cours de route : « Présenter » reprend ici
   await rlStop(!!done);   // terminé jusqu'à la clôture : la séance est fermée aux participants
   document.removeEventListener('keydown', rsKey);
   RS.el.remove(); RS.el = null;
@@ -441,11 +445,16 @@ async function retroStageClose() {
 function rsKey(e) {
   if (!RS.el) return;
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement && document.activeElement.tagName);
-  if (e.key === 'Escape' && !typing && !document.querySelector('.overlay')) return void retroStageClose();
+  if (e.key === 'Escape' && !typing && !document.querySelector('.overlay')) return void rsConfirmClose();
   if (typing || document.querySelector('.overlay')) return;
+  const onBtn = document.activeElement && document.activeElement.closest && document.activeElement.closest('button, a, summary, [role=button]');
   if (e.key === 'ArrowRight' || e.key === 'PageDown') rsGo(1);
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp') rsGo(-1);
-  else if (e.key === ' ') { e.preventDefault(); rsToggleTimer(); }
+  else if (e.key === ' ' && !onBtn) { e.preventDefault(); rsToggleTimer(); }   // sur un bouton, Espace garde son rôle habituel
+}
+// Échap ne quitte plus l'animation d'un coup : en direct devant l'équipe, une erreur coûterait la séance.
+async function rsConfirmClose() {
+  if (await confirmBox('Quitter l’animation ?', 'Vous pourrez la reprendre avec le bouton « Présenter ».', 'Quitter')) retroStageClose();
 }
 
 function rsGo(d) {
@@ -1216,4 +1225,14 @@ function rsBind(st) {
       });
     });
   }
+}
+
+// Bouton « Présenter » de la page Rétrospective : rouvre l'animation de la séance la plus récente du sprint affiché (à l'étape où l'on l'avait quittée).
+async function retroPresent(cur) {
+  if (RS.el) return;
+  let list;
+  try { list = (await api('GET', `/retro/sessions?sprintId=${cur.id || 0}`)).filter(s => s.sprintId === (cur.id || 0)); } catch (e) { toast(e.message, true); return; }
+  if (!list.length) { toast('Aucune séance préparée pour ce sprint : créez-en une dans l’onglet Atelier.', true); retroSetTab('atelier'); return; }
+  list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  retroStage(list[0], cur);
 }
