@@ -1,6 +1,7 @@
 'use strict';
-// Écran Accueil : le bandeau (salutation et « À faire », voir bandeau.js), puis trois cartes qui résument sans refaire
-// le contenu des autres onglets, chacune avec son bouton vers l'onglet qui détaille :
+// Écran Accueil : le bandeau (salutation et « À faire », voir bandeau.js), puis des cartes qui résument sans refaire
+// le contenu des autres onglets, chacune avec son bouton vers l'onglet qui détaille. Ordre : ce qui demande l'attention avant le daily
+// (alertes, depuis hier, impediments), puis le moyen terme (échéances, tendance), puis la photo :
 //  - Tendance de l'équipe : la météo moyenne des derniers jours (Historique) ;
 //  - Prochaines échéances : sprint, objectifs, epics/features, jeton Jira (une seule liste, tous onglets confondus) ;
 //  - Depuis hier : sujets en baisse et tickets qui ont changé de statut (Tableau) ;
@@ -149,7 +150,7 @@ function renderHome() {
   $('#main').innerHTML = `
     ${bandeauHTML(a)}
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
-    <div class="home-grid">${homeAlertCard(a, today)}${homeTrendCard(a, today)}${homeDeadlinesCard(a, today)}${homeSinceCard(a, today)}${homeImpedimentsCard(a)}${homePhotoCard(a)}</div>`;
+    <div class="home-grid">${homeAlertCard(a, today)}${homeSinceCard(a, today)}${homeImpedimentsCard(a)}${homeDeadlinesCard(a, today)}${homeTrendCard(a, today)}${homePhotoCard(a)}</div>`;
   bdBind(a);
   if (a.photoTodayId) {
     photoThumb(a.photoTodayId, 230);

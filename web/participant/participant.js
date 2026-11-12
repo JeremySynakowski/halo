@@ -17,7 +17,7 @@ const store = {
   del() { try { localStorage.removeItem(KEY); } catch (e) { /* rien */ } },
 };
 
-let me = null, state = null, last = '', timer = null, draft = {}, errorMsg = '', lostConnection = false, fails = 0;
+let shownStep = null, me = null, state = null, last = '', timer = null, draft = {}, errorMsg = '', lostConnection = false, fails = 0;
 
 async function call(method, path, body) {
   const r = await fetch('api/' + path, { method, headers: { 'Content-Type': 'application/json', ...(me ? { 'X-Participant': me.token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -68,11 +68,21 @@ async function tick() {
     const sig = JSON.stringify(s) + errorMsg;
     const typing = app.contains(document.activeElement) && ['TEXTAREA', 'INPUT'].includes(document.activeElement.tagName);
     if (sig !== last && !typing) { last = sig; render(); }
+    else if (typing && shownStep !== null && s.stepId !== shownStep) stepNotice();
   } catch (e) {
     if (e.status === 401 || e.status === 404) { store.del(); me = null; await welcome(e.status === 404 ? 'La séance est fermée.' : 'Rejoignez à nouveau la séance.'); return; }
     fails++;
     if (!lostConnection || fails === 5) { lostConnection = true; last = ''; render(); }
   }
+}
+
+// Le Scrum Master est passé à une autre étape pendant qu'on saisit : on prévient sans écraser le brouillon.
+function stepNotice() {
+  if (document.getElementById('stepNotice')) return;
+  const d = document.createElement('div');
+  d.id = 'stepNotice'; d.className = 'err'; d.setAttribute('role', 'status');
+  d.innerHTML = 'Le Scrum Master est passé à l’étape suivante. <button data-act="refresh">Voir</button>';
+  app.prepend(d);
 }
 
 function header(s) {
@@ -85,6 +95,7 @@ function header(s) {
 function render() {
   const s = state;
   if (!s) return;
+  shownStep = s.stepId;
   const st = s.step || { kind: 'text', title: '', text: '' };
   let body;
   if (st.kind === 'checkin') body = checkinHTML(s, st);
@@ -151,7 +162,9 @@ function tools(s, n) {
 
 /* ---------- actions ---------- */
 
-async function act(fn) {
+// `local` : mise à jour immédiate de l'écran avant la réponse du serveur ; en cas d'erreur, le tick suivant rétablit l'état réel.
+async function act(fn, local) {
+  if (local) { try { local(); last = ''; render(); } catch (e) { /* sans effet : on attend le serveur */ } }
   try { errorMsg = ''; await fn(); } catch (e) { errorMsg = e.message; }
   last = ''; await tick();
 }
@@ -177,10 +190,14 @@ app.addEventListener('click', async e => {
   else if (a === 'add') { const v = app.querySelector('#newname').value.trim(); if (v) join({ name: v, add: true }); }
   else if (a === 'same') join({ name: b.dataset.name });
   else if (a === 'force') join({ name: b.dataset.name, add: true, force: true });
-  else if (a === 'weather') act(() => call('POST', 'checkin', { weather: state.checkins[state.me.name] === b.dataset.w ? '' : b.dataset.w }));
-  else if (a === 'roti') act(() => call('POST', 'roti', { score: state.roti[state.me.name] === Number(b.dataset.score) ? 0 : Number(b.dataset.score) }));
-  else if (a === 'del') act(() => call('DELETE', 'notes/' + b.dataset.id));
-  else if (a === 'vote') act(() => call('POST', 'vote', { noteId: b.dataset.id, delta: Number(b.dataset.d) }));
+  else if (a === 'refresh') { if (document.activeElement) document.activeElement.blur(); last = ''; tick(); }
+  else if (a === 'weather') { const w = state.checkins[state.me.name] === b.dataset.w ? '' : b.dataset.w; act(() => call('POST', 'checkin', { weather: w }), () => { if (w) state.checkins[state.me.name] = w; else delete state.checkins[state.me.name]; }); }
+  else if (a === 'roti') { const v = state.roti[state.me.name] === Number(b.dataset.score) ? 0 : Number(b.dataset.score); act(() => call('POST', 'roti', { score: v }), () => { if (v) state.roti[state.me.name] = v; else delete state.roti[state.me.name]; }); }
+  else if (a === 'del') act(() => call('DELETE', 'notes/' + b.dataset.id), () => { state.notes = state.notes.filter(n => n.id !== b.dataset.id); });
+  else if (a === 'vote') {
+    const d = Number(b.dataset.d), n = state.notes.find(x => x.id === b.dataset.id);
+    act(() => call('POST', 'vote', { noteId: b.dataset.id, delta: d }), () => { n.myVotes += d; if ('votes' in n) n.votes += d; state.votesLeft -= d; });
+  }
 });
 
 (async function init() {

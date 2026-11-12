@@ -1,7 +1,8 @@
 'use strict';
 // Historique → Tendances : l'équipe sprint après sprint (météo, sujets terminés, vélocité, brouillard/orage, impediments, ROTI).
-// Calcul côté serveur (server/tendances.js). La page est une feuille claire, identique à l'export PDF / PNG, suivie de la table
-// des valeurs (pour lire les chiffres exacts et pour les lecteurs d'écran).
+// Calcul côté serveur (server/tendances.js). À l'écran, la page suit le thème actif (clair ou sombre) ; l'export PDF / PNG est
+// toujours rendu sur une feuille claire (TR_INK), construite hors écran. La table des valeurs complète les courbes (chiffres exacts,
+// lecteurs d'écran).
 
 const TR_COUNTS = [4, 6, 10, 20];
 // Un graphique n'est affiché qu'avec au moins 3 mesures dont deux sprints consécutifs (sinon : un point ou des points isolés,
@@ -18,7 +19,7 @@ const trShort = name => { const m = /(\d+)\s*$/.exec(name || ''); return m ? 'S'
 // Une courbe : une seule série (le titre la nomme), une échelle, des trous là où la mesure manque.
 // opts : { min, max, ticks:[v], fmt(v)->texte (info-bulle), tick(v)->graduation courte (par défaut fmt), icon(v)->émoji d'axe (facultatif), label }
 function trendLineSVG(rows, key, opts) {
-  const { accent, line, muted, surface } = TR_INK;
+  const { accent, line, muted, surface } = opts.ink || TR_INK;
   const Wd = 420, H = 190, L = 40, R = 18, T = 14, B = 34, n = rows.length;
   const x = i => L + (n < 2 ? 0 : (i * (Wd - L - R)) / (n - 1));
   const y = v => T + ((opts.max - v) * (H - T - B)) / (opts.max - opts.min);
@@ -57,10 +58,13 @@ async function renderTrends() {
   if (!rows.length) { $('#main').innerHTML = `<div class="card"><h2>Tendances</h2>${emptyHTML('Aucune photo pour l\'instant : les tendances apparaissent dès la première photo du jour.')}</div>`; return; }
   const pct = v => `${Math.round(v)} %`;
   const base = `meteo-${slug(a.client.name)}-${slug(a.teamInfo.boardName)}-tendances`;
+  const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
+  const screenInk = { accent: v('--accent') || TR_INK.accent, line: v('--line') || TR_INK.line, muted: v('--muted') || TR_INK.muted, surface: v('--panel') || TR_INK.surface };
+  const sheet = ink => {
   const hidden = [];
   const chart = (title, sub, key, opts) => {
     if (!trReadable(rows, key)) { hidden.push(`${title} (${trMeasures(rows, key)} mesure${trMeasures(rows, key) > 1 ? 's' : ''})`); return ''; }
-    return `<div class="s-card"><h3>${title}</h3>${sub ? `<div class="small" style="color:#4a5568;margin:-4px 0 6px">${sub}</div>` : ''}${trendLineSVG(rows, key, opts)}</div>`;
+    return `<div class="s-card"><h3>${title}</h3>${sub ? `<div class="small" style="color:#4a5568;margin:-4px 0 6px">${sub}</div>` : ''}${trendLineSVG(rows, key, { ...opts, ink })}</div>`;
   };
   const maxVel = Math.max(10, ...rows.map(r => r.velocity || 0));
   const velTop = Math.ceil(maxVel / 10) * 10;
@@ -77,15 +81,7 @@ async function renderTrends() {
     ? `<div class="s-cards" style="grid-template-columns:repeat(auto-fit,minmax(380px,1fr))">${charts}</div>`
     : `<div class="s-card"><p class="small" style="margin:0;color:#4a5568">Pas encore assez de mesures pour tracer des courbes : il en faut au moins ${TR_MIN_POINTS}, sur des sprints qui se suivent. Les valeurs de chaque sprint sont dans la table ci-dessous.</p></div>`;
 
-  $('#main').innerHTML = `
-    <div class="card">
-      <div class="row" style="margin-bottom:12px"><h2>Tendances</h2>
-        <label class="row small" style="gap:6px">Sprints affichés <select id="trCount" style="width:auto">${TR_COUNTS.map(c => `<option value="${c}" ${c === count ? 'selected' : ''}>${c} derniers</option>`).join('')}</select></label>
-        <span class="spacer"></span>
-        <button class="btn" id="trPdf">${ico('download')}Tendances PDF</button><button class="btn" id="trPng">${ico('download')}PNG</button>
-      </div>
-      <div class="synth-wrap"><div class="synthese" id="trends" style="width:auto;min-width:900px">
-        <div class="s-head"><div><h1>Tendances — ${esc(a.teamInfo.boardName)}</h1><div>${esc(a.client.name)} · ${rows.length} sprint${rows.length > 1 ? 's' : ''} photographié${rows.length > 1 ? 's' : ''}, du ${esc(rows[0].name)} au ${esc(rows[rows.length - 1].name)}</div></div>
+    return `<div class="s-head"><div><h1>Tendances — ${esc(a.teamInfo.boardName)}</h1><div>${esc(a.client.name)} · ${rows.length} sprint${rows.length > 1 ? 's' : ''} photographié${rows.length > 1 ? 's' : ''}, du ${esc(rows[0].name)} au ${esc(rows[rows.length - 1].name)}</div></div>
           <div class="meta">${fmtLong(S.state.today)}</div></div>
         <div class="s-cards" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
           ${trendTile('Météo de l\'équipe', ch.weather, v => `${W[avgWeather(v)].i} ${fmtAvg(v)}`, '/ 4', 'up')}
@@ -103,10 +99,27 @@ async function renderTrends() {
             <td>${r.impediments}${r.impedimentsAge != null ? ` <span class="small" style="color:#4a5568">(âge moyen ${trNum(r.impedimentsAge)} j)</span>` : ''}</td>
             <td>${cell(r.roti, v => `${trNum(v)} / 5 <span class="small" style="color:#4a5568">(${r.rotiVotes} vote${r.rotiVotes > 1 ? 's' : ''})</span>`)}</td></tr>`).join('')}</tbody></table></div></div>
         ${hidden.length && charts.trim() ? `<div class="foot"><span>Graphiques masqués faute de mesures (il en faut au moins ${TR_MIN_POINTS}, sur des sprints qui se suivent) : ${hidden.join(', ')}.</span></div>` : ''}
-        <div class="foot"><span>Une mesure manquante coupe la courbe : un sprint sans météo personnelle, sans vélocité Jira ou sans ROTI n'est pas estimé.</span></div>
+        <div class="foot"><span>Une mesure manquante coupe la courbe : un sprint sans météo personnelle, sans vélocité Jira ou sans ROTI n'est pas estimé.</span></div>`;
+  };
+  $('#main').innerHTML = `
+    <div class="card">
+      <div class="row" style="margin-bottom:12px"><h2>Tendances</h2>
+        <label class="row small" style="gap:6px">Sprints affichés <select id="trCount" style="width:auto">${TR_COUNTS.map(c => `<option value="${c}" ${c === count ? 'selected' : ''}>${c} derniers</option>`).join('')}</select></label>
+        <span class="spacer"></span>
+        <button class="btn" id="trPdf">${ico('download')}Tendances PDF</button><button class="btn" id="trPng">${ico('download')}PNG</button>
+      </div>
+      <div class="synth-wrap tr-wrap"><div class="synthese tr-theme" id="trends" style="width:auto">
+        ${sheet(screenInk)}
       </div></div>
     </div>`;
+  // Export : toujours une feuille claire, montée hors écran (indépendante du thème affiché).
+  const exportSheet = async fn => {
+    const host = document.createElement('div');
+    host.className = 'synthese'; host.style.cssText = 'position:fixed;left:-10000px;top:0';
+    host.innerHTML = sheet(TR_INK); document.body.appendChild(host);
+    try { await fn(host); } finally { host.remove(); }
+  };
   $('#trCount').addEventListener('change', e => { savePref('trendCount', e.target.value); renderTrends(); });
-  $('#trPdf').addEventListener('click', () => run(() => exportPDF($('#trends'), base + '.pdf')));
-  $('#trPng').addEventListener('click', () => run(() => exportPNG($('#trends'), base + '.png')));
+  $('#trPdf').addEventListener('click', () => run(() => exportSheet(el => exportPDF(el, base + '.pdf'))));
+  $('#trPng').addEventListener('click', () => run(() => exportSheet(el => exportPNG(el, base + '.png'))));
 }

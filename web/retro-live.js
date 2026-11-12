@@ -125,6 +125,15 @@ function rlBind(st) {
     if (t) { t.textContent = '🔒 Post-it caché'; t.classList.add('rl-hidden'); }
   });
   const coll = rlCollect(st), main = $('.rs-body', el);
+  // Check-in et ROTI : qui a déjà répondu, en grand (c'est ce qui décide d'avancer).
+  if (main && (st.kind === 'checkin' || st.kind === 'roti')) {
+    const answers = (st.kind === 'checkin' ? RS.s.checkins : RS.s.roti)[st.id] || {}, answered = Object.keys(answers).length;
+    const present = new Set([...rsMembers(), ...Object.keys(answers)]), waiting = [...present].filter(n => !answers[n]);
+    const cnt = document.createElement('div');
+    cnt.className = 'rs-tools rl-count'; cnt.id = 'rlCount'; cnt.setAttribute('role', 'status');
+    cnt.innerHTML = `<span class="rl-count-n"><b>${answered}</b>/${present.size}</span> <span>ont répondu</span>${waiting.length ? `<span class="muted"> · en attente : ${waiting.map(esc).join(', ')}</span>` : ' <span>✓ tout le monde</span>'}`;
+    main.prepend(cnt);
+  }
   if (coll && main) {
     const revealed = !!RL.info.revealed[coll.id], voting = !!RL.info.voteOpen[coll.id], n = RS.s.notes.filter(x => x.stepId === coll.id).length;
     const bar = document.createElement('div');
