@@ -358,8 +358,9 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.click('#rlVote');
       await P.locator('button[data-act=vote][data-d="1"]').waitFor({ timeout: 5000 });
       await P.click('button[data-act=vote][data-d="1"]');
-      page.once('dialog', d => d.accept('Alice'));
       await page.locator('[data-rl-author]').first().click();
+      await page.fill('.modal input[name=v]', 'Alice');
+      await page.click('.modal .btn.primary');
       await expectText(page.locator('.rs-note'), /Alice/, 'prénom rattaché par le SM');
       await page.click('#rsNext');
       await P.getByText('Merci à tous').waitFor({ timeout: 5000 });

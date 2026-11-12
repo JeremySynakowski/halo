@@ -1,6 +1,6 @@
 {
   "name": "meteo-equipe",
-  "version": "2.5.1",
+  "version": "2.6.0",
   "private": true,
   "description": "Météo d'équipe pour le Scrum Master : météo des sujets du sprint Jira, tour de table et photo du jour.",
   "scripts": {

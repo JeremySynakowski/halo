@@ -9,6 +9,7 @@ const ROTI = ['Temps perdu', 'Peu utile', 'Correct', 'Utile', 'À refaire'];
 const COLORS = { yellow: '#e0b100', pink: '#d6336c', blue: '#3b82f6', green: '#2f9e44', orange: '#f76707', purple: '#7048e8', red: '#e03131', teal: '#0c8599' };
 
 const app = document.getElementById('app');
+const live = document.getElementById('live');   // annonce discrète du changement d'étape aux lecteurs d'écran
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const br = v => esc(v).replace(/\n/g, '<br>');
 const store = {
@@ -95,6 +96,7 @@ function header(s) {
 function render() {
   const s = state;
   if (!s) return;
+  if (shownStep !== s.stepId && live) { const k = Math.max(0, s.steps.findIndex(x => x.id === s.stepId)); live.textContent = `Étape ${k + 1} sur ${s.steps.length} : ${(s.step && s.step.title) || ''}`; }
   shownStep = s.stepId;
   const st = s.step || { kind: 'text', title: '', text: '' };
   let body;
@@ -177,7 +179,15 @@ app.addEventListener('submit', e => {
   e.preventDefault();
   const col = e.target.dataset.col, text = (draft[col] || '').trim();
   if (!text) return;
-  act(async () => { await call('POST', 'notes', { text, col: col || undefined }); draft[col] = ''; });
+  const y = window.scrollY;
+  const field = e.target.querySelector('[data-col-input]'); if (field) field.value = '';
+  draft[col] = '';
+  act(async () => { try { await call('POST', 'notes', { text, col: col || undefined }); } catch (err) { draft[col] = text; throw err; } }).then(() => {
+    // l'écran est reconstruit : on rend le champ à la personne pour qu'elle enchaîne un autre post-it sans rouvrir le clavier
+    const f = app.querySelector(`[data-col-input="${CSS.escape(col || '')}"]`);
+    if (f) f.focus({ preventScroll: true });
+    window.scrollTo(0, y);
+  });
 });
 
 app.addEventListener('click', async e => {

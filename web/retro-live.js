@@ -156,8 +156,8 @@ function rlBind(st) {
     const b = document.createElement('button');
     b.className = 'btn link small'; b.dataset.rlAuthor = note.id; b.textContent = note.author ? '👤 Changer' : '👤 Prénom';
     b.title = 'Rattacher un prénom à ce post-it'; b.setAttribute('aria-label', 'Rattacher un prénom à ce post-it');
-    b.addEventListener('click', () => {
-      const name = window.prompt('Prénom de l’auteur de ce post-it (vide pour retirer) :', note.author || '');
+    b.addEventListener('click', async () => {
+      const name = await promptBox('Auteur du post-it', 'Prénom de l’auteur (vide pour retirer)', note.author || '', 'Enregistrer');
       if (name === null) return;
       run(async () => { Object.assign(note, await rsApi('PUT', `/notes/${note.id}`, { author: name.trim() })); rsRender(); });
     });
