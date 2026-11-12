@@ -595,6 +595,14 @@ function emptyBoardHTML(a) {
   return emptyHTML('Aucun sujet pour l\'instant.', `<button class="btn primary cfg" id="emptySync">${ico('sync')}Synchroniser avec Jira</button><button class="btn" id="emptyAdd">${ico('plus')}Ajouter un sujet</button>`);
 }
 
+// Clic hors du menu « Affichage » (ou Échap) : il se referme.
+function boardDispOutside(e) {
+  const d = document.getElementById('dispMenu');
+  if (!d) return document.removeEventListener('click', boardDispOutside);
+  if (d.open && !d.contains(e.target)) d.open = false;
+}
+document.addEventListener('keydown', e => { const d = document.getElementById('dispMenu'); if (e.key === 'Escape' && d && d.open) { d.open = false; d.querySelector('summary').focus(); } });
+
 function renderBoard() {
   const a = active();
   const today = S.state.today;
@@ -609,6 +617,8 @@ function renderBoard() {
   const closed = a.subjects.filter(s => s.status !== 'archive' && closedInJira(s)).length;
   const out = a.subjects.filter(s => s.status === 'hors_sprint' && (S.showClosed || !closedInJira(s))).length;
   const counts = {}; all.forEach(s => { counts[s.weather] = (counts[s.weather] || 0) + 1; });
+  // Réglages d'affichage rangés dans le menu « Affichage » : le nombre de ceux qui s'écartent de la valeur par défaut est signalé sur le bouton.
+  const dispCount = [S.typeFilter, S.sort && S.sort !== 'jira', S.group, S.byEpic].filter(Boolean).length;
   $('#main').innerHTML = `
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
 
@@ -639,19 +649,24 @@ function renderBoard() {
           ${statuses.map(st => `<option value="${esc(st.name)}" ${S.statusFilter === st.name ? 'selected' : ''}>${esc(st.name)} (${st.count})</option>`).join('')}
           ${S.statusFilter && !statuses.some(st => st.name === S.statusFilter) ? `<option value="${esc(S.statusFilter)}" selected>${esc(S.statusFilter)} (0)</option>` : ''}
         </select>
-        <select id="typeFilter" style="width:auto" aria-label="Filtrer par type">
-          <option value="">Tous les types affichés</option>
-          <option value="us" ${S.typeFilter === 'us' ? 'selected' : ''}>📘 User stories</option>
-          <option value="bug" ${S.typeFilter === 'bug' ? 'selected' : ''}>🐞 Bugs</option>
-        </select>
-        <select id="sortSel" style="width:auto" aria-label="Classer le tableau">
-          <option value="jira" ${S.sort === 'jira' ? 'selected' : ''}>Tri : ordre Jira (priorité)</option>
-          <option value="meteo" ${S.sort === 'meteo' ? 'selected' : ''}>Tri : météo (plus grave d'abord)</option>
-          <option value="us" ${S.sort === 'us' ? 'selected' : ''}>Tri : US puis bugs ↓</option>
-          <option value="bug" ${S.sort === 'bug' ? 'selected' : ''}>Tri : bugs puis US ↓</option>
-        </select>
-        <label class="row small" style="gap:4px" title="Regrouper les sujets par statut Jira, dans l'ordre du flux"><input type="checkbox" id="groupChk" ${S.group ? 'checked' : ''}> Par statut</label>
-        <label class="row small" style="gap:4px" title="Ranger les tickets sous leur epic"><input type="checkbox" id="epicChk" ${S.byEpic ? 'checked' : ''}> Par epic</label>
+        <details class="disp" id="dispMenu" ${S.dispOpen ? 'open' : ''}>
+          <summary class="btn" title="Type, tri et regroupement du tableau">Affichage${dispCount ? ` <span class="chip">${dispCount}</span>` : ''}</summary>
+          <div class="disp-pop">
+            <select id="typeFilter" style="width:auto" aria-label="Filtrer par type">
+                  <option value="">Tous les types affichés</option>
+                  <option value="us" ${S.typeFilter === 'us' ? 'selected' : ''}>📘 User stories</option>
+                  <option value="bug" ${S.typeFilter === 'bug' ? 'selected' : ''}>🐞 Bugs</option>
+                </select>
+                <select id="sortSel" style="width:auto" aria-label="Classer le tableau">
+                  <option value="jira" ${S.sort === 'jira' ? 'selected' : ''}>Tri : ordre Jira (priorité)</option>
+                  <option value="meteo" ${S.sort === 'meteo' ? 'selected' : ''}>Tri : météo (plus grave d'abord)</option>
+                  <option value="us" ${S.sort === 'us' ? 'selected' : ''}>Tri : US puis bugs ↓</option>
+                  <option value="bug" ${S.sort === 'bug' ? 'selected' : ''}>Tri : bugs puis US ↓</option>
+                </select>
+                <label class="row small" style="gap:4px" title="Regrouper les sujets par statut Jira, dans l'ordre du flux"><input type="checkbox" id="groupChk" ${S.group ? 'checked' : ''}> Par statut</label>
+                <label class="row small" style="gap:4px" title="Ranger les tickets sous leur epic"><input type="checkbox" id="epicChk" ${S.byEpic ? 'checked' : ''}> Par epic</label>
+          </div>
+        </details>
         <button class="btn cfg" id="typesBtn" title="Types de tickets Jira affichés">${ico('tag')}${typesLabel(a)}</button>
         <button class="btn" id="addSubject">${ico('plus')}Sujet</button>
       </div>
@@ -667,6 +682,8 @@ function renderBoard() {
       <textarea id="kp" rows="4" placeholder="- Décision : …&#10;- Blocage : …&#10;- Action : …">${esc(a.daily.keyPoints)}</textarea>
     </div>`;
 
+  $('#dispMenu').addEventListener('toggle', e => { S.dispOpen = e.target.open; });
+  document.removeEventListener('click', boardDispOutside); document.addEventListener('click', boardDispOutside);
   $('#filter').addEventListener('change', e => { S.filter = e.target.value; renderBoard(); });
   $('#statusFilter').addEventListener('change', e => { S.statusFilter = e.target.value; renderBoard(); });
   $('#epicChk').addEventListener('change', e => { S.byEpic = e.target.checked; savePref('parEpic', S.byEpic ? '1' : ''); renderBoard(); });
