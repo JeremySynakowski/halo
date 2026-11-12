@@ -184,7 +184,7 @@ test('tableau libre : les post-its ont une position (en %), bornée, déplaçabl
 
 const sessionWith = extra => R.createSession({ sprintId: 1, sprintName: 'S1' }, { name: 'T', steps: [
   { kind: 'checkin', title: 'Check-in', minutes: 3 },
-  { kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', minutes: 4 },
+  { kind: 'draw', draw: 'icebreaker', title: 'Icebreaker', minutes: 4 },
   { kind: 'postits', title: 'Collecte', minutes: 10, columns: [{ label: 'A' }] },
   ...(extra || []),
 ] });
@@ -192,7 +192,7 @@ const sessionWith = extra => R.createSession({ sprintId: 1, sprintName: 'S1' }, 
 test('étape check-in valide ; ice-breaker : catégories inconnues écartées, secondes bornées, aucune question exigée', () => {
   const [ci] = R.cleanSteps([{ kind: 'checkin', title: 'Check-in', minutes: 3 }]);
   assert.equal(ci.kind, 'checkin');
-  const ice = (extra = {}) => R.cleanSteps([{ kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', ...extra }])[0];
+  const ice = (extra = {}) => R.cleanSteps([{ kind: 'draw', draw: 'icebreaker', title: 'Icebreaker', ...extra }])[0];
   assert.deepEqual(ice({ categories: ['fun', 'zzz', 'sprint'] }).categories, ['fun', 'sprint']);
   assert.deepEqual(ice().categories, []);
   assert.equal(ice({ seconds: 5 }).seconds, 10);
@@ -203,7 +203,7 @@ test('étape check-in valide ; ice-breaker : catégories inconnues écartées, s
 
 test('ancien tirage de question avec liste : toujours valide', () => {
   const qs = Array.from({ length: 8 }, (_, i) => `Question ${i} ?`);
-  const [d] = R.cleanSteps([{ kind: 'draw', draw: 'question', title: 'Brise-glace', questions: qs }]);
+  const [d] = R.cleanSteps([{ kind: 'draw', draw: 'question', title: 'Icebreaker', questions: qs }]);
   assert.deepEqual(d.questions, qs);
 });
 

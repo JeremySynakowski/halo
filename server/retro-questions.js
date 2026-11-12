@@ -1,5 +1,5 @@
 'use strict';
-// Pool de questions du brise-glace de la rétrospective : questions intégrées (par catégorie), questions
+// Pool de questions de l’icebreaker de la rétrospective : questions intégrées (par catégorie), questions
 // personnalisées et masquées par équipe (team.retroQuestions), et tirage sans répétition.
 // Ce module ne contient que les règles, sans accès disque.
 //

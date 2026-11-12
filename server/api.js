@@ -1112,7 +1112,7 @@ class App {
     return RF.suggestFormat({ signals, usage: RF.formatUsage(t.retroSessions || []) }) || {};
   }
 
-  // Pool de questions du brise-glace : intégrées + personnalisées de l'équipe, avec l'état « masquée ».
+  // Pool de questions de l’icebreaker : intégrées + personnalisées de l'équipe, avec l'état « masquée ».
   retroQuestions() {
     const { t } = this.ctx();
     return { categories: RQ.CATEGORIES, questions: RQ.allQuestions(t) };
