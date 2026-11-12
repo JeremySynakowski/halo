@@ -685,7 +685,8 @@ class App {
         const today = L.dateStr(new Date());
         const forecast = L.epicForecast(p, closedSprints, sprint, today, velocity);
         const pace = L.epicPace(p, L.epicStart(p, closedSprints, sprint, today), dueDate, today);
-        epicProgress[key] = { done: p.done, total: p.total, dueDate, forecast, pace, delay: L.epicDelay(p, pace, dueDate, today, forecast) };
+        const delay = L.epicDelay(p, pace, dueDate, today, forecast);
+        epicProgress[key] = { done: p.done, total: p.total, dueDate, forecast, pace, delay, risk: L.epicRisk(p, delay, dueDate, today, forecast) };
       } catch (e) { console.error(`avancement de l'epic ${key} indisponible :`, e.message); }
     }
     const t2 = team(this.st.client(cid), tid);
