@@ -838,17 +838,24 @@ function delayText(d, long = false) {
 // Epic à risque : tient l'échéance au meilleur rythme des derniers sprints, pas au plus lent.
 function riskText(r, long = false) {
   if (!r) return '';
-  if (!long) return `À risque (échéance ${fmtDate(r.dueDate)})`;
+  if (!long) return 'À risque';
   return `À risque : fin estimée le ${fmtDate(r.optEndDate)} au meilleur rythme des derniers sprints (dans les temps), ${r.pesEndDate ? `mais le ${fmtDate(r.pesEndDate)} au plus lent (${r.days} jour(s) ouvré(s) après l'échéance)` : 'sans date possible au plus lent (vélocité basse nulle)'} · échéance ${fmtDate(r.dueDate)}`;
 }
 // Verdict de rythme d'une epic quand il n'y a pas de retard : « Dans les temps » ou « En avance » (rien avant 20 % du temps écoulé).
 function paceText(pace) { return pace ? (pace.status === 'ahead' ? 'En avance' : 'Dans les temps') : ''; }
 function paceTip(pace) { return `${paceText(pace)} : ${pace.pctDone} % du travail terminé pour ${pace.pctTime} % du temps écoulé`; }
+// Échéance de l'epic et fin estimée (celle de la prévision, même date que dans l'infobulle et le tableau), côte à côte pour les comparer.
+function datesNote(e) {
+  if (!e || !e.dueDate) return '';
+  const end = e.forecast && e.forecast.endDate;
+  return ` <span class="muted small epic-dates">échéance ${fmtDate(e.dueDate)}${end ? ` · fin estimée ${fmtDate(end)}` : ''}</span>`;
+}
 function paceChip(e) {
   if (!e) return '';
-  if (e.delay) return delayChip(e.delay);
-  if (e.risk) return ` <span class="chip worse" title="${esc(riskText(e.risk, true))}">⚠️ ${esc(riskText(e.risk))}</span>`;
-  return e.pace && e.pace.status !== 'late' ? ` <span class="chip done" title="${esc(paceTip(e.pace))}">✓ ${paceText(e.pace)}</span>` : '';
+  const dates = datesNote(e);
+  if (e.delay) return delayChip(e.delay) + dates;
+  if (e.risk) return ` <span class="chip worse" title="${esc(riskText(e.risk, true))}">⚠️ À risque</span>${dates}`;
+  return (e.pace && e.pace.status !== 'late' ? ` <span class="chip done" title="${esc(paceTip(e.pace))}">✓ ${paceText(e.pace)}</span>` : '') + dates;
 }
 function delayChip(d) { return d ? ` <span class="chip late" title="${esc(delayText(d, true))}">⚠️ ${esc(delayText(d))}</span>` : ''; }
 
@@ -1709,7 +1716,7 @@ function epicRetroHTML(rows, ps, isCurrentSprint) {
   const forecast = key => {
     const e = isCurrentSprint && (active().epicProgress || {})[key];
     if (!e?.forecast) return '<span class="muted">—</span>';
-    return esc(forecastText(e.forecast).replace(/^Fin estimée : /, '')) + (e.delay ? `<div class="late">⚠️ ${esc(delayText(e.delay))}</div>` : e.risk ? `<div class="small" title="${esc(riskText(e.risk, true))}">⚠️ ${esc(riskText(e.risk))}</div>` : e.dueDate ? `<div class="muted small">${e.pace && e.pace.status !== 'late' ? paceText(e.pace).toLowerCase() : 'dans les temps'} (échéance ${fmtDate(e.dueDate)})</div>` : '');
+    return esc(forecastText(e.forecast).replace(/^Fin estimée : /, '')) + (e.delay ? `<div class="late">⚠️ ${esc(delayText(e.delay))}</div>` : e.risk ? `<div class="small" title="${esc(riskText(e.risk, true))}">⚠️ ${esc(riskText(e.risk))} (échéance ${fmtDate(e.dueDate)})</div>` : e.dueDate ? `<div class="muted small">${e.pace && e.pace.status !== 'late' ? paceText(e.pace).toLowerCase() : 'dans les temps'} (échéance ${fmtDate(e.dueDate)})</div>` : '');
   };
   // Périmètre : nombre de tickets de l'epic à la première et à la dernière photo du sprint.
   const totalAt = (key, list) => { for (const p of list) { const e = (p.epicProgress || {})[key]; if (e && e.total) return e.total; } return null; };
