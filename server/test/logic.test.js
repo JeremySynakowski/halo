@@ -267,6 +267,10 @@ test("fourchette de vélocité : en retard seulement si la date optimiste dépas
   // Un sprint atypique (1 point) n'étire pas la fourchette : bornée à la moitié et au double de la moyenne
   const o = L.teamVelocity([{ start: '2030-01-28', end: '2030-02-08', points: 40 }, { start: '2030-01-14', end: '2030-01-25', points: 40 }, { start: '2030-01-01', end: '2030-01-11', points: 1 }]);
   assert.deepEqual([o.perSprint, o.perSprintLow, o.perSprintHigh], [27, 13.5, 40]);
+  // Sprints de durées inégales (10 jours et 3 jours) : la fourchette ne dépend que des points, pas de la durée de chaque sprint
+  const u = L.teamVelocity([{ start: '2030-01-28', end: '2030-02-08', points: 60 }, { start: '2030-01-14', end: '2030-01-16', points: 54 }]);
+  assert.deepEqual([u.perSprintLow, u.perSprintHigh], [54, 60]);
+  assert.equal(Math.round(100 * u.perDayHigh / u.perDayLow), 111);
   const p = { done: 1, total: 4, pointsLeft: 9, unestimated: 0, doneDates: [] };
   const f = L.epicForecast(p, [], { start: '2030-02-11', end: '2030-02-22' }, '2030-02-12', v);
   assert.deepEqual([f.endDate, f.optEndDate, f.pesEndDate], ['2030-02-20', '2030-02-19', '2030-02-25']);
