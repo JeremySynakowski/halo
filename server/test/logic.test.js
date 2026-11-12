@@ -253,8 +253,14 @@ test("retard d'epic : échéance passée, ou rythme en retard", () => {
 });
 
 test("prévision de fin d'epic à la vélocité : points restants / points par jour ouvré", () => {
-  const v = L.teamVelocity([{ start: '2030-01-28', end: '2030-02-08', points: 20 }, { start: '2030-01-14', end: '2030-01-25', points: 10 }, { start: '2030-01-01', end: '2030-01-10', points: 0 }]);
-  assert.deepEqual([v.perDay, v.perSprint, v.sprints], [1.5, 15, 2]); // 30 points sur 20 jours ouvrés
+  const v = L.teamVelocity([{ start: '2030-01-28', end: '2030-02-08', points: 20 }, { start: '2030-01-14', end: '2030-01-25', points: 10 }, { name: 'MET Sprint 0', start: '2030-01-01', end: '2030-01-10', points: 0 }]);
+  assert.deepEqual([v.perDay, v.perSprint, v.sprints], [1.5, 15, 2]); // 30 points sur 20 jours ouvrés ; le « Sprint 0 » est écarté
+  // Un autre sprint terminé à 0 point compte dans la vélocité
+  const z0 = L.teamVelocity([{ name: 'S2', start: '2030-01-28', end: '2030-02-08', points: 20 }, { name: 'S1', start: '2030-01-14', end: '2030-01-25', points: 0 }]);
+  assert.deepEqual([z0.perSprint, z0.sprints, z0.perDay], [10, 2, 1]);
+  assert.equal(L.isSprintZero('MET Sprint 0'), true);
+  assert.equal(L.isSprintZero('MET Sprint 10'), false);
+  assert.equal(L.teamVelocity([{ name: 'SCRUM Sprint 0', start: '2030-01-01', end: '2030-01-10', points: 5 }]), null);
   const f = L.epicForecast({ done: 1, total: 4, pointsLeft: 9, unestimated: 1, doneDates: [] }, [], { start: '2030-02-11', end: '2030-02-22' }, '2030-02-12', v);
   assert.deepEqual([f.mode, f.daysLeft, f.endDate, f.unestimated], ['velocity', 6, '2030-02-20', 1]);
   // Sans vélocité ou sans points restants : repli sur le rythme en tickets.

@@ -216,10 +216,13 @@ function epicForecast(progress, closedSprints, sprint, today, velocity) {
   return { rate: Math.round(rate * 10) / 10, remaining, daysLeft, endDate: addWorkdays(today, daysLeft), since };
 }
 
-// Vélocité de l'équipe : points terminés / jours ouvrés, sur les 3 derniers sprints terminés ayant livré des points.
-// samples : [{ start, end, points }]. Renvoie { perDay, perSprint, sprints } ou null.
+// « Sprint 0 » (cadrage, sans livraison) : écarté de la vélocité, contrairement à un autre sprint terminé à 0 point, qui compte.
+const isSprintZero = name => /\bsprint\s*0\b/i.test(name || '');
+
+// Vélocité de l'équipe : points terminés (en fin de sprint) / jours ouvrés, sur les 3 derniers sprints terminés, hors « Sprint 0 » ;
+// un sprint à 0 point terminé est pris en compte. samples : [{ name?, start, end, points }]. Renvoie { perDay, perSprint, sprints } ou null.
 function teamVelocity(samples) {
-  const used = (samples || []).filter(x => x.start && x.end && x.points > 0).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 3);
+  const used = (samples || []).filter(x => x.start && x.end && typeof x.points === 'number' && !isSprintZero(x.name)).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 3);
   if (!used.length) return null;
   const points = used.reduce((n, x) => n + x.points, 0);
   const days = used.reduce((n, x) => n + Math.max(1, workdaysSince(x.start, x.end) + 1), 0);
@@ -526,5 +529,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, stableID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
-  applySync, importSprintGoal, epicForecast, teamVelocity, burndown, epicStart, epicPace, epicDelay, epicRisk, epicOnTime, epicVerdict, workdaysGap, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, epicForecast, teamVelocity, burndown, epicStart, epicPace, isSprintZero, epicDelay, epicRisk, epicOnTime, epicVerdict, workdaysGap, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };
