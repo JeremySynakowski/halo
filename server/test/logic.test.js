@@ -264,21 +264,37 @@ test("prévision de fin d'epic à la vélocité : points restants / points par j
 test("fourchette de vélocité : en retard seulement si la date optimiste dépasse l'échéance, sinon à risque ou dans les temps", () => {
   const v = L.teamVelocity([{ start: '2030-01-28', end: '2030-02-08', points: 20 }, { start: '2030-01-14', end: '2030-01-25', points: 10 }]);
   assert.deepEqual([v.perDayHigh, v.perDayLow, v.perSprintHigh, v.perSprintLow], [2, 1, 20, 10]);
+  // Un sprint atypique (1 point) n'étire pas la fourchette : bornée à la moitié et au double de la moyenne
+  const o = L.teamVelocity([{ start: '2030-01-28', end: '2030-02-08', points: 40 }, { start: '2030-01-14', end: '2030-01-25', points: 40 }, { start: '2030-01-01', end: '2030-01-11', points: 1 }]);
+  assert.deepEqual([o.perSprint, o.perSprintLow, o.perSprintHigh], [27, 13.5, 40]);
+  // Sprints de durées inégales (10 jours et 3 jours) : la fourchette ne dépend que des points, pas de la durée de chaque sprint
+  const u = L.teamVelocity([{ start: '2030-01-28', end: '2030-02-08', points: 60 }, { start: '2030-01-14', end: '2030-01-16', points: 54 }]);
+  assert.deepEqual([u.perSprintLow, u.perSprintHigh], [54, 60]);
+  assert.equal(Math.round(100 * u.perDayHigh / u.perDayLow), 111);
   const p = { done: 1, total: 4, pointsLeft: 9, unestimated: 0, doneDates: [] };
   const f = L.epicForecast(p, [], { start: '2030-02-11', end: '2030-02-22' }, '2030-02-12', v);
   assert.deepEqual([f.endDate, f.optEndDate, f.pesEndDate], ['2030-02-20', '2030-02-19', '2030-02-25']);
+  // Verdict d'après la fin estimée MOYENNE (20/02) : ≥ 2 j ouvrés après l'échéance « late », 1 j « risk », pile « ontrack », avant « ahead »
   const ok = { status: 'ontrack' };
-  assert.deepEqual(L.epicDelay(p, ok, '2030-02-15', '2030-02-12', f), { late: true, dueDate: '2030-02-15', days: 2, endDate: '2030-02-19', pesEndDate: '2030-02-25' }); // même l'optimiste dépasse
-  assert.equal(L.epicDelay(p, ok, '2030-02-19', '2030-02-12', f), null); // moyenne après l'échéance mais optimiste avant : pas de retard
-  const r = L.epicRisk(p, null, '2030-02-19', '2030-02-12', f);
-  assert.deepEqual([r.risk, r.optEndDate, r.pesEndDate, r.days], [true, '2030-02-19', '2030-02-25', 4]);
-  assert.equal(L.epicRisk(p, null, '2030-02-25', '2030-02-12', f), null); // pessimiste pile à l'échéance : dans les temps
-  assert.equal(L.epicRisk(p, { late: true }, '2030-02-19', '2030-02-12', f), null);
+  assert.deepEqual(L.epicDelay(p, ok, '2030-02-15', '2030-02-12', f), { late: true, dueDate: '2030-02-15', days: 3, endDate: '2030-02-20' });
+  assert.equal(L.epicDelay(p, ok, '2030-02-18', '2030-02-12', f).days, 2); // 2 jours : en retard
+  assert.equal(L.epicDelay(p, ok, '2030-02-19', '2030-02-12', f), null); // 1 jour : à risque, pas en retard
+  const r = L.epicRisk(p, '2030-02-19', '2030-02-12', f);
+  assert.deepEqual([r.risk, r.endDate, r.days], [true, '2030-02-20', 1]);
+  assert.equal(L.epicRisk(p, '2030-02-18', '2030-02-12', f), null);
+  assert.equal(L.epicRisk(p, '2030-02-20', '2030-02-12', f), null);
+  assert.equal(L.epicOnTime(p, '2030-02-20', '2030-02-12', f).status, 'ontrack'); // pile à l'échéance
+  assert.equal(L.epicOnTime(p, '2030-02-21', '2030-02-12', f).status, 'ahead'); // 1 jour avant
+  assert.equal(L.epicOnTime(p, '2030-02-19', '2030-02-12', f), null);
+  assert.equal(L.epicOnTime({ done: 4, total: 4 }, '2030-02-21', '2030-02-12', f), null); // terminée
+  // Le rythme en retard ne compte plus quand une fin estimée existe ; il sert de repli sans prévision
+  const late = { status: 'late', pctTime: 50, pctDone: 20, unit: 'points', lost: 6 };
+  assert.equal(L.epicDelay(p, late, '2030-02-21', '2030-02-12', f), null);
+  assert.equal(L.epicDelay(p, late, '2030-02-21', '2030-02-12', null).late, true);
   // Pas de vélocité basse : pas de date pessimiste, pas de division par zéro
   const z = { perDay: 1, perDayHigh: 2, perDayLow: 0, perSprint: 10, perSprintHigh: 20, perSprintLow: 0, sprints: 2 };
   const fz = L.epicForecast(p, [], { start: '2030-02-11', end: '2030-02-22' }, '2030-02-12', z);
   assert.equal(fz.pesEndDate, '');
-  assert.equal(L.epicRisk(p, null, '2030-02-19', '2030-02-12', fz).days, 0);
 });
 
 test('burndown : points restants par jour ouvré face à la droite idéale, sous-tâches et tickets sortis écartés', () => {
