@@ -11,7 +11,7 @@
 //  - Déroulé (modèle) : { id, name, steps, theme, bgImage, createdAt }. Les formats prédéfinis (BUILTIN) ne sont pas stockés.
 //  - Séance : { id, name, sprintId, sprintName, templateName, steps, theme, bgImage, notes, themes, checkins, roti, asked, createdAt, updatedAt }
 //    themes : { idCollecte: [{ id, name }] } (voir retro-groupes.js)
-//    checkins : { idÉtape: { membre: 'soleil'|'nuage'|'brouillard'|'orage' } } ; asked : [{ q: idQuestion, text, at }] (questions posées au brise-glace)
+//    checkins : { idÉtape: { membre: 'soleil'|'nuage'|'brouillard'|'orage' } } ; asked : [{ q: idQuestion, text, at }] (questions posées à l’icebreaker)
 //    theme : décor de l'animation ; bgImage : image de fond importée (data URL réduite par le navigateur).
 //    Elle copie les étapes du déroulé choisi : modifier la séance ne change pas le modèle, et inversement.
 //  - Post-it : { id, stepId, col, text, author, votes, reactions { émoji: nombre }, actionId, theme (id d'un thème de la collecte, '' si aucun), x, y (kind board : % du décor), createdAt }

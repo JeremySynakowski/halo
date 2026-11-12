@@ -1821,7 +1821,7 @@ function retroShellHTML(cur, sprints, sub, isCurrentSprint, panels) {
     <div class="rt-head" ${NO_PDF}>
       <div class="row"><h2>${ico('sprint')} Rétrospective</h2>${retroSprintSelect(sprints, cur)}<span class="muted small">${sub}</span>
         <span class="spacer"></span><button class="btn" id="retroPdf" title="Exporte le bilan, l’atelier et le suivi">${ico('download')}PDF</button>
-        <button class="btn" id="retroGo">${ico('present')}Animer</button><button class="btn primary" id="retroPresent" title="Rouvre l’animation de la dernière séance, là où vous l’aviez quittée">${ico('present')}Présenter</button></div></div>
+        <button class="btn primary" id="retroPresent" title="Lance l’animation de la dernière séance, là où vous l’aviez quittée">${ico('present')}Présenter</button></div></div>
     <h2 class="rt-printtitle">Rétrospective · ${esc(cur.name)}</h2>
     ${RETRO_TABS.map(([k]) => `<section class="rt-panel" data-p="${k}" ${k === tab ? '' : 'hidden'}>${panels[k]}</section>`).join('')}</div>`;
 }
@@ -1837,7 +1837,6 @@ function bindRetroShell(pdfName) {
     band.outerHTML = subtabsHTML('Rétrospective', RETRO_TABS.map(([k, l]) => [k, l, k === 'suivi' ? Number($('#retro').dataset.todo) || 0 : 0]), retroTab(), 't', 'retroSubtabs');
     $$('#retroSubtabs button').forEach(b => b.addEventListener('click', () => retroSetTab(b.dataset.t)));
   }
-  $('#retroGo').addEventListener('click', () => retroSetTab('atelier'));
   $('#retroPresent').addEventListener('click', () => retroPresent(S.retroCtx.cur));
   $('#retroPdf').addEventListener('click', () => run(async () => {
     const root = $('#retro'), hid = $$('.rt-panel[hidden]', root);

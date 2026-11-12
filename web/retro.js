@@ -6,7 +6,7 @@
 // Les règles (validation, votes, colonnes) sont côté serveur (server/retro.js) ; ici, affichage et saisies.
 // Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
 
-const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Ice-breaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)', group: 'Regroupement par thèmes', vote: 'Vote sur les post-its' };
+const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Icebreaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)', group: 'Regroupement par thèmes', vote: 'Vote sur les post-its' };
 const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', ...Object.fromEntries(Object.entries(RS_SCENES_EXT).filter(([, v]) => v.name).map(([k, v]) => [k, v.name])), custom: 'Mon image' };
 const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
 const RS_THEMES = { sobre: 'Sobre (suit le mode clair ou sombre)', graphite: 'Graphite', papier: 'Papier (clair)', blueprint: 'Plan technique', zen: 'Zen', ocean: 'Océan', espace: 'Espace', aurore: 'Aurore boréale', jungle: 'Forêt', montagne: 'Montagnes', dunes: 'Dunes', sunset: 'Coucher de soleil', ville: 'Ville de nuit', volcan: 'Volcan', cinema: 'Cinéma' };
@@ -27,7 +27,7 @@ const RS_NEW = {
   summary: { kind: 'summary', title: 'Clôture et résumé', minutes: 3, text: 'Un mot chacun sur cette rétro, puis relisez ensemble ce qui a été décidé.', icon: '🎉' },
   roti: { kind: 'roti', title: 'ROTI', minutes: 3, text: 'Cette rétro valait-elle le temps passé ? 1 = temps perdu · 5 = à refaire tel quel.', icon: '📈' },
   checkin: { kind: 'checkin', title: 'Check-in météo', minutes: 3, text: 'Chacun donne sa météo du moment, sans discours.', icon: '🌦️' },
-  icebreaker: { kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', minutes: 4, text: 'Une question pour libérer la parole.', icon: '🎲', categories: [], seconds: 30 },
+  icebreaker: { kind: 'draw', draw: 'icebreaker', title: 'Icebreaker', minutes: 4, text: 'Une question pour libérer la parole.', icon: '🎲', categories: [], seconds: 30 },
   text: { kind: 'text', title: 'Nouvelle étape', minutes: 5, text: '', icon: '💬' },
   data: { kind: 'data', title: 'Données du sprint', minutes: 5, text: '', slide: 'stats', icon: '📊' },
   postits: { kind: 'postits', title: 'Collecte', minutes: 10, text: '', icon: '📝', vote: true, votes: 3, columns: [{ id: '', emoji: '👍', label: 'Ce qui va bien', color: 'green' }, { id: '', emoji: '👎', label: 'À améliorer', color: 'pink' }] },
@@ -111,7 +111,7 @@ async function retroAnimFill(cur) {
     <span class="rs-session-btns"><button class="btn primary small" data-do="play">${ico('present')}Animer</button><button class="btn small" data-do="edit">Modifier le déroulé</button>
     <button class="btn link" data-do="del" title="Supprimer la séance" aria-label="Supprimer la séance">${ico('x')}</button></span></li>`;
   body.innerHTML = `${sessions.length ? `<ul class="rs-sessions">${sessions.map(row).join('')}</ul>` : '<p class="muted small">Aucune séance préparée pour ce sprint.</p>'}
-    <div class="row" style="margin-top:8px"><button class="btn primary" id="rsNew">${ico('plus')}Nouvelle séance</button><button class="btn" id="rsTemplates">Mes déroulés</button><button class="btn" id="rsQuestions">Questions du brise-glace</button></div>`;
+    <div class="row" style="margin-top:8px"><button class="btn primary" id="rsNew">${ico('plus')}Nouvelle séance</button><button class="btn" id="rsTemplates">Mes déroulés</button><button class="btn" id="rsQuestions">Questions de l’icebreaker</button></div>`;
   $('#rsNew').addEventListener('click', () => retroNewSession(cur));
   $('#rsTemplates').addEventListener('click', () => retroTemplatesModal());
   $('#rsQuestions').addEventListener('click', () => retroQuestionsModal());
@@ -184,7 +184,7 @@ async function retroNewSession(cur) {
     ${sug.formatId ? `<div class="rs-why">${ico('idea')} <span><b>Suggestion :</b> ${esc(sug.reason)}</span></div>` : ''}
     <nav class="rs-fmt-tabs" role="tablist" aria-label="Familles d’ateliers">${RS_FMT_TABS.map(([k, l]) => `<button class="rs-fmt-tab" role="tab" data-tab="${k}">${l}</button>`).join('')}</nav>
     <div class="rs-fmts" role="radiogroup" aria-label="Atelier" id="rsFmts"></div>
-    <p class="muted small">Le fil conducteur (check-in, ice-breaker, actions précédentes, décision des actions, clôture) est ajouté autour des ateliers du catalogue. Vous pourrez ajuster le déroulé de la séance sans changer le modèle.</p>
+    <p class="muted small">Le fil conducteur (check-in, icebreaker, actions précédentes, décision des actions, clôture) est ajouté autour des ateliers du catalogue. Vous pourrez ajuster le déroulé de la séance sans changer le modèle.</p>
     <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="rsCreate">Créer la séance</button></div>`, { wide: true });
   const draw = () => {
     $$('.rs-fmt-tab', m.el).forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
@@ -210,12 +210,12 @@ async function retroNewSession(cur) {
   }));
 }
 
-// Pool de questions du brise-glace : on voit toutes les questions par catégorie, on masque celles qu'on ne veut plus, on ajoute les siennes.
+// Pool de questions de l’icebreaker : on voit toutes les questions par catégorie, on masque celles qu'on ne veut plus, on ajoute les siennes.
 async function retroQuestionsModal() {
   let data;
   try { data = await api('GET', '/retro/questions'); } catch (e) { return toast(e.message, true); }
   let cat = data.categories[0].key;
-  const m = modal(`<h2>Questions du brise-glace</h2><p class="muted small" id="rqCount"></p>
+  const m = modal(`<h2>Questions de l’icebreaker</h2><p class="muted small" id="rqCount"></p>
     <div class="rs-ed-cats" id="rqTabs" role="tablist"></div><ul class="rs-qlist" id="rqList"></ul>
     <form class="row" id="rqAdd" style="align-items:flex-end;margin-top:10px"><label class="field" style="margin:0;flex:1;min-width:240px"><span>Ajouter une question (catégorie affichée)</span><input type="text" name="text" maxlength="200" placeholder="Ex. : Quel est votre mot du sprint ?" required></label>
       <button class="btn primary">${ico('plus')}Ajouter</button></form>
@@ -315,10 +315,10 @@ function retroEditor({ title, name, steps, theme, bgImage, mode, onSave }) {
       <button class="btn link" data-do="del" aria-label="Supprimer l’étape" title="Supprimer l’étape">${ico('x')}</button></span></div>
     <div class="rs-ed-body">
       ${s.kind === 'data' ? `<label class="field"><span>Diapo affichée</span><select data-f="slide">${Object.entries(RS_SLIDES).map(([k, l]) => `<option value="${k}" ${s.slide === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
-      ${s.kind === 'draw' ? `<label class="field"><span>Que tirer au sort ?</span><select data-f="draw"><option value="icebreaker" ${s.draw === 'icebreaker' ? 'selected' : ''}>Ice-breaker : une question du pool de l’équipe</option><option value="question" ${s.draw === 'question' ? 'selected' : ''}>Une question de ma liste</option><option value="member" ${s.draw === 'member' ? 'selected' : ''}>Un membre de l’équipe (qui commence ?)</option></select></label>
+      ${s.kind === 'draw' ? `<label class="field"><span>Que tirer au sort ?</span><select data-f="draw"><option value="icebreaker" ${s.draw === 'icebreaker' ? 'selected' : ''}>Icebreaker : une question du pool de l’équipe</option><option value="question" ${s.draw === 'question' ? 'selected' : ''}>Une question de ma liste</option><option value="member" ${s.draw === 'member' ? 'selected' : ''}>Un membre de l’équipe (qui commence ?)</option></select></label>
         ${s.draw === 'icebreaker' ? `<div class="field"><span>Catégories de questions (aucune cochée : toutes)</span><div class="rs-ed-cats">${Object.entries(RS_QCATS).map(([k, l]) => `<label class="row small" style="gap:4px"><input type="checkbox" data-f="cat" value="${k}" ${(s.categories || []).includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>
           <div class="row" style="align-items:flex-end"><label class="field" style="margin:0"><span>Temps de réponse (secondes)</span><input type="number" data-f="seconds" min="10" max="120" value="${s.seconds || 30}" style="width:90px"></label>
-            <button class="btn link" type="button" data-do="questions">Gérer les questions du brise-glace</button></div>` : ''}
+            <button class="btn link" type="button" data-do="questions">Gérer les questions de l’icebreaker</button></div>` : ''}
         ${s.draw === 'question' ? `<label class="field"><span>Questions (une par ligne)</span><textarea data-f="questions" rows="${Math.min(8, Math.max(3, (s.questions || []).length))}">${esc((s.questions || []).join('\n'))}</textarea></label>` : ''}` : ''}
       ${s.kind === 'board' ? `<div class="row" style="align-items:flex-end"><label class="field" style="margin:0"><span>Décor</span><select data-f="scene">${Object.entries(RS_SCENES).map(([k, l]) => `<option value="${k}" ${s.scene === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         ${s.scene === 'custom' ? `<div class="rs-img"><span class="rs-img-prev" ${s.bgImage ? `style="background-image:url('${esc(s.bgImage)}')"` : 'hidden'}></span><label class="btn small">${ico('plus')}Choisir l’image<input type="file" data-f="boardimg" accept="image/png,image/jpeg,image/webp" hidden></label></div>` : ''}</div>` : ''}
@@ -687,7 +687,7 @@ function rsDragNote(div, note, api2) {
   });
 }
 
-// Tirage au sort : une question de brise-glace ou un membre de l'équipe, sans répétition tant que la liste n'est pas épuisée.
+// Tirage au sort : une question d’icebreaker ou un membre de l'équipe, sans répétition tant que la liste n'est pas épuisée.
 // ---- Check-in : chacun donne sa météo du moment (le Scrum Master pointe : un membre, puis sa météo) ----
 const rsMembers = () => (active().members || []).filter(m => m.active !== false).map(m => m.name);
 const rsInitials = n => String(n).trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
@@ -793,12 +793,12 @@ function rsSummaryHTML(st) {
       <section class="rs-acard main"><header><h3>Actions décidées</h3><span class="rs-acount">${d.actions.length}</span></header>
         ${d.actions.length ? `<ul class="rs-ideas done">${d.actions.map(x => `<li><span class="rs-idea-main"><span class="rs-idea-text">${ico('check')}${esc(x.text)}</span><span class="rs-idea-meta">${x.owner ? `<span class="chip">${esc(x.owner)}</span>` : ''}${x.due ? `<span class="chip">${ico('sprint')}pour le ${fmtShort(x.due)}</span>` : ''}</span></span></li>`).join('')}</ul>`
           : `<div class="rs-empty">${ico('check')}<p>Aucune action décidée.</p></div>`}</section>
-      ${d.asked.length ? `<section class="rs-acard wide"><header><h3>Brise-glace</h3></header><ul class="rs-asked">${d.asked.map(q => `<li>${esc(q)}</li>`).join('')}</ul></section>` : ''}
+      ${d.asked.length ? `<section class="rs-acard wide"><header><h3>Icebreaker</h3></header><ul class="rs-asked">${d.asked.map(q => `<li>${esc(q)}</li>`).join('')}</ul></section>` : ''}
     </div>
     <div class="row" style="justify-content:center;margin-top:14px"><button class="btn big" id="rsCopySum">${ico('copy')}Copier le résumé</button></div>`;
 }
 
-// ---- Ice-breaker : une question tirée dans le pool de l'équipe, puis la personne qui répond ----
+// ---- Icebreaker : une question tirée dans le pool de l'équipe, puis la personne qui répond ----
 const RS_QCATS = { culture: 'Culture générale', fun: 'Fun', humour: 'Humour', equipe: 'Équipe', sprint: 'Sprint', connaitre: 'Pour se connaître' };   // même clés que server/retro-questions.js
 const rsIce = st => (RS.ice[st.id] = RS.ice[st.id] || { q: null, cats: null, used: [], who: '', msg: '' });
 const rsIceCats = (st, ice) => ice.cats || st.categories || [];
@@ -1227,12 +1227,12 @@ function rsBind(st) {
   }
 }
 
-// Bouton « Présenter » de la page Rétrospective : rouvre l'animation de la séance la plus récente du sprint affiché (à l'étape où l'on l'avait quittée).
+// Bouton « Présenter » de la page Rétrospective : lance (ou rouvre) l'animation de la séance la plus récente du sprint affiché, à l'étape où on l'avait quittée ; sans séance, mène à l'Atelier pour en créer une.
 async function retroPresent(cur) {
   if (RS.el) return;
   let list;
   try { list = (await api('GET', `/retro/sessions?sprintId=${cur.id || 0}`)).filter(s => s.sprintId === (cur.id || 0)); } catch (e) { toast(e.message, true); return; }
-  if (!list.length) { toast('Aucune séance préparée pour ce sprint : créez-en une dans l’onglet Atelier.', true); retroSetTab('atelier'); return; }
+  if (!list.length) { toast('Pas encore de séance pour ce sprint : créez-en une ici.', true); retroSetTab('atelier'); return; }
   list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   retroStage(list[0], cur);
 }

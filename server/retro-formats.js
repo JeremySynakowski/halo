@@ -123,7 +123,7 @@ function buildFlow(format) {
       text: 'Rappel du cadre : on parle de ce qui s’est passé, pas des personnes. Ce qui est dit ici reste ici.' },
     { kind: 'checkin', title: 'Check-in météo', minutes: 3, icon: '🌦️',
       text: 'Chacun donne sa météo du moment, sans discours : un geste, pas un exposé.' },
-    { kind: 'draw', draw: 'icebreaker', title: 'Brise-glace', minutes: 4, icon: '🎲', categories: [], seconds: 30,
+    { kind: 'draw', draw: 'icebreaker', title: 'Icebreaker', minutes: 4, icon: '🎲', categories: [], seconds: 30,
       text: 'Une question pour libérer la parole : chacun répond en quelques mots.' },
     dataStep('lastActions', 'Les actions de la dernière rétro', 'Qu’est-ce qui a été fait, qu’est-ce qui ne l’a pas été, et pourquoi ?', 5, '✅'),
     dataStep('stats', 'Le sprint en chiffres', 'Analysons ces chiffres et que nous disent-ils sur ce sprint ?', 4, '📊'),
