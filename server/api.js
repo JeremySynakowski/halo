@@ -669,6 +669,8 @@ class App {
       const known = (team(this.st.client(cid), tid) || {}).sprintVelocities || {};
       const ids = new Set((team(this.st.client(cid), tid) || {}).photos?.map(ph => ph.sprintId).filter(Boolean) || []);
       if (sprint) ids.add(sprint.id);
+      // Les 3 derniers sprints terminés (hors Sprint 0) alimentent aussi la comparaison, même sans photo.
+      for (const x of closedSprints.filter(x => x.end && !L.isSprintZero(x.name)).sort((p, q) => (p.end < q.end ? 1 : -1)).slice(0, 3)) ids.add(x.id);
       const closedIds = new Set(closedSprints.map(x => String(x.id)));
       for (const id of ids) {
         const cached = known[id];

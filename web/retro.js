@@ -521,7 +521,7 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
     const closed = bd ? bd.total - bd.remaining : vels[cur.id];
     if (!bd && closed == null) return null;
     const f = n => String(n).replace('.', ',');
-    const past = (ctx.sprintList || []).filter(s => s.id && s.id !== cur.id && vels[s.id] != null).sort((p, q) => Number(p.id) - Number(q.id)).slice(-6)
+    const past = (ctx.sprintList || []).filter(s => s.id && s.id !== cur.id && vels[s.id] != null).sort((p, q) => Number(p.id) - Number(q.id)).slice(-3)
       .map(s => ({ name: s.name, v: vels[s.id] }));
     const avg = past.length ? Math.round(10 * past.reduce((n, x) => n + x.v, 0) / past.length) / 10 : null;
     const bars = [...past, ...(closed != null ? [{ name: cur.name, v: closed, cur: true }] : [])], max = Math.max(1, ...bars.map(x => x.v));
