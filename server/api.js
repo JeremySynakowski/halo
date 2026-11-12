@@ -656,9 +656,9 @@ class App {
     if (!err) {
       try {
         const samples = [];
-        for (const sp of closedSprints.filter(x => x.start && x.end).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 5)) {
-          if (samples.filter(x => x.points > 0).length >= 3) break;
-          samples.push({ start: sp.start, end: sp.end, points: await j.sprintDonePoints(sp.id, signal) });
+        // 3 derniers sprints terminés, hors « Sprint 0 » ; un sprint à 0 point terminé compte (il pèse sur la vélocité).
+        for (const sp of closedSprints.filter(x => x.start && x.end && !L.isSprintZero(x.name)).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 3)) {
+          samples.push({ name: sp.name, start: sp.start, end: sp.end, points: await j.sprintDonePoints(sp.id, signal, sp.closedOn || sp.end) });
         }
         velocity = L.teamVelocity(samples);
       } catch (e) { console.error('vélocité indisponible :', e.message); }
@@ -674,7 +674,8 @@ class App {
         const cached = known[id];
         if (cached != null && sprint && String(id) !== String(sprint.id) && closedIds.has(String(id))) { sprintPoints[id] = cached; continue; }
         if (!(sprint && String(id) === String(sprint.id)) && !closedIds.has(String(id))) continue;
-        try { sprintPoints[id] = await j.sprintDonePoints(id, signal); } catch (e) { console.error(`vélocité du sprint ${id} indisponible :`, e.message); }
+        const closedSp = closedSprints.find(x => String(x.id) === String(id));
+        try { sprintPoints[id] = await j.sprintDonePoints(id, signal, closedSp ? closedSp.closedOn || closedSp.end : ''); } catch (e) { console.error(`vélocité du sprint ${id} indisponible :`, e.message); }
       }
     }
     for (const key of epicKeys) {

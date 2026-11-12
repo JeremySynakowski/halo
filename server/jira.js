@@ -6,7 +6,7 @@ class JiraError extends Error {
 }
 
 const dateOnly = s => (s && s.length >= 10 ? s.slice(0, 10) : s || '');
-const toSprint = v => ({ id: v.id, name: v.name, state: v.state || '', start: dateOnly(v.startDate), end: dateOnly(v.endDate), goal: v.goal || '' });
+const toSprint = v => ({ id: v.id, name: v.name, state: v.state || '', start: dateOnly(v.startDate), end: dateOnly(v.endDate), goal: v.goal || '', closedOn: dateOnly(v.completeDate) });
 
 // Changements de statut du changelog, du plus ancien au plus récent (les 20 derniers suffisent pour le daily).
 function statusTransitions(changelog) {
@@ -196,18 +196,20 @@ class JiraClient {
     }
   }
 
-  // Story points terminés dans un sprint (tickets hors sous-tâches, statut « Terminé ») : base de la vélocité.
-  async sprintDonePoints(sprint, signal) {
+  // Story points terminés en fin de sprint (tickets hors sous-tâches, statut « Terminé ») : base de la vélocité. Le travail,
+  // pas l'engagement. `until` (AAAA-MM-JJ, sprint terminé) écarte les tickets résolus après la fin du sprint (reportés puis finis plus tard).
+  async sprintDonePoints(sprint, signal, until) {
     const pf = await this.pointsField(signal);
     if (!pf) return 0;
     let sum = 0;
     for (let start = 0; start < 2000;) {
-      const q = new URLSearchParams({ fields: 'status,issuetype,' + pf, maxResults: '100', startAt: String(start) });
+      const q = new URLSearchParams({ fields: 'status,issuetype,resolutiondate,' + pf, maxResults: '100', startAt: String(start) });
       const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
       const issues = page.issues || [];
       for (const is of issues) {
         const f = is.fields || {};
         if (f.issuetype && f.issuetype.subtask) continue;
+        if (until && f.resolutiondate && dateOnly(f.resolutiondate) > until) continue;
         if (f.status && f.status.statusCategory && f.status.statusCategory.key === 'done') sum += storyPoints(f, pf) || 0;
       }
       start += issues.length;
