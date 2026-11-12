@@ -295,27 +295,44 @@ function epicPace(progress, startDate, dueDate, today) {
   return { status, pctTime: Math.round(pctTime), pctDone: Math.round(pctDone), unit, base, done, lost };
 }
 
-// Retard d'une epic : { overdue: true } si l'échéance est passée et l'epic pas terminée ; { late: true, ...rythme } si son
-// rythme est en retard (voir epicPace) ; null sinon (pas d'échéance, terminée, dans le rythme ou en avance).
-// Si le rythme n'est pas en retard mais que la fin estimée (forecast.endDate) dépasse l'échéance, le retard est signalé
-// avec le nombre de jours ouvrés d'écart : { late: true, dueDate, days, endDate }.
+// Écart signé en jours ouvrés entre la fin estimée et l'échéance : positif si la fin estimée est après l'échéance.
+function workdaysGap(dueDate, endDate) {
+  return endDate > dueDate ? workdaysSince(dueDate, endDate) : -workdaysSince(endDate, dueDate);
+}
+
+// Verdict de la prévision d'une epic, d'après la fin estimée MOYENNE (forecast.endDate) face à l'échéance : c'est un outil de
+// prévision, pas une vérité. Écart en jours ouvrés : ≥ 2 après l'échéance « late », 1 après « risk », pile « ontrack »,
+// ≥ 1 avant « ahead ». Renvoie { status, days (écart signé), dueDate, endDate } ou null (pas d'échéance, epic terminée,
+// échéance passée ou pas de fin estimée).
+function epicVerdict(progress, dueDate, today, forecast) {
+  if (!dueDate || !progress || progress.done >= progress.total || dueDate < today) return null;
+  if (!forecast || !forecast.endDate) return null;
+  const days = workdaysGap(dueDate, forecast.endDate);
+  return { status: days >= 2 ? 'late' : days === 1 ? 'risk' : days === 0 ? 'ontrack' : 'ahead', days, dueDate, endDate: forecast.endDate };
+}
+
+// Retard d'une epic : { overdue: true } si l'échéance est passée et l'epic pas terminée ; { late: true, dueDate, days, endDate }
+// si la fin estimée moyenne dépasse l'échéance de 2 jours ouvrés ou plus (voir epicVerdict). Sans fin estimée, repli sur le
+// rythme (epicPace) : { late: true, ...rythme } s'il est en retard. null sinon (pas d'échéance, terminée, ou dans les temps).
 function epicDelay(progress, pace, dueDate, today, forecast) {
   if (!dueDate || !progress || progress.done >= progress.total) return null;
   if (dueDate < today) return { overdue: true, dueDate };
+  const v = epicVerdict(progress, dueDate, today, forecast);
+  if (v) return v.status === 'late' ? { late: true, dueDate, days: v.days, endDate: v.endDate } : null;
   if (pace && pace.status === 'late') return { late: true, dueDate, pctTime: pace.pctTime, pctDone: pace.pctDone, unit: pace.unit, lost: pace.lost };
-  // En retard seulement si même la date optimiste (vélocité la plus haute) dépasse l'échéance ; sans fourchette, la fin estimée.
-  const sure = forecast && (forecast.optEndDate || forecast.endDate);
-  if (sure && sure > dueDate) return { late: true, dueDate, days: workdaysSince(dueDate, sure), endDate: sure, ...(forecast.pesEndDate ? { pesEndDate: forecast.pesEndDate } : {}) };
   return null;
 }
 
-// Epic « à risque » : pas en retard (voir epicDelay), mais la date pessimiste (vélocité la plus basse) dépasse l'échéance, ou
-// n'existe pas faute de vélocité basse. Renvoie { risk: true, dueDate, optEndDate, pesEndDate, days } ou null.
-function epicRisk(progress, delay, dueDate, today, forecast) {
-  if (delay || !dueDate || dueDate < today || !progress || progress.done >= progress.total) return null;
-  if (!forecast || !forecast.optEndDate || forecast.optEndDate > dueDate) return null;
-  if (forecast.pesEndDate && forecast.pesEndDate <= dueDate) return null;
-  return { risk: true, dueDate, optEndDate: forecast.optEndDate, pesEndDate: forecast.pesEndDate || '', days: forecast.pesEndDate ? workdaysSince(dueDate, forecast.pesEndDate) : 0 };
+// Epic « à risque » : la fin estimée moyenne tombe 1 jour ouvré après l'échéance. { risk: true, dueDate, endDate, days } ou null.
+function epicRisk(progress, dueDate, today, forecast) {
+  const v = epicVerdict(progress, dueDate, today, forecast);
+  return v && v.status === 'risk' ? { risk: true, dueDate, endDate: v.endDate, days: v.days } : null;
+}
+
+// « ahead » (1 jour ouvré ou plus avant l'échéance) ou « ontrack » (pile) d'après la fin estimée moyenne ; null sinon.
+function epicOnTime(progress, dueDate, today, forecast) {
+  const v = epicVerdict(progress, dueDate, today, forecast);
+  return v && (v.status === 'ahead' || v.status === 'ontrack') ? { status: v.status, days: v.days, dueDate, endDate: v.endDate } : null;
 }
 
 // Date (AAAA-MM-JJ) située n jours ouvrés après une date.
@@ -471,7 +488,7 @@ function buildPhoto(c, t, now, syncWarning) {
   p.epicProgress = {};
   for (const s of p.subjects) {
     const e = s.epic && (t.epicProgress || {})[s.epic.key];
-    if (e && e.total) p.epicProgress[s.epic.key] = { done: e.done, total: e.total, delay: e.delay || null, pace: e.pace ? { status: e.pace.status, pctTime: e.pace.pctTime, pctDone: e.pace.pctDone } : null };
+    if (e && e.total) p.epicProgress[s.epic.key] = { done: e.done, total: e.total, delay: e.delay || null, risk: e.risk || null, onTime: e.onTime || null, forecast: e.forecast && e.forecast.endDate ? { endDate: e.forecast.endDate } : null, pace: e.pace ? { status: e.pace.status, pctTime: e.pace.pctTime, pctDone: e.pace.pctDone } : null };
   }
   if (!prev) { p.changes.first = true; return p; }
   p.changes.prevDate = prev.date;
@@ -509,5 +526,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, stableID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
-  applySync, importSprintGoal, epicForecast, teamVelocity, burndown, epicStart, epicPace, epicDelay, epicRisk, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, epicForecast, teamVelocity, burndown, epicStart, epicPace, epicDelay, epicRisk, epicOnTime, epicVerdict, workdaysGap, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };
