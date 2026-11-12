@@ -223,12 +223,15 @@ function teamVelocity(samples) {
   if (!used.length) return null;
   const points = used.reduce((n, x) => n + x.points, 0);
   const days = used.reduce((n, x) => n + Math.max(1, workdaysSince(x.start, x.end) + 1), 0);
-  // Fourchette : vélocité par jour ouvré (et par sprint) du sprint le plus rapide et du plus lent parmi ceux retenus.
+  // Fourchette : vélocité par jour ouvré (et par sprint) du sprint le plus rapide et du plus lent parmi ceux retenus, bornée à
+  // la moitié et au double de la moyenne : un sprint atypique (presque vide, ou exceptionnel) ne doit pas étirer les dates à l'infini.
   const per = used.map(x => ({ day: x.points / Math.max(1, workdaysSince(x.start, x.end) + 1), points: x.points }));
-  const perSprint = x => Math.round(10 * x) / 10;
-  return { perDay: points / days, perSprint: Math.round((10 * points) / used.length) / 10, sprints: used.length,
-    perDayHigh: Math.max(...per.map(x => x.day)), perDayLow: Math.min(...per.map(x => x.day)),
-    perSprintHigh: perSprint(Math.max(...per.map(x => x.points))), perSprintLow: perSprint(Math.min(...per.map(x => x.points))) };
+  const avgDay = points / days, avgSprint = (10 * points) / used.length / 10;
+  const low = (v, avg) => Math.max(Math.min(...v), avg / 2), high = (v, avg) => Math.min(Math.max(...v), avg * 2);
+  const round = x => Math.round(10 * x) / 10;
+  return { perDay: avgDay, perSprint: Math.round((10 * points) / used.length) / 10, sprints: used.length,
+    perDayHigh: high(per.map(x => x.day), avgDay), perDayLow: low(per.map(x => x.day), avgDay),
+    perSprintHigh: round(high(per.map(x => x.points), avgSprint)), perSprintLow: round(low(per.map(x => x.points), avgSprint)) };
 }
 
 // Burndown du sprint en story points : points restants à la fin de chaque jour ouvré du sprint (jusqu'à aujourd'hui),
