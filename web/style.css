@@ -1005,3 +1005,6 @@ body.rs-open { overflow: hidden; }
 .tr-theme td { border-bottom-color: var(--line); }
 .tr-theme .s-cards { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)) !important; }
 .tr-theme .s-cards:has(svg) { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)) !important; }
+
+/* Bouton « ? » d'aide à côté d'« Ouvrir aux participants » (installation de cloudflared). */
+.help-q { width: 28px; height: 28px; min-width: 28px; padding: 0; border-radius: 50%; font-weight: 700; line-height: 1; margin-left: 4px; }

@@ -42,7 +42,25 @@ function mlDrawSlot() {
   slot.innerHTML = mlOpen()
     ? `<button class="btn primary" id="mlOpen" title="Lien ouvert : cliquez pour le copier ou le fermer">🟢 Ouvert · ${i.answered}/${i.total} ont répondu</button>`
     : `<button class="btn" id="mlOpen" title="Chaque membre donne sa météo depuis son poste, sans voir celle des autres">Ouvrir aux participants</button>`;
+  slot.insertAdjacentHTML('beforeend', ' <button class="btn help-q" id="mlHelp" aria-label="Aide : télécharger et installer cloudflared" title="Comment installer cloudflared (le tunnel gratuit) ?">?</button>');
   $('#mlOpen', slot).addEventListener('click', mlModal);
+  $('#mlHelp', slot).addEventListener('click', mlHelpModal);
+}
+
+// Aide : télécharger et installer cloudflared (le tunnel gratuit) quand il n'est pas sur le poste.
+function mlHelpModal() {
+  modal(`<h2>Installer cloudflared (tunnel gratuit)</h2>
+    <p><b>À quoi ça sert ?</b> <code>cloudflared</code> est un petit programme gratuit de Cloudflare, sans compte à créer. Il donne à Halo une adresse Internet temporaire pour que l’équipe puisse ouvrir le lien depuis n’importe où. Sans lui, seuls les collègues sur le même réseau ou en VPN peuvent rejoindre, avec l’adresse du réseau local.</p>
+    <h3>Installation (Windows)</h3>
+    <ol>
+      <li>Ouvrez la <a href="https://github.com/cloudflare/cloudflared/releases/latest" target="_blank" rel="noopener noreferrer">page des versions de cloudflared</a> et téléchargez le fichier <b>cloudflared-windows-amd64.exe</b> (dans « Assets »).</li>
+      <li>Renommez-le en <b>cloudflared.exe</b>.</li>
+      <li>Dans le dossier de Halo (celui qui contient <code>server</code> et <code>web</code>), créez un dossier nommé <b>outils</b> et déposez-y <b>cloudflared.exe</b>.</li>
+      <li>Revenez dans Halo : fermez puis rouvrez le lien avec <b>Ouvrir aux participants</b>. L’adresse publique (<code>trycloudflare.com</code>) apparaît.</li>
+    </ol>
+    <p class="muted small">Autre possibilité : installer cloudflared sur le poste (par exemple <code>winget install Cloudflare.cloudflared</code> dans un terminal), puis relancer Halo. Il sera trouvé automatiquement, sans dossier « outils ».</p>
+    <p class="muted small">Si Windows ou l’antivirus bloque le fichier téléchargé, faites un clic droit → Propriétés → <b>Débloquer</b>, ou demandez à votre service informatique de l’autoriser.</p>
+    <div class="actions"><button class="btn primary" data-close>Fermer</button></div>`, { wide: true });
 }
 
 function mlModal() {

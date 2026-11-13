@@ -81,7 +81,8 @@ function rlDrawBody(m) {
     body.innerHTML = `<h2>Ouvrir la séance aux participants</h2>
       <p>Chaque membre de l’équipe rejoint depuis son propre poste, indique son prénom, puis renseigne sa météo, ses post-its, ses votes et son ROTI. Vous gardez seul la main sur le déroulé.</p>
       <p class="muted small">Halo crée un lien temporaire (tunnel gratuit) : seule cette adresse donne accès à la séance, et elle se coupe quand vous fermez. Les post-its restent cachés aux autres jusqu’à ce que vous les révéliez.</p>
-      <div class="actions"><button class="btn primary" id="rlOpen">Ouvrir aux participants</button><button class="btn" data-close>Annuler</button></div>`;
+      <div class="actions"><button class="btn primary" id="rlOpen">Ouvrir aux participants</button><button class="btn help-q" id="rlHelp" aria-label="Aide : télécharger et installer cloudflared" title="Comment installer cloudflared (le tunnel gratuit) ?">?</button><button class="btn" data-close>Annuler</button></div>`;
+    $('#rlHelp', body).addEventListener('click', mlHelpModal);   // aide partagée avec la météo du matin (web/meteo-live.js)
     $('#rlOpen', body).addEventListener('click', e => {
       e.target.disabled = true; e.target.textContent = 'Ouverture en cours…';
       run(async () => { RL.info = await rsApi('POST', '/live/open', {}); rlTimerOn(); rlPushStep(); rlDraw(m); if (RS.el) rsRender(); });
