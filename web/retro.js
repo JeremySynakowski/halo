@@ -106,7 +106,11 @@ async function retroAnimFill(cur) {
   let sessions;
   try { sessions = (await api('GET', `/retro/sessions?sprintId=${cur.id || 0}`)).filter(s => s.sprintId === (cur.id || 0)); } catch (e) { body.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; return; }
   if (!$('#retroAnimBody')) return;   // l'utilisateur a changé de sprint pendant le chargement
-  const row = s => `<li class="rs-session" data-s="${esc(s.id)}"><div class="rs-session-main"><b>${esc(s.name)}</b>
+  // Séance terminée : son support « Bilan » existe. Il n'est créé d'office qu'à la clôture du déroulé (dkAuto) ; un support composé à la main n'a pas de sessionId.
+  let finished = new Set();
+  try { finished = new Set((await api('GET', `/retro/decks?sprintId=${cur.id || 0}`)).map(d => d.sessionId).filter(Boolean)); } catch (e) { /* sans support lisible, aucune séance n'est marquée terminée */ }
+  if (!$('#retroAnimBody')) return;
+  const row = s => `<li class="rs-session${finished.has(s.id) ? ' finished' : ''}" data-s="${esc(s.id)}"><div class="rs-session-main"><b>${esc(s.name)}</b>${finished.has(s.id) ? ' <span class="chip done">✓ Séance terminée</span>' : ''}
       <span class="muted small">${esc(s.templateName)} · ${plural(s.steps.length, 'étape')} · ${rsMinutes(s.steps)} min · ${plural(s.notes.length, 'post-it')} · ${fmtDate(s.createdAt.slice(0, 10))}</span></div>
     <span class="rs-session-btns"><button class="btn primary small" data-do="play">${ico('present')}Animer</button><button class="btn small" data-do="edit">Modifier le déroulé</button>
     <button class="btn link" data-do="del" title="Supprimer la séance" aria-label="Supprimer la séance">${ico('x')}</button></span></li>`;

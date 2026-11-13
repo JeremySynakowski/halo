@@ -515,6 +515,7 @@ tr.frozen td, .act.frozen { color: var(--muted); }
 /* Animation de rétrospective */
 .rs-sessions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .rs-sessions li { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel2); }
+.rs-sessions li.finished { background: var(--ok-soft); border-color: var(--ok); }
 .rs-session-main { display: grid; gap: 2px; min-width: 200px; }
 .rs-session-btns { display: flex; gap: 6px; align-items: center; }
 .rs-tpls { display: grid; gap: 6px; margin: 10px 0; }
