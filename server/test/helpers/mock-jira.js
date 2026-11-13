@@ -42,6 +42,10 @@ function start(port = 0) {
     const p = url.pathname;
     let m;
     if (p === '/rest/api/2/myself') return send(200, { displayName: 'Sam Scrum' });
+    if ((m = /^\/rest\/api\/2\/issue\/([A-Z0-9_-]+)$/.exec(p))) {
+      const is = Object.values(issues).flat().find(x => x.key === m[1]);
+      return is ? send(200, { key: is.key, fields: { summary: is.fields.summary, issuetype: is.fields.issuetype } }) : send(404, {});
+    }
     if (p === '/rest/api/2/field') return send(200, [{ id: 'customfield_10016', name: 'Story point estimate', custom: true }]);
     if (p === '/rest/agile/1.0/board') return send(200, { isLast: true, values: [{ id: 1, name: 'Équipe Test', type: 'scrum' }] });
     if ((m = /^\/rest\/agile\/1\.0\/board\/\d+\/sprint$/.exec(p))) {

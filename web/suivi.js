@@ -20,19 +20,39 @@ function impKey(x, a) {
   return s ? keyBadge(x.key, s.jiraType, s.jiraUrl) : `<span class="key" title="Pas dans le sprint affiché">${esc(x.key)}</span>`;
 }
 
+const kindAttr = kind => (kind === undefined ? '' : ` data-child="1" data-kind="${kind}"`);
+// Impediments rattachés à un ticket Jira : rangés sous le ticket (clé + libellé, lien Jira, couleur du type), indentés,
+// comme les objectifs ; le ticket se replie. Les impediments sans ticket restent à plat, en tête.
+function impRowsHTML(list, rowFn, a, store) {
+  const byKey = new Map();
+  for (const x of list) if (x.key) byKey.set(x.key, [...(byKey.get(x.key) || []), x]);
+  const collapsed = collapsedKeys(store), seen = new Set();
+  return [...list.filter(x => !x.key).map(x => rowFn(x)), ...list.filter(x => x.key).map(x => {
+    if (seen.has(x.key)) return '';
+    seen.add(x.key);
+    const kids = byKey.get(x.key), folded = collapsed.has(x.key), subj = a.subjects.find(y => y.jiraKey === x.key);
+    const label = kids.map(y => y.jiraSummary).find(Boolean) || subj?.title || '', type = kids.map(y => y.jiraType).find(Boolean) || subj?.jiraType || '';
+    const url = a.client?.jiraUrl ? `${a.client.jiraUrl}/browse/${x.key}` : '', kind = ticketKind(type);
+    return `<tr class="epic obj-parent" data-kind="${kind}" data-grp-imp="${esc(x.key)}" title="Cliquez pour ${folded ? 'déplier' : 'replier'} les impediments de ce ticket"><td colspan="4">
+      <span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${keyBadge(x.key, type, url)}${label ? ` ${url ? `<a class="obj-ticket-label" href="${esc(url)}" target="_blank" rel="noopener">${esc(label)}</a>` : `<b>${esc(label)}</b>`}` : ''}
+      ${kids.length > 1 ? `<span class="muted small">· ${kids.length} impediments</span>` : ''}</td></tr>`
+      + (folded ? '' : kids.map(y => rowFn(y, kind)).join(''));
+  })].join('');
+}
+
 function renderImpediments() {
   const a = active(), today = S.state.today;
   const all = a.impediments || [], open = all.filter(x => !x.resolvedAt), done = all.filter(x => x.resolvedAt);
   // Un impediment levé est figé : texte, responsable et résolution en lecture seule, seule la réouverture reste possible.
-  const doneRow = x => `<tr data-imp="${esc(x.id)}" class="frozen">
+  const doneRow = (x, kind) => `<tr data-imp="${esc(x.id)}" class="frozen"${kindAttr(kind)}>
     <td><div class="frozen-text">${esc(x.text)}</div>
-      <div class="imp-sub">${impKey(x, a)}${x.resolution ? `<span class="muted small">Résolution : ${esc(x.resolution)}</span>` : ''}</div></td>
+      ${x.resolution ? `<div class="imp-sub"><span class="muted small">Résolution : ${esc(x.resolution)}</span></div>` : ''}</td>
     <td>${x.owner ? esc(x.owner) : '<span class="muted">—</span>'}</td>
     <td>${fmtDate(x.openedAt)}<div>${impAgeChip(x)}</div></td>
     <td class="cfg" style="white-space:nowrap;text-align:right"><button class="btn small" data-do="reopen" title="Rouvrir l’impediment pour pouvoir le modifier">↺ Rouvrir</button></td></tr>`;
-  const row = x => `<tr data-imp="${esc(x.id)}">
+  const row = (x, kind) => `<tr data-imp="${esc(x.id)}"${kindAttr(kind)}>
     <td><textarea class="inline autogrow" data-f="text" rows="1" aria-label="Impediment">${esc(x.text)}</textarea>
-      <div class="imp-sub">${impKey(x, a)}${x.resolution ? `<span class="muted small">Résolution : ${esc(x.resolution)}</span>` : ''}</div></td>
+      ${x.resolution ? `<div class="imp-sub"><span class="muted small">Résolution : ${esc(x.resolution)}</span></div>` : ''}</td>
     <td><input type="text" class="inline" data-f="owner" value="${esc(x.owner)}" placeholder="Qui s’en occupe ?" aria-label="Responsable" maxlength="80"></td>
     <td>${fmtDate(x.openedAt)}<div>${impAgeChip(x)}</div></td>
     <td class="cfg" style="white-space:nowrap;text-align:right"><button class="btn small ach-btn" data-do="resolve" title="Marquer l’impediment comme levé">${ico('check')}Levé</button>
@@ -42,22 +62,36 @@ function renderImpediments() {
     <div class="card">
       <div class="row" style="margin-bottom:6px"><h2>Impediments</h2>
         <span class="muted small">Les obstacles qui freinent l’équipe : ouverts tant qu’ils ne sont pas levés, avec leur âge en jours ouvrés (en rouge dès ${STALE_DAYS_UI} jours).</span></div>
-      <form id="newImp" class="row cfg" style="align-items:flex-end;margin:12px 0 16px">
+      <form id="newImp" class="row cfg obj-form" style="align-items:flex-end;margin:12px 0 16px">
         <label class="field" style="margin:0;flex:3;min-width:240px"><span>Impediment</span><input type="text" name="text" required maxlength="300" placeholder="Ex. : Environnement de recette indisponible depuis lundi"></label>
         <label class="field" style="margin:0;flex:1;min-width:140px"><span>Responsable</span><input type="text" name="owner" maxlength="80" placeholder="Qui s’en occupe ?"></label>
-        <label class="field" style="margin:0;width:130px"><span>Ticket (facultatif)</span><input type="text" name="key" maxlength="40" placeholder="PAY-12"></label>
+        <label class="field" style="margin:0"><span>Ticket Jira</span><input type="text" name="key" maxlength="40" placeholder="SCRUM-51 (facultatif)" pattern="[A-Za-z][A-Za-z0-9_]*-[0-9]+" title="Facultatif : clé d'un ticket Jira, ex. SCRUM-51" style="width:150px;text-transform:uppercase" autocomplete="off"></label>
         <label class="field" style="margin:0"><span>Ouvert le</span><input type="date" name="openedAt" value="${today}" max="${today}" required></label>
         <button class="btn primary">${ico('plus')}Ajouter</button>
       </form>
-      ${open.length ? `<table class="subjects imp">${head}<tbody>${open.map(row).join('')}</tbody></table>`
+      <div id="newImpKeyLbl" class="obj-key-lbl muted small" aria-live="polite"></div>
+      ${open.length ? `<table class="subjects imp">${head}<tbody>${impRowsHTML(open, row, a, 'impGroups')}</tbody></table>`
         : emptyHTML(all.length ? 'Aucun impediment ouvert. 🎉' : 'Aucun impediment pour l’instant : ajoutez le premier avec le formulaire ci-dessus.')}
       ${done.length ? `<details class="imp-done"${S.impDoneOpen !== false ? ' open' : ''}><summary><b>Impediments levés</b> <span class="muted">(${done.length})</span></summary>
-        <table class="subjects imp">${head}<tbody>${done.map(doneRow).join('')}</tbody></table></details>` : ''}
+        <table class="subjects imp">${head}<tbody>${impRowsHTML(done, doneRow, a, 'impGroups')}</tbody></table></details>` : ''}
     </div>`;
   $$('textarea.autogrow').forEach(ta => { autoGrow(ta); ta.addEventListener('input', () => autoGrow(ta)); });
   $$('textarea[data-f="text"]').forEach(ta => ta.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ta.blur(); } }));
   const det = $('.imp-done');
   if (det) det.addEventListener('toggle', () => { S.impDoneOpen = det.open; });
+  // À la saisie d'une clé : le libellé du ticket s'affiche pour la vérifier (comme pour les objectifs).
+  const keyIn = $('#newImp [name=key]'), keyLbl = $('#newImpKeyLbl');
+  keyIn.addEventListener('change', async () => {
+    const key = keyIn.value.trim().toUpperCase();
+    keyLbl.textContent = '';
+    if (!key) return;
+    if (!keyIn.checkValidity()) { keyLbl.textContent = 'Clé invalide (ex. SCRUM-51)'; return; }
+    keyLbl.textContent = 'Recherche…';
+    try {
+      const r = await api('GET', `/jira/issue?key=${encodeURIComponent(key)}`);
+      if (keyIn.value.trim().toUpperCase() === key) keyLbl.textContent = r.summary || 'Ticket trouvé (sans libellé)';
+    } catch (err) { keyLbl.textContent = err.message || 'Ticket introuvable'; }
+  });
   $('#newImp').addEventListener('submit', e => {
     e.preventDefault();
     const f = e.target;
@@ -68,6 +102,10 @@ function renderImpediments() {
       $('#newImp input')?.focus();
     });
   });
+  $$('tr[data-grp-imp]').forEach(tr => tr.addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    toggleCollapsed(tr.dataset.grpImp, 'impGroups'); renderImpediments();
+  }));
   $$('tr[data-imp]').forEach(tr => {
     const id = tr.dataset.imp, x = all.find(y => y.id === id);
     const put = body => run(async () => { await api('PUT', `/impediments/${id}`, body); await load(); });

@@ -417,11 +417,17 @@ function objectiveEvolution(o, prev) {
   return { ref, evolution: evolution(o.weather, ref), source: inPrev ? 'photo' : 'creation' };
 }
 
+// Ticket Jira d'un objectif ou d'un impediment (clé, libellé, type) : repris du sujet du tableau si l'élément ne les a pas.
+function ticketInfo(t, key, x) {
+  if (!key) return {};
+  const s = (t.subjects || []).find(y => y.jiraKey === key);
+  return { jiraKey: key, jiraSummary: x.jiraSummary || (s && s.title) || '', jiraType: x.jiraType || (s && s.jiraType) || '' };
+}
 // Objectifs de l'équipe figés dans la photo, avec leur évolution depuis la photo précédente.
 function objectivesSnapshot(t, prev) {
   const today = t.daily && t.daily.date;
   return (t.objectives || []).map(o => ({ ...objectiveSnap(o, prev), id: o.id, title: o.title, weather: o.weather, dueDate: o.dueDate || '',
-    comment: objectiveComment(o, today), achieved: !!o.achievedAt, achievedAt: o.achievedAt || '', missed: !!o.missedAt, missedAt: o.missedAt || '',
+    comment: objectiveComment(o, today), achieved: !!o.achievedAt, achievedAt: o.achievedAt || '', missed: !!o.missedAt, missedAt: o.missedAt || '', sprintGoal: !!o.jiraSprintId, ...ticketInfo(t, o.jiraKey, o),
   }));
 }
 
@@ -483,7 +489,7 @@ function buildPhoto(c, t, now, syncWarning) {
   // Impediments ouverts à cet instant, figés dans la photo : les plus anciens en tête.
   p.impediments = (t.impediments || []).filter(x => !x.resolvedAt)
     .sort((x, y) => (x.openedAt < y.openedAt ? -1 : x.openedAt > y.openedAt ? 1 : 0))
-    .map(x => ({ id: x.id, text: x.text, owner: x.owner || '', key: x.key || '', openedAt: x.openedAt, ageDays: workdaysSince(x.openedAt, today) }));
+    .map(x => ({ id: x.id, text: x.text, owner: x.owner || '', key: x.key || '', ...ticketInfo(t, x.key, x), openedAt: x.openedAt, ageDays: workdaysSince(x.openedAt, today) }));
   // Burndown et vélocité figés à cet instant (carte de la synthèse).
   p.burndown = t.sprint ? burndown((t.subjects || []).filter(s => inSprint(s, t)), t.sprint, today) : null;
   p.velocity = t.velocity || null;
