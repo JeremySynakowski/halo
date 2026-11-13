@@ -1324,7 +1324,7 @@ function renderTeam() {
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:12px"><h2>Tour de table</h2><span class="muted small">Chacun clique sur son nom pour donner sa météo du jour.</span>
-        <span class="spacer"></span>
+        <span class="spacer"></span><span id="mlSlot"></span>
         <button class="btn cfg" id="importXlsx" title="Reprendre les météos saisies par l'équipe dans le classeur Excel « Tour de table »">${ico('download')}Importer le tour de table Excel</button>
         <input type="file" id="xlsxFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
       ${members.length ? `<div class="members">${members.map(mb => {
@@ -1333,11 +1333,12 @@ function renderTeam() {
           ${p?.needHelp ? '<span class="help" title="A besoin d\'aide">🙋</span>' : ''}
           <div class="icon">${abs ? '🏖️' : p ? W[p.weather].i : '❔'}</div>
           <div class="name">${esc(mb.name)}</div>
-          <div class="muted small">${abs ? 'Absent' : p ? W[p.weather].l + (p.bySM ? ' · saisie SM' : p.source === 'excel' ? ' · Excel' : '') : 'Non renseignée'}</div>
+          <div class="muted small">${abs ? 'Absent' : p ? W[p.weather].l + (p.bySM ? ' · saisie SM' : p.source === 'excel' ? ' · Excel' : p.source === 'participant' ? ' · saisie participant' : '') : 'Non renseignée'}</div>
         </div>`;
       }).join('')}</div>` : emptyHTML('Aucun membre pour l\'instant : ajoutez l\'équipe ci-dessous.')}
       <form id="qm" class="row cfg" style="margin-top:14px"><input type="text" name="name" placeholder="Nom d'un nouveau membre" style="max-width:280px" required aria-label="Nom d'un nouveau membre"><button class="btn">＋ Ajouter</button></form>
     </div>`;
+  mlBind();
   $$('[data-m]').forEach(el => {
     const open = () => personalForm(members.find(x => x.id === el.dataset.m));
     el.addEventListener('click', open);
@@ -1448,6 +1449,7 @@ async function takePhoto() {
     `Ces membres n'ont pas encore donné leur météo : <b>${missing.map(m => esc(m.name)).join(', ')}</b>.<br>Prendre la photo quand même ?`, 'Prendre la photo')) {
     S.view = 'team'; return render();
   }
+  const linkWasOpen = await api('GET', '/daily/live').then(i => i.open, () => false);   // la photo ferme le lien de la météo du matin
   const btn = $('#photoBtn');
   btn.disabled = true; btn.innerHTML = `${ico('camera')}Photo en cours…`;
   let photo;
@@ -1459,7 +1461,11 @@ async function takePhoto() {
     } else if (e.status !== 409) toast(e.message, true);
   }
   await refresh();
-  if (photo) { toast('📸 Photo du jour enregistrée.'); showSynthese(photo); }
+  if (photo) {
+    toast('📸 Photo du jour enregistrée.' + (linkWasOpen ? ' Le lien de la météo du matin a été fermé.' : ''));
+    if (linkWasOpen) { ML.info = null; mlStop(); }
+    showSynthese(photo);
+  }
 }
 
 function syntheseHTML(p) {
