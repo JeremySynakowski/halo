@@ -167,3 +167,63 @@ test('un participant qui revient (même prénom, session rouverte) garde ses voi
   assert.equal(back.token, a);
   assert.throws(() => A.participantVote(s, back.token, n.id, 1), e => e.status === 409);   // toujours 0 voix restantes
 });
+
+// ---------- météo du matin (daily) ----------
+function setupDaily() {
+  const team = { members: ['Jérémy', 'Sam', 'Zoé'].map((name, i) => ({ id: 'm' + i, name, active: true })) };
+  const d = { date: '2026-11-13', personal: {}, absent: {}, keyPoints: 'POINT-SECRET' };
+  V.openLive(d);
+  const join = name => V.joinParticipant(d, team, { name }).token;
+  return { d, team, a: join('Jérémy'), b: join('Sam') };
+}
+
+test('dailyView : un participant ne voit que sa propre saisie, rien des autres ni du reste du daily', () => {
+  const { d, team, a, b } = setupDaily();
+  A.participantDaily(d, team, a, { weather: 'orage', comment: 'COMMENTAIRE-DE-JEREMY', needHelp: true });
+  const v = A.dailyView(d, team, b);
+  assert.deepEqual(Object.keys(v).sort(), ['date', 'kind', 'me', 'mine', 'open']);
+  assert.equal(v.kind, 'daily'); assert.equal(v.me.name, 'Sam'); assert.equal(v.mine, null);
+  const txt = JSON.stringify(v);
+  for (const secret of ['Jérémy', 'JEREMY', 'orage', 'POINT-SECRET', 'm0']) assert.ok(!txt.includes(secret), secret);
+  assert.deepEqual(A.dailyView(d, team, a).mine, { weather: 'orage', comment: 'COMMENTAIRE-DE-JEREMY', needHelp: true, absent: false });
+});
+
+test('participantDaily écrit la météo du membre avec source participant', () => {
+  const { d, team, a } = setupDaily();
+  assert.deepEqual(A.participantDaily(d, team, a, { weather: 'soleil', comment: ' ça va ' }), { ok: true });
+  const p = d.personal.m0;
+  assert.equal(p.weather, 'soleil'); assert.equal(p.comment, 'ça va'); assert.equal(p.source, 'participant'); assert.equal(p.bySM, false); assert.equal(p.needHelp, false);
+});
+
+test('participantDaily : « besoin d’aide » ignoré hors orage ; météo inconnue refusée ; commentaire rogné à 500 ; non-texte vide', () => {
+  const { d, team, a } = setupDaily();
+  A.participantDaily(d, team, a, { weather: 'nuage', needHelp: true });
+  assert.equal(d.personal.m0.needHelp, false);
+  assert.throws(() => A.participantDaily(d, team, a, { weather: 'tempête' }), e => e.status === 400 && /Météo inconnue/.test(e.message));
+  A.participantDaily(d, team, a, { weather: 'soleil', comment: 'x'.repeat(2000) });
+  assert.equal(d.personal.m0.comment.length, 500);
+  A.participantDaily(d, team, a, { weather: 'soleil', comment: { a: 1 } });
+  assert.equal(d.personal.m0.comment, '');
+});
+
+test('participantDaily : absent retire la météo ; une météo retire l’absence ; écrase une saisie du SM', () => {
+  const { d, team, a } = setupDaily();
+  d.personal.m0 = { weather: 'nuage', comment: '', needHelp: false, bySM: true, at: 'x' };
+  A.participantDaily(d, team, a, { absent: true });
+  assert.equal(d.absent.m0, true); assert.equal(d.personal.m0, undefined);
+  assert.deepEqual(A.dailyView(d, team, a).mine, { weather: '', comment: '', needHelp: false, absent: true });
+  A.participantDaily(d, team, a, { weather: 'brouillard' });
+  assert.equal(d.absent.m0, undefined); assert.equal(d.personal.m0.bySM, false);
+});
+
+test('daily : jeton inconnu refusé (401) sur la vue et la saisie', () => {
+  const { d, team } = setupDaily();
+  assert.throws(() => A.dailyView(d, team, 'constructor'), e => e.status === 401);
+  assert.throws(() => A.participantDaily(d, team, 'x'.repeat(22), { weather: 'soleil' }), e => e.status === 401);
+});
+
+test('daily : séance fermée → saisie refusée (409)', () => {
+  const { d, team, a } = setupDaily();
+  V.closeLive(d);
+  assert.throws(() => A.participantDaily(d, team, a, { weather: 'soleil' }), e => e.status === 409);
+});

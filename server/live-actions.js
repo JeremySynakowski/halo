@@ -4,6 +4,7 @@
 // l'auteur d'un post-it ni le votant d'une voix. Avant la révélation, un participant ne reçoit que ses propres post-its.
 
 const RET = require('./retro');
+const L = require('./logic');
 const V = require('./live');
 const { LiveError } = V;
 
@@ -142,4 +143,33 @@ function participantVote(s, pid, noteId, delta) {
   return { votesLeft: Math.max(0, budgetOf(coll) - spent(live, pid, ids)) };
 }
 
-module.exports = { participantView, participantCheckin, participantRoti, participantAddNote, participantEditNote, participantRemoveNote, participantVote, currentStep };
+// ---------- météo du matin (daily) : chaque participant ne voit et ne saisit que la sienne ----------
+
+const COMMENT_MAX = 500;
+const memberOf = (team, name) => (team.members || []).find(m => m.active !== false && m.name === name);
+
+// `d` est `team.daily` (porte `live`). La vue est construite champ par champ : jamais les saisies des autres, ni les points clés.
+function dailyView(d, team, pid) {
+  const p = who(d, pid), m = memberOf(team, p.name), mine = m && d.personal ? d.personal[m.id] : null;
+  const absent = !!(m && d.absent && d.absent[m.id]);
+  return { kind: 'daily', open: V.ensureLive(d).open, date: d.date, me: { name: p.name },
+    mine: absent ? { weather: '', comment: '', needHelp: false, absent: true }
+      : mine ? { weather: mine.weather, comment: mine.comment || '', needHelp: !!mine.needHelp, absent: false } : null };
+}
+
+function participantDaily(d, team, pid, body) {
+  const p = who(d, pid);
+  if (!V.ensureLive(d).open) throw denied(409, 'Cette séance n’est plus ouverte.');
+  const m = memberOf(team, p.name);
+  if (!m) throw denied(404, 'Membre introuvable.');
+  d.personal = d.personal || {}; d.absent = d.absent || {};
+  if (body.absent === true) { d.absent[m.id] = true; delete d.personal[m.id]; return { ok: true }; }
+  if (!L.validWeather(body.weather)) throw denied(400, 'Météo inconnue.');
+  const comment = typeof body.comment === 'string' ? body.comment.trim().slice(0, COMMENT_MAX) : '';
+  d.personal[m.id] = { weather: body.weather, comment, needHelp: body.needHelp === true && body.weather === 'orage',
+    bySM: false, source: 'participant', at: L.nowISO() };
+  delete d.absent[m.id];
+  return { ok: true };
+}
+
+module.exports = { dailyView, participantDaily, participantView, participantCheckin, participantRoti, participantAddNote, participantEditNote, participantRemoveNote, participantVote, currentStep };
