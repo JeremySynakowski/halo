@@ -924,6 +924,13 @@ class App {
     return o;
   }
 
+  // Clé du ticket Jira auquel un objectif est rattaché (« SCRUM-51 ») : vide pour le détacher.
+  objectiveKey(v) {
+    const k = trim(v).toUpperCase();
+    if (k && !/^[A-Z][A-Z0-9_]*-\d+$/.test(k)) throw bad('Clé Jira invalide (attendu : SCRUM-51).');
+    return k;
+  }
+
   createObjective({ body }) {
     const { t } = this.ctx();
     const title = trim(body.title), dueDate = trim(body.dueDate), weather = body.weather || 'soleil';
@@ -931,6 +938,8 @@ class App {
     if (!dueDate) throw bad("La date d'échéance est obligatoire.");
     if (!L.validWeather(weather)) throw bad('Météo inconnue.');
     const o = { id: L.newID(), title, weather, initialWeather: weather, dueDate, createdAt: L.nowISO(), history: [], comments: [] };
+    const jiraKey = this.objectiveKey(body.jiraKey);
+    if (jiraKey) o.jiraKey = jiraKey;
     if (trim(body.comment)) o.comments.push({ date: L.dateStr(new Date()), text: trim(body.comment), at: L.nowISO() });
     t.objectives = t.objectives || [];
     t.objectives.push(o);
@@ -970,6 +979,11 @@ class App {
       const today = L.dateStr(new Date()), text = trim(body.comment);
       o.comments = (o.comments || []).filter(c => c.date !== today);
       if (text) o.comments.push({ date: today, text, at: now });
+    }
+    if (body.jiraKey !== undefined) {
+      const k = this.objectiveKey(body.jiraKey);
+      if (k !== (o.jiraKey || '')) o.history.push({ at: now, field: 'ticket Jira', from: o.jiraKey || '', to: k });
+      if (k) o.jiraKey = k; else delete o.jiraKey;
     }
     if (body.dueDate !== undefined) {
       if (!trim(body.dueDate)) throw bad("La date d'échéance est obligatoire.");

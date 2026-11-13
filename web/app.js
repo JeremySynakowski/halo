@@ -1231,28 +1231,11 @@ function autoGrow(ta) {
   ta.style.height = ta.scrollHeight + 2 + 'px';
 }
 
-function renderObjectives() {
-  const a = active();
-  const today = S.state.today;
-  const objs = a.objectives || [];
-  $('#main').innerHTML = `
-    <div class="card">
-      <div class="row" style="margin-bottom:6px"><h2>Objectifs</h2><span class="muted small">Ils figurent dans la synthèse du jour, avec leur météo et leur échéance. L'objectif du sprint saisi dans Jira est importé ici (une ligne = un objectif).</span>
-        <span class="spacer"></span>
-        <button class="btn cfg" id="objImportBtn" title="Reprendre les objectifs d'un « PDF des objectifs » généré sur un autre poste">${ico('download')}Importer un PDF d'objectifs</button>
-        <input type="file" id="objPdfFile" accept=".pdf,application/pdf" hidden>
-        ${objs.length ? `<button class="btn" id="objPdfBtn">${ico('download')}PDF des objectifs</button>` : ''}</div>
-      <form id="newObj" class="row cfg" style="align-items:flex-end;margin:12px 0 16px">
-        <label class="field" style="margin:0;flex:3;min-width:240px"><span>Objectif</span><input type="text" name="title" required placeholder="Ex. : Livrer le parcours de paiement en recette"></label>
-        <div class="field" style="margin:0"><span>Météo</span><div class="wpicker" id="newObjW" role="group" aria-label="Météo de l'objectif">${ORDER.map(w =>
-          `<button type="button" data-w="${w}" class="${w === 'soleil' ? 'on' : ''}" title="${W[w].l}" aria-label="${W[w].l}" aria-pressed="${w === 'soleil'}">${W[w].i}</button>`).join('')}</div></div>
-        <label class="field" style="margin:0"><span>Échéance</span><input type="date" name="dueDate" required></label>
-        <button class="btn primary">${ico('plus')}Ajouter l'objectif</button>
-      </form>
-      ${objs.length ? `<table class="subjects objectives"><thead><tr>
-          <th style="width:26%">Objectif</th><th>Commentaire du jour</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:150px"></th>
-        </tr></thead><tbody>${objs.map(o => `<tr data-o="${o.id}"${o.achievedAt ? ' class="achieved"' : o.missedAt ? ' class="missed"' : ''}>
+// Objectifs rattachés à un même ticket Jira (au moins deux) : regroupés en cascade sous une ligne parent repliable.
+function objectiveRowsHTML(objs, a, today) {
+  const row = (o, child) => `<tr data-o="${o.id}"${o.achievedAt ? ' class="achieved"' : o.missedAt ? ' class="missed"' : ''}>
           <td><textarea class="inline autogrow obj-title" data-title rows="1" aria-label="Libellé de l'objectif">${esc(o.title)}</textarea>${o.achievedAt || o.missedAt ? `<div>${achievedChip(o)}</div>` : ''}
+            <div class="obj-key cfg"><label class="muted small">Ticket Jira <input type="text" class="inline" data-key value="${esc(o.jiraKey || '')}" placeholder="SCRUM-51" pattern="[A-Za-z][A-Za-z0-9_]*-[0-9]+" aria-label="Clé du ticket Jira rattaché" style="width:96px;text-transform:uppercase" autocomplete="off"></label></div>
             ${o.jiraSprintId ? `<div class="row" style="gap:4px;margin-top:2px"><span class="chip" title="Importé de l'objectif du sprint saisi dans Jira">🔗 Objectif du sprint Jira</span>${o.jiraGoalRemoved ? '<span class="chip worse" title="Cette ligne ne figure plus dans l\'objectif du sprint Jira ; l\'objectif est conservé car vous l\'avez modifié">Retiré dans Jira</span>' : ''}</div>` : ''}</td>
           <td><textarea class="inline autogrow" data-comment rows="2" placeholder="Commentaire du jour…" aria-label="Commentaire du jour">${esc(o.todayComment)}</textarea>
             ${o.prevComment ? `<div class="prev">Précédent (${fmtShort(o.prevComment.date)}) : ${esc(o.prevComment.text)}</div>` : ''}
@@ -1269,7 +1252,48 @@ function renderObjectives() {
             : `<button class="btn small ach-btn" data-ach="1" title="Marquer l'objectif comme atteint">${ico('trophy')}Atteint</button>
             <button class="btn small miss-btn" data-miss="1" title="Marquer l'objectif comme non atteint">✖ Non atteint</button>`}
             <button class="btn link" data-del title="Supprimer l'objectif" aria-label="Supprimer l'objectif">${ico('x')}</button></td>
-        </tr>`).join('')}</tbody></table>
+        </tr>`.replace('<tr data-o', `<tr${child ? ' data-child="1"' : ''} data-o`);
+  const byKey = new Map();
+  for (const o of objs) if (o.jiraKey) byKey.set(o.jiraKey, [...(byKey.get(o.jiraKey) || []), o]);
+  const collapsed = collapsedKeys('objGroups'), done = new Set();
+  return objs.map(o => {
+    const kids = o.jiraKey && byKey.get(o.jiraKey);
+    if (!kids || kids.length < 2) return row(o, false);
+    if (done.has(o.jiraKey)) return '';          // déjà affiché sous son parent
+    done.add(o.jiraKey);
+    const folded = collapsed.has(o.jiraKey), subj = a.subjects.find(x => x.jiraKey === o.jiraKey);
+    const ended = kids.filter(x => x.achievedAt).length, open = kids.filter(x => !x.achievedAt && !x.missedAt);
+    const worst = open.length ? [...open].sort((x, y) => ORDER.indexOf(y.weather) - ORDER.indexOf(x.weather))[0].weather : '';
+    const url = a.client?.jiraUrl ? `${a.client.jiraUrl}/browse/${o.jiraKey}` : '';
+    return `<tr class="epic obj-parent" data-grp="${esc(o.jiraKey)}" title="Cliquez pour ${folded ? 'déplier' : 'replier'} ces objectifs"><td colspan="6">
+      <span class="fold-icon" aria-hidden="true">${folded ? '▸' : '▾'}</span> ${keyBadge(o.jiraKey, '', url)}${subj?.title ? ` <b>${esc(subj.title)}</b>` : ''}
+      <span class="muted small">· ${kids.length} objectifs${ended ? `, ${ended} atteint${ended > 1 ? 's' : ''}` : ''}</span>${worst ? ` <span class="epic-w" title="Météo la plus grave des objectifs en cours">${W[worst].i} ${W[worst].l}</span>` : ''}</td></tr>`
+      + (folded ? '' : kids.map(x => row(x, true)).join(''));
+  }).join('');
+}
+
+function renderObjectives() {
+  const a = active();
+  const today = S.state.today;
+  const objs = a.objectives || [];
+  $('#main').innerHTML = `
+    <div class="card">
+      <div class="row" style="margin-bottom:6px"><h2>Objectifs</h2><span class="muted small">Ils figurent dans la synthèse du jour, avec leur météo et leur échéance. L'objectif du sprint saisi dans Jira est importé ici (une ligne = un objectif).</span>
+        <span class="spacer"></span>
+        <button class="btn cfg" id="objImportBtn" title="Reprendre les objectifs d'un « PDF des objectifs » généré sur un autre poste">${ico('download')}Importer un PDF d'objectifs</button>
+        <input type="file" id="objPdfFile" accept=".pdf,application/pdf" hidden>
+        ${objs.length ? `<button class="btn" id="objPdfBtn">${ico('download')}PDF des objectifs</button>` : ''}</div>
+      <form id="newObj" class="row cfg" style="align-items:flex-end;margin:12px 0 16px">
+        <label class="field" style="margin:0;flex:3;min-width:240px"><span>Objectif</span><input type="text" name="title" required placeholder="Ex. : Livrer le parcours de paiement en recette"></label>
+        <div class="field" style="margin:0"><span>Météo</span><div class="wpicker" id="newObjW" role="group" aria-label="Météo de l'objectif">${ORDER.map(w =>
+          `<button type="button" data-w="${w}" class="${w === 'soleil' ? 'on' : ''}" title="${W[w].l}" aria-label="${W[w].l}" aria-pressed="${w === 'soleil'}">${W[w].i}</button>`).join('')}</div></div>
+        <label class="field" style="margin:0"><span>Ticket Jira <span class="muted small">(facultatif)</span></span><input type="text" name="jiraKey" placeholder="SCRUM-51" pattern="[A-Za-z][A-Za-z0-9_]*-[0-9]+" title="Clé d'un ticket Jira, ex. SCRUM-51" style="width:120px;text-transform:uppercase" autocomplete="off"></label>
+        <label class="field" style="margin:0"><span>Échéance</span><input type="date" name="dueDate" required></label>
+        <button class="btn primary">${ico('plus')}Ajouter l'objectif</button>
+      </form>
+      ${objs.length ? `<table class="subjects objectives"><thead><tr>
+          <th style="width:26%">Objectif</th><th>Commentaire du jour</th><th style="width:180px">Météo</th><th style="width:170px">Échéance</th><th style="width:110px;text-align:right">Évolution</th><th class="cfg" style="width:150px"></th>
+        </tr></thead><tbody>${objectiveRowsHTML(objs, a, today)}</tbody></table>
         <p class="muted small" style="margin-top:8px">L'évolution indique le sens du dernier changement de météo depuis la dernière photo du jour d'un jour précédent (ou depuis la création de l'objectif) ; sans changement, elle compare à cette photo (ou à la météo de création).</p>`
       : emptyHTML('Aucun objectif pour l\'instant : ajoutez le premier avec le formulaire ci-dessus.')}
     </div>`;
@@ -1293,8 +1317,12 @@ function renderObjectives() {
   $('#newObj').addEventListener('submit', e => {
     e.preventDefault();
     const f = e.target;
-    run(async () => { await api('POST', '/objectives', { title: f.title.value, weather: newWeather, dueDate: f.dueDate.value }); await load(); });
+    run(async () => { await api('POST', '/objectives', { title: f.title.value, weather: newWeather, dueDate: f.dueDate.value, jiraKey: f.jiraKey.value }); await load(); });
   });
+  $$('tr[data-grp]').forEach(tr => tr.addEventListener('click', e => {
+    if (e.target.closest('a')) return;
+    toggleCollapsed(tr.dataset.grp, 'objGroups'); renderObjectives();
+  }));
   $$('tr[data-o]').forEach(tr => {
     const id = tr.dataset.o;
     const put = body => run(async () => { await api('PUT', `/objectives/${id}`, body); await load(); });
@@ -1304,6 +1332,7 @@ function renderObjectives() {
     $('[data-ach]', tr).addEventListener('click', e => put({ achieved: e.currentTarget.dataset.ach === '1', ...(e.currentTarget.dataset.ach === '0' ? { missed: false } : {}) }));
     const miss = $('[data-miss]', tr); if (miss) miss.addEventListener('click', () => put({ missed: true }));
     $('[data-due]', tr).addEventListener('change', e => put({ dueDate: e.target.value }));
+    $('[data-key]', tr).addEventListener('change', e => put({ jiraKey: e.target.value }));
     $('[data-del]', tr).addEventListener('click', async () => {
       const o = objs.find(x => x.id === id);
       if (await confirmBox('Supprimer l\'objectif', `L'objectif « ${esc(o.title)} » sera retiré des prochaines synthèses.`, 'Supprimer', true)) {

@@ -1027,3 +1027,8 @@ body.rs-open { overflow: hidden; }
 
 /* Bouton « ? » d'aide à côté d'« Ouvrir aux participants » (installation de cloudflared). */
 .help-q { width: 28px; height: 28px; min-width: 28px; padding: 0; border-radius: 50%; font-weight: 700; line-height: 1; margin-left: 4px; }
+
+/* Objectifs rattachés à un même ticket Jira : en cascade sous leur parent */
+table.objectives tr[data-child] td:first-child { padding-left: 28px; box-shadow: inset 3px 0 0 var(--note); }
+table.objectives tr.obj-parent td { cursor: pointer; }
+.obj-key { margin-top: 4px; }
