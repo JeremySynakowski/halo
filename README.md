@@ -126,8 +126,19 @@ Déroulés et séances sont enregistrés par équipe (synchronisation entre post
 ### Utilisation au daily
 
 1. **Tableau** : mettez à jour la météo et l'objectif du jour de chaque sujet, notez les points clés du daily.
-2. **Météo équipe** (tour de table) : chaque membre clique sur son nom et donne sa météo personnelle (ou se déclare absent). Si l'équipe remplit plutôt le classeur Excel en ligne (voir ci-dessous), cliquez sur **📥 Importer le tour de table Excel**.
+2. **Météo équipe** (tour de table) : chaque membre clique sur son nom et donne sa météo personnelle (ou se déclare absent). Pour gagner du temps, vous pouvez aussi **ouvrir la météo aux participants** avant le daily (voir ci-dessous). Si l'équipe remplit plutôt le classeur Excel en ligne, cliquez sur **📥 Importer le tour de table Excel**.
 3. **📸 Photo du jour** : fige l'état et génère la synthèse (PDF, PNG ou image à coller dans Teams). La synthèse ne contient aucun nom associé à une météo personnelle : seulement la répartition et la moyenne de l'équipe.
+
+### Météo du matin ouverte aux participants (sans fichier Excel)
+
+Dans **Daily → Météo équipe**, le bouton **Ouvrir aux participants** (visible uniquement sur cette page) crée un lien temporaire, par le même tunnel gratuit que la rétro (voir « Ouvrir la rétro aux participants » pour installer `cloudflared`). Collez-le dans Teams :
+
+- chaque membre ouvre le lien, choisit son prénom et donne **sa** météo, avec un commentaire facultatif, « besoin d'aide » en cas d'orage, ou « absent » ; il peut la modifier jusqu'au daily ;
+- **personne ne voit la météo des autres** : elles apparaissent dans le tour de table, avec la mention « saisie participant », quand vous présentez le daily ;
+- le bouton affiche en direct combien de personnes ont répondu ;
+- le lien se ferme avec **Fermer aux participants**, **automatiquement à la prise de la photo du jour** (la fin du daily), au changement de journée ou au redémarrage de Halo ;
+- un seul lien peut être ouvert à la fois : pendant une rétro ouverte aux participants, la météo du matin ne peut pas l'être (et inversement) ;
+- l'import du classeur Excel reste disponible.
 
 ### Tour de table dans Excel en ligne (pour les membres sans accès à l'outil)
 
