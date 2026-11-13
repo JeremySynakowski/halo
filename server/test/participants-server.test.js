@@ -134,3 +134,71 @@ test('la page et l’API portent les en-têtes de sécurité (CSP, nosniff, pas 
     await r.arrayBuffer();
   }
 });
+
+// ---------- météo du matin (daily) ----------
+async function bootDaily(t) {
+  const webDir = fs.mkdtempSync(path.join(os.tmpdir(), 'halo-pd-'));
+  for (const f of ['index.html', 'participant.js', 'participant.css']) fs.writeFileSync(path.join(webDir, f), `/* ${f} */`);
+  const team = { members: ['Jérémy', 'Sam'].map((name, i) => ({ id: 'm' + i, name, active: true })),
+    daily: { date: '2026-11-13', personal: {}, absent: {}, keyPoints: 'SECRET-DAILY' } };
+  const code = V.openLive(team.daily);
+  let open = true;
+  const srv = new ParticipantServer({ resolve: () => (open ? { kind: 'daily', s: team.daily, team, code: team.daily.live.code } : null), save: () => {}, webDir });
+  const port = await srv.start();
+  t.after(async () => { await srv.stop(); fs.rmSync(webDir, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${port}`;
+  const call = async (method, p, body, token) => {
+    const r = await fetch(base + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Participant': token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch (e) { /* texte */ }
+    return { status: r.status, text, json };
+  };
+  return { team, code, call, close: () => { open = false; } };
+}
+
+test('daily : meta annonce le type, join puis saisie écrivent la météo du membre', async t => {
+  const h = await bootDaily(t);
+  const meta = await h.call('GET', `/p/${h.code}/api/meta`);
+  assert.equal(meta.json.kind, 'daily'); assert.equal(meta.json.session.name, 'Météo du matin'); assert.deepEqual(meta.json.members, ['Jérémy', 'Sam']);
+  const j = await h.call('POST', `/p/${h.code}/api/join`, { name: 'Jérémy' });
+  const r = await h.call('POST', `/p/${h.code}/api/daily`, { weather: 'soleil' }, j.json.token);
+  assert.equal(r.status, 200);
+  assert.equal(h.team.daily.personal.m0.weather, 'soleil');
+});
+
+test('daily : le state de Sam ne contient ni la saisie de Jérémy ni les points clés', async t => {
+  const h = await bootDaily(t);
+  const a = (await h.call('POST', `/p/${h.code}/api/join`, { name: 'Jérémy' })).json.token;
+  const b = (await h.call('POST', `/p/${h.code}/api/join`, { name: 'Sam' })).json.token;
+  await h.call('POST', `/p/${h.code}/api/daily`, { weather: 'orage', comment: 'SECRET-JEREMY' }, a);
+  const st = await h.call('GET', `/p/${h.code}/api/state`, undefined, b);
+  assert.equal(st.status, 200); assert.equal(st.json.kind, 'daily'); assert.equal(st.json.mine, null);
+  for (const secret of ['SECRET-JEREMY', 'SECRET-DAILY', 'orage', 'Jérémy']) assert.ok(!st.text.includes(secret), secret);
+});
+
+test('daily : les routes de rétro renvoient le même 404 que « hors liste »', async t => {
+  const h = await bootDaily(t);
+  const token = (await h.call('POST', `/p/${h.code}/api/join`, { name: 'Sam' })).json.token;
+  const ref = await h.call('GET', `/p/mauvaiscode/api/meta`);
+  for (const [m, p] of [['POST', 'checkin'], ['POST', 'roti'], ['POST', 'notes'], ['PUT', 'notes/x'], ['DELETE', 'notes/x'], ['POST', 'vote']]) {
+    const r = await h.call(m, `/p/${h.code}/api/${p}`, m === 'DELETE' ? undefined : {}, token);
+    assert.equal(r.status, 404, `${m} ${p}`); assert.equal(r.text, ref.text);
+  }
+});
+
+test('rétro : POST api/daily renvoie le même 404 ; daily fermé → 404', async t => {
+  const h = await boot(t);
+  const token = (await h.call('POST', `/p/${h.code}/api/join`, { name: 'Sam' })).json.token;
+  const ref = await h.call('GET', `/p/mauvaiscode/api/meta`);
+  const r = await h.call('POST', `/p/${h.code}/api/daily`, { weather: 'soleil' }, token);
+  assert.equal(r.status, 404); assert.equal(r.text, ref.text);
+  const d = await bootDaily(t);
+  d.close();
+  assert.equal((await d.call('GET', `/p/${d.code}/api/meta`)).status, 404);
+});
+
+test('daily : saisie sans jeton → 401, météo inconnue → 400', async t => {
+  const h = await bootDaily(t);
+  assert.equal((await h.call('POST', `/p/${h.code}/api/daily`, { weather: 'soleil' })).status, 401);
+  const token = (await h.call('POST', `/p/${h.code}/api/join`, { name: 'Sam' })).json.token;
+  assert.equal((await h.call('POST', `/p/${h.code}/api/daily`, { weather: 'tempête' }, token)).status, 400);
+});
