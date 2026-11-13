@@ -2,7 +2,8 @@
 // Écouteur HTTP réservé aux participants d'une séance ouverte. Distinct du serveur du Scrum Master (127.0.0.1) : c'est lui qu'expose le tunnel.
 // Liste blanche stricte : tout ce qui n'est pas une route ci-dessous, ou qui n'a pas le bon code, reçoit le même 404.
 //   /p/{code}/                      page participant            /p/{code}/static/{fichier}   ses trois fichiers
-//   /p/{code}/api/{meta|join|state|checkin|roti|notes|notes/{id}|vote}
+//   /p/{code}/api/{meta|join|state|checkin|roti|notes|notes/{id}|vote}   (séance de rétro)
+//   /p/{code}/api/{meta|join|state|daily}                              (météo du matin)
 
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -26,7 +27,7 @@ const SECURITY = {
 const sha = v => crypto.createHash('sha256').update(String(v)).digest();
 
 class ParticipantServer {
-  // resolve() : { s, team, code } de la séance ouverte, ou null. save() : enregistre les données après une écriture.
+  // resolve() : { kind: 'retro'|'daily', s, team, code } de la séance ouverte, ou null. save() : enregistre les données après une écriture.
   constructor({ resolve, save, webDir }) {
     this.resolve = resolve; this.save = save; this.webDir = webDir;
     this.hits = new Map();
@@ -84,8 +85,10 @@ class ParticipantServer {
     }
     const nid = /^api\/notes\/([^/]+)$/.exec(rel);
     const key = `${method} ${nid ? 'api/notes/:id' : rel}`;
-    const ROUTES = ['GET api/meta', 'POST api/join', 'GET api/state', 'POST api/checkin', 'POST api/roti', 'POST api/notes',
-      'PUT api/notes/:id', 'DELETE api/notes/:id', 'POST api/vote'];
+    // Liste blanche selon le type de séance : la météo du matin n'a aucune des routes de la rétro, et inversement.
+    const COMMON = ['GET api/meta', 'POST api/join', 'GET api/state'];
+    const ROUTES = cur.kind === 'daily' ? [...COMMON, 'POST api/daily']
+      : [...COMMON, 'POST api/checkin', 'POST api/roti', 'POST api/notes', 'PUT api/notes/:id', 'DELETE api/notes/:id', 'POST api/vote'];
     if (!ROUTES.includes(key)) return this.notFound(res);
 
     const token = String(req.headers['x-participant'] || '');
@@ -101,12 +104,13 @@ class ParticipantServer {
     } else req.resume();
     try {
       let out;
-      if (key === 'GET api/meta') out = { session: { name: s.name }, members: (team.members || []).filter(x => x.active !== false).map(x => x.name) };
+      if (key === 'GET api/meta') out = { kind: cur.kind, session: { name: cur.kind === 'daily' ? 'Météo du matin' : s.name }, members: (team.members || []).filter(x => x.active !== false).map(x => x.name) };
       else if (key === 'POST api/join') out = V.joinParticipant(s, team, body);
       else {
         if (!known) return this.send(res, 401, { error: 'Participant inconnu : rejoignez la séance.' });
         V.touch(s, token);
-        if (key === 'GET api/state') out = A.participantView(s, team, token);
+        if (key === 'GET api/state') out = cur.kind === 'daily' ? A.dailyView(s, team, token) : A.participantView(s, team, token);
+        else if (key === 'POST api/daily') { A.participantDaily(s, team, token, body); out = { ok: true }; }
         else if (key === 'POST api/checkin') { A.participantCheckin(s, team, token, String(body.weather || '')); out = { ok: true }; }
         else if (key === 'POST api/roti') { A.participantRoti(s, team, token, Number(body.score)); out = { ok: true }; }
         else if (key === 'POST api/notes') out = A.participantAddNote(s, token, body);

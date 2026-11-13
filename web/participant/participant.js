@@ -36,7 +36,7 @@ async function welcome(note = '', extra = {}) {
     if (e.status === 429) { app.innerHTML = `<div class="card"><h1>Un instant…</h1><p>Beaucoup de monde arrive en même temps. Nouvelle tentative dans quelques secondes.</p></div>`; setTimeout(() => welcome(note, extra), 3000); return; }
     app.innerHTML = `<div class="card"><h1>Lien expiré</h1><p>Cette séance n'est plus ouverte. Demandez le nouveau lien au Scrum Master.</p></div>`; return; }
   const adding = !!extra.adding;
-  app.innerHTML = `<div class="card"><h1>${esc(meta.session.name)}</h1><p class="muted">Bienvenue ! Indiquez qui vous êtes pour rejoindre la rétrospective.</p>
+  app.innerHTML = `<div class="card"><h1>${esc(meta.session.name)}</h1><p class="muted">Bienvenue ! Indiquez qui vous êtes pour ${meta.kind === 'daily' ? 'donner votre météo du matin' : 'rejoindre la rétrospective'}.</p>
     ${note ? `<div class="err" role="alert">${note}</div>` : ''}
     ${adding ? `<label for="newname">Votre prénom</label><input type="text" id="newname" maxlength="60" autocomplete="given-name" value="${esc(extra.name || '')}">
       <div class="row"><button class="primary" data-act="add">Ajouter et entrer</button><button data-act="back">Retour à la liste</button></div>`
@@ -96,6 +96,7 @@ function header(s) {
 function render() {
   const s = state;
   if (!s) return;
+  if (s.kind === 'daily') return renderDaily(s);
   if (shownStep !== s.stepId && live) { const k = Math.max(0, s.steps.findIndex(x => x.id === s.stepId)); live.textContent = `Étape ${k + 1} sur ${s.steps.length} : ${(s.step && s.step.title) || ''}`; }
   shownStep = s.stepId;
   const st = s.step || { kind: 'text', title: '', text: '' };
@@ -107,6 +108,29 @@ function render() {
   else body = `<div class="card wait"><div class="ico" aria-hidden="true">${esc(st.icon || '⏳')}</div><h2>${esc(st.title)}</h2>${st.text ? `<p>${br(st.text)}</p>` : '<p class="muted">Suivez l’animation, rien à faire pour le moment.</p>'}</div>`;
   app.innerHTML = (lostConnection ? `<div class="err" role="alert">${fails >= 5 ? 'La connexion est perdue : la séance est peut-être terminée. Demandez le nouveau lien au Scrum Master.' : 'Connexion perdue, nouvelle tentative…'}</div>` : '') + header(s) + (errorMsg ? `<div class="err" role="alert">${esc(errorMsg)}</div>` : '') + body;
   app.querySelectorAll('[data-col-input]').forEach(i => { i.value = draft[i.dataset.colInput] || ''; });
+}
+
+/* ---------- météo du matin : chacun ne voit et ne saisit que la sienne ---------- */
+
+function renderDaily(s) {
+  shownStep = null;
+  const mine = s.mine, answered = !!(mine && (mine.absent || mine.weather));
+  const w = draft.dw !== undefined ? draft.dw : (mine && mine.weather) || '';
+  const comment = draft.dc !== undefined ? draft.dc : (mine ? mine.comment : '');
+  const help = draft.dh !== undefined ? draft.dh : !!(mine && mine.needHelp);
+  app.innerHTML = (lostConnection ? `<div class="err" role="alert">${fails >= 5 ? 'La connexion est perdue : le lien est peut-être fermé. Demandez le nouveau lien au Scrum Master.' : 'Connexion perdue, nouvelle tentative…'}</div>` : '')
+    + `<div class="head"><div><h1>Météo du matin</h1><span class="muted small">Vous êtes ${esc(s.me.name)}</span></div></div>`
+    + (errorMsg ? `<div class="err" role="alert">${esc(errorMsg)}</div>` : '')
+    + `<div class="card">
+      ${answered ? `<p class="ok" role="status">✅ Merci, c’est enregistré${mine.absent ? ' : vous êtes déclaré(e) absent(e) aujourd’hui' : ''}. Vous pouvez encore modifier jusqu’au daily.</p>` : ''}
+      <p>Quelle est votre météo du moment ?</p>
+      <div class="big">${Object.entries(WX).map(([k, [i, l]]) => `<button data-act="dw" data-w="${k}" class="${w === k ? 'on' : ''}" aria-pressed="${w === k}" aria-label="${l}"><span aria-hidden="true">${i}</span><small>${l}</small></button>`).join('')}</div>
+      <label for="dc">Un commentaire ? (facultatif)</label>
+      <textarea id="dc" maxlength="500" rows="3">${esc(comment)}</textarea>
+      ${w === 'orage' ? `<label class="check"><input type="checkbox" id="dh" ${help ? 'checked' : ''}> J’ai besoin d’aide</label>` : ''}
+      <div class="row"><button class="primary" data-act="dsend" ${w ? '' : 'disabled'}>${answered && !mine.absent ? 'Mettre à jour ma météo' : 'Envoyer ma météo'}</button>
+        <button data-act="dabs">🏖️ Absent(e) aujourd’hui</button></div>
+    </div>`;
 }
 
 function checkinHTML(s, st) {
@@ -173,7 +197,9 @@ async function act(fn, local) {
 
 app.addEventListener('input', e => {
   if (e.target.dataset.colInput !== undefined) draft[e.target.dataset.colInput] = e.target.value;
+  if (e.target.id === 'dc') draft.dc = e.target.value;
 });
+app.addEventListener('change', e => { if (e.target.id === 'dh') { draft.dh = e.target.checked; last = ''; } });
 
 app.addEventListener('submit', e => {
   e.preventDefault();
@@ -201,6 +227,15 @@ app.addEventListener('click', async e => {
   else if (a === 'same') join({ name: b.dataset.name });
   else if (a === 'force') join({ name: b.dataset.name, add: true, force: true });
   else if (a === 'refresh') { if (document.activeElement) document.activeElement.blur(); last = ''; tick(); }
+  else if (a === 'dw') { draft.dw = draft.dw === b.dataset.w ? '' : b.dataset.w; if (draft.dw !== 'orage') draft.dh = false; last = ''; render(); }
+  else if (a === 'dsend') {
+    const w = draft.dw !== undefined ? draft.dw : (state.mine && state.mine.weather) || '';
+    const c = draft.dc !== undefined ? draft.dc : (state.mine ? state.mine.comment : '');
+    const h = w === 'orage' && (draft.dh !== undefined ? draft.dh : !!(state.mine && state.mine.needHelp));
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // sur téléphone le clavier reste ouvert : sans cela la confirmation ne s'afficherait pas
+    if (w) act(async () => { await call('POST', 'daily', { weather: w, comment: c, needHelp: h }); delete draft.dw; delete draft.dc; delete draft.dh; });
+  }
+  else if (a === 'dabs') { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); act(async () => { await call('POST', 'daily', { absent: true }); delete draft.dw; delete draft.dc; delete draft.dh; }); }
   else if (a === 'weather') { const w = state.checkins[state.me.name] === b.dataset.w ? '' : b.dataset.w; act(() => call('POST', 'checkin', { weather: w }), () => { if (w) state.checkins[state.me.name] = w; else delete state.checkins[state.me.name]; }); }
   else if (a === 'roti') { const v = state.roti[state.me.name] === Number(b.dataset.score) ? 0 : Number(b.dataset.score); act(() => call('POST', 'roti', { score: v }), () => { if (v) state.roti[state.me.name] = v; else delete state.roti[state.me.name]; }); }
   else if (a === 'del') act(() => call('DELETE', 'notes/' + b.dataset.id), () => { state.notes = state.notes.filter(n => n.id !== b.dataset.id); });

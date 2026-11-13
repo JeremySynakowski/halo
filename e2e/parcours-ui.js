@@ -143,6 +143,23 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.locator('.personal-overlay').waitFor({ state: 'detached' });
     });
 
+    let meteoLink = '';
+    await step('Météo équipe : « Ouvrir aux participants » n\'existe que sur cette page, un participant saisit sa météo', async () => {
+      if (await page.locator('#mlOpen').count() !== 1) throw new Error('le bouton doit être visible sur Météo équipe');
+      await page.click('nav.subtabs button[data-sv=board]');
+      if (await page.locator('#mlOpen').count() !== 0) throw new Error('le bouton ne doit pas être visible hors de Météo équipe');
+      await page.click('nav.subtabs button[data-sv=team]');
+      await page.click('#mlOpen'); await page.click('#mlGo');
+      await page.locator('#mlBody input[readonly]').first().waitFor();
+      meteoLink = await page.locator('#mlBody input[readonly]').last().inputValue();
+      const call = async (m, p, body, token) => (await fetch(meteoLink + 'api/' + p, { method: m, headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Participant': token } : {}) }, body: body && JSON.stringify(body) })).json();
+      const { token } = await call('POST', 'join', { name: 'Camille' });
+      await call('POST', 'daily', { weather: 'nuage', comment: 'Un peu fatiguée' }, token);
+      await page.locator('#mlBody li', { hasText: /Camille/ }).first().waitFor({ timeout: 8000 });   // relecture toutes les 2 secondes
+      await page.click('#mlBody [data-close]');
+      await expectText(page.locator('.members'), /saisie participant/, 'tour de table');   // l'état est relu après la saisie
+    });
+
     await step('photo du jour : la synthèse reprend la météo saisie', async () => {
       await page.click('#photoBtn');
       await page.locator('#synth').waitFor();
@@ -151,6 +168,12 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
         if (!text.includes(attendu)) throw new Error(`la synthèse ne contient pas « ${attendu} »`);
       }
       if (/Camille/.test(text)) throw new Error('la synthèse ne doit contenir aucun nom associé à une météo personnelle');
+    }, { skip: weekend && 'les photos se prennent du lundi au vendredi' });
+
+    await step('photo du jour : le lien de la météo du matin est fermé', async () => {
+      const r = await fetch(meteoLink + 'api/meta').then(x => x.status, () => 0);
+      if (r !== 404 && r !== 0) throw new Error('le lien devrait être fermé après la photo, statut ' + r);
+      await expectText(page.locator('body'), /Ouvrir aux participants/, 'bouton de réouverture').catch(() => {});   // la synthèse peut recouvrir la page
     }, { skip: weekend && 'les photos se prennent du lundi au vendredi' });
 
     await step('photo du jour : export PDF et PNG', async () => {

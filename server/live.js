@@ -2,7 +2,7 @@
 // Séance ouverte aux participants : état partagé (étape suivie, révélation, vote), arrivée et présence des participants.
 // Tout est stocké dans la séance (`s.live`), donc dans donnees.json. Règles pures, sans accès disque.
 //  Live = { open, code, stepId, revealed {stepId: true}, voteOpen {stepId: true},
-//           participants {pid: {name, lastSeen}}, owners {noteId: pid}, votes {pid: {noteId: n}} }
+//           participants {pid: {name, lastSeen}}, owners {noteId: pid}, votes {pid: {noteId: n}}, authors {memberId: {pid, at}} (météo du matin : qui a saisi quoi) }
 // L'auteur d'un post-it et le votant de chaque voix y sont gardés (limite de voix, retrait) mais jamais affichés (anonymat d'affichage).
 
 const crypto = require('node:crypto');
@@ -22,7 +22,7 @@ const trim = v => String(v ?? '').trim();
 function ensureLive(s) {
   const l = s.live = s.live || {};
   l.open = !!l.open; l.code = l.code || ''; l.stepId = l.stepId || '';
-  for (const k of ['revealed', 'voteOpen', 'participants', 'owners', 'votes', 'shown']) l[k] = l[k] || {};
+  for (const k of ['revealed', 'voteOpen', 'participants', 'owners', 'votes', 'shown', 'authors']) l[k] = l[k] || {};
   return l;
 }
 
@@ -30,7 +30,15 @@ function openLive(s) {
   const l = ensureLive(s);
   l.code = crypto.randomBytes(16).toString('base64url');
   l.open = true;
+  for (const p of Object.values(l.participants)) p.free = true;   // nouveau lien : tout le monde revient, chacun reprend son prénom
   return l.code;
+}
+
+// Le Scrum Master libère un prénom : le prochain poste qui le choisit en prend possession (et retrouve ses données).
+function releaseParticipant(s, name) {
+  const l = ensureLive(s), pid = Object.keys(l.participants).find(k => norm(l.participants[k].name) === norm(name));
+  if (!pid) throw new LiveError(404, 'Participant introuvable.');
+  l.participants[pid].free = true;
 }
 
 function closeLive(s) {
@@ -102,13 +110,15 @@ function joinParticipant(s, team, body, now = L.nowISO()) {
     member = { id: L.newID(), name: wanted, active: true };
     team.members.push(member); added = true;
   }
-  // Un prénom = un jeton pour toute la séance : on retrouve le sien (même après une réouverture ou un changement d'appareil), ce qui garde
-  // ses post-its et ses voix. Pris par un poste encore en ligne : refusé, pour ne pas confondre deux personnes.
+  // Un prénom = un poste = un jeton pour toute la séance : son poste le retrouve (voix, post-its, saisie du matin conservés). Un autre poste qui
+  // choisit le même prénom est refusé, même hors ligne : sinon n'importe qui reprendrait la place d'un collègue et relirait ses réponses.
+  // Le Scrum Master peut libérer un prénom (changement d'appareil, navigateur vidé) ; rouvrir le lien libère tous les prénoms.
   const token = trim(body.token);
   const existing = Object.keys(l.participants).find(pid => l.participants[pid].name === member.name);
   if (existing) {
-    if (token !== existing && isOnline(l, existing, now)) throw conflict('Ce prénom est déjà utilisé sur un autre poste.');
-    l.participants[existing].lastSeen = now;
+    const rec = l.participants[existing];
+    if (token !== existing && !rec.free) throw conflict('Ce prénom est déjà pris sur un autre poste. Demandez au Scrum Master de le libérer.');
+    rec.free = false; rec.lastSeen = now;
     return { token: existing, name: member.name, added };
   }
   if (Object.keys(l.participants).length >= MAX_PARTICIPANTS) throw bad('Trop de participants.');
@@ -123,7 +133,10 @@ function closeAllLive(store) {
   for (const c of store.d.clients || []) for (const t of c.teams || []) for (const s of t.retroSessions || []) {
     if (s.live && s.live.open) { closeLive(s); n++; }
   }
+  for (const c of store.d.clients || []) for (const t of c.teams || []) {
+    if (t.daily && t.daily.live && t.daily.live.open) { closeLive(t.daily); n++; }
+  }
   return n;
 }
 
-module.exports = { LiveError, MAX_PARTICIPANTS, ensureLive, openLive, closeLive, setLiveStep, setRevealed, setVoteOpen, joinParticipant, touch, isOnline, isParticipant, closeAllLive, collectStep };
+module.exports = { LiveError, MAX_PARTICIPANTS, ensureLive, openLive, closeLive, setLiveStep, setRevealed, setVoteOpen, joinParticipant, releaseParticipant, touch, isOnline, isParticipant, closeAllLive, collectStep };

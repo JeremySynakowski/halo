@@ -3,6 +3,7 @@
 // Une seule séance peut être ouverte à la fois (le tunnel et l'écouteur sont uniques).
 
 const V = require('./live');
+const L = require('./logic');
 const { ParticipantServer } = require('./participants');
 const { startTunnel, lanUrls } = require('./tunnel');
 
@@ -12,32 +13,54 @@ class LiveControl {
     this.ref = null; this.server = null; this.port = 0; this.tun = null; this.tunnelError = '';
   }
 
-  // Séance ouverte courante : { s, team, code } ou null (séance supprimée, fermée…).
+  // Séance ouverte courante : { kind, s, team, code } ou null (séance supprimée, fermée, journée terminée…).
+  // Pour `daily`, `s` est `team.daily` (il porte `live`) : la météo du matin n'a pas de séance à part.
   resolve() {
     if (!this.ref) return null;
     const c = this.st.client(this.ref.clientId);
     const team = c && (c.teams || []).find(t => t.id === this.ref.teamId);
-    const s = team && (team.retroSessions || []).find(x => x.id === this.ref.sessionId);
-    return s && s.live && s.live.open ? { s, team, code: s.live.code } : null;
+    if (!team) return null;
+    if (this.ref.kind === 'daily') {
+      const d = team.daily;
+      return d && d.live && d.live.open && d.date === L.dateStr(new Date()) ? { kind: 'daily', s: d, team, code: d.live.code } : null;
+    }
+    const s = (team.retroSessions || []).find(x => x.id === this.ref.sessionId);
+    return s && s.live && s.live.open ? { kind: 'retro', s, team, code: s.live.code } : null;
   }
 
-  isOpen(sessionId) { return !!this.ref && this.ref.sessionId === sessionId && !!this.resolve(); }
+  isOpen(sessionId) { return !!this.ref && this.ref.kind === 'retro' && this.ref.sessionId === sessionId && !!this.resolve(); }
+  isDailyOpen(teamId) { return !!this.ref && this.ref.kind === 'daily' && this.ref.teamId === teamId && !!this.resolve(); }
 
   info() {
     const cur = this.resolve();
-    if (!cur) return { open: false, localUrl: '', lanUrls: [], publicUrl: null, tunnelError: '' };
+    if (!cur) return { open: false, kind: '', localUrl: '', lanUrls: [], publicUrl: null, tunnelError: '' };
     const base = `http://127.0.0.1:${this.port}/p/${cur.code}/`;
-    return { open: true, localUrl: base, lanUrls: lanUrls(this.port, cur.code), publicUrl: this.tun ? `${this.tun.url}/p/${cur.code}/` : null, tunnelError: this.tunnelError };
+    return { open: true, kind: cur.kind, localUrl: base, lanUrls: lanUrls(this.port, cur.code), publicUrl: this.tun ? `${this.tun.url}/p/${cur.code}/` : null, tunnelError: this.tunnelError };
   }
 
   async open(clientId, team, s, { tunnel = true } = {}) {
-    if (this.ref && this.ref.sessionId !== s.id && this.resolve()) {
-      const e = new V.LiveError(409, 'Une autre séance est déjà ouverte aux participants : fermez-la d’abord.'); throw e;
+    if (this.ref && this.resolve()) {
+      if (this.ref.kind === 'daily') throw new V.LiveError(409, 'La météo du matin est déjà ouverte aux participants : fermez-la d’abord.');
+      if (this.ref.sessionId !== s.id) throw new V.LiveError(409, 'Une autre séance est déjà ouverte aux participants : fermez-la d’abord.');
     }
     if (this.isOpen(s.id)) return this.info();
+    return this.start({ kind: 'retro', clientId, teamId: team.id, sessionId: s.id }, s, { tunnel });
+  }
+
+  // Météo du matin : ouvre le lien pour la journée en cours de l'équipe.
+  async openDaily(clientId, team, { tunnel = true } = {}) {
+    if (this.ref && this.resolve()) {
+      if (this.ref.kind === 'retro') throw new V.LiveError(409, 'Une séance de rétrospective est déjà ouverte aux participants : fermez-la d’abord.');
+      if (this.ref.teamId !== team.id) throw new V.LiveError(409, 'La météo du matin d’une autre équipe est déjà ouverte : fermez-la d’abord.');
+    }
+    if (this.isDailyOpen(team.id)) return this.info();
+    return this.start({ kind: 'daily', clientId, teamId: team.id }, team.daily, { tunnel });
+  }
+
+  async start(ref, s, { tunnel }) {
     await this.shutdown();
     V.openLive(s);
-    this.ref = { clientId, teamId: team.id, sessionId: s.id };
+    this.ref = ref;
     try {
       this.server = this.makeServer({ resolve: () => this.resolve(), save: this.save, webDir: this.webDir });
       this.port = await this.server.start();
@@ -50,6 +73,8 @@ class LiveControl {
         } });
       } catch (e) { this.tun = null; this.tunnelError = e.message; }
     }
+    this.timer = setInterval(() => { this.sweep().catch(() => {}); }, 60000);
+    this.timer.unref();
     this.save();
     return this.info();
   }
@@ -62,9 +87,14 @@ class LiveControl {
     if (cur) this.save();
   }
 
-  async closeIfSession(sessionId) { if (this.ref && this.ref.sessionId === sessionId) await this.close(); }
+  async closeIfSession(sessionId) { if (this.ref && this.ref.kind === 'retro' && this.ref.sessionId === sessionId) await this.close(); }
+  async closeIfDaily(teamId) { if (this.ref && this.ref.kind === 'daily' && this.ref.teamId === teamId) await this.close(); }
+
+  // Séance qui n'existe plus (journée terminée pour la météo du matin) : on arrête l'écouteur et le tunnel.
+  async sweep() { if (this.ref && !this.resolve()) await this.shutdown(); }
 
   async shutdown() {
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
     if (this.tun) { this.tun.stop(); this.tun = null; }
     if (this.server) { const s = this.server; this.server = null; await s.stop(); }
     this.ref = null; this.port = 0; this.tunnelError = '';

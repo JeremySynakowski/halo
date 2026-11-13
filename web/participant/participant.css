@@ -59,3 +59,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .wait { text-align: center; padding: 28px 8px; }
 .wait .ico { font-size: 2.5rem; }
 .drawn { font-size: 1.25rem; font-weight: 600; }
+
+.ok { background: var(--accent-soft); border: 1px solid var(--ok); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.check { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+.check input { width: auto; min-height: 0; }
