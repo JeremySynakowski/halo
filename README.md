@@ -138,6 +138,7 @@ Dans **Daily → Météo équipe**, le bouton **Ouvrir aux participants** (visib
 - le bouton affiche en direct combien de personnes ont répondu ;
 - le lien se ferme avec **Fermer aux participants**, **automatiquement à la prise de la photo du jour** (la fin du daily), au changement de journée ou au redémarrage de Halo ;
 - un seul lien peut être ouvert à la fois : pendant une rétro ouverte aux participants, la météo du matin ne peut pas l'être (et inversement) ;
+- **un prénom reste réservé au poste qui l'a pris** : un second poste qui choisit le même prénom est refusé. Si quelqu'un change d'appareil ou vide son navigateur, cliquez sur **Libérer** à côté de son prénom dans la fenêtre du lien (rouvrir le lien libère tous les prénoms) ;
 - l'import du classeur Excel reste disponible.
 
 ### Tour de table dans Excel en ligne (pour les membres sans accès à l'outil)

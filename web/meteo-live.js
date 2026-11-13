@@ -69,10 +69,15 @@ function mlDraw(m) {
       ${(i.lanUrls || []).map((u, k) => rlLinkRow(i.publicUrl ? 'Même réseau ou VPN' : 'Adresse sur le réseau local' + (i.lanUrls.length > 1 ? ` (${k + 1})` : ''), u)).join('')}
       ${rlLinkRow('Cet ordinateur (essai)', i.localUrl)}
       <h3>${i.answered}/${i.total} ont répondu · ${i.participants.filter(p => p.online).length} en ligne</h3>
-      <ul class="rs-qlist">${i.participants.map(p => `<li><span>${p.online ? '🟢' : '⚪'} ${esc(p.name)}</span></li>`).join('') || '<li class="muted small">Personne n’est encore arrivé.</li>'}</ul>
+      <ul class="rs-qlist">${i.participants.map(p => `<li><span>${p.online ? '🟢' : '⚪'} ${esc(p.name)}${p.free ? ' <span class="muted small">(libre)</span>' : ''}</span>${p.free ? '' : `<button class="btn link small" data-ml-release="${esc(p.name)}" title="Quelqu’un d’autre (ou le même sur un nouvel appareil) pourra prendre ce prénom">Libérer</button>`}</li>`).join('') || '<li class="muted small">Personne n’est encore arrivé.</li>'}</ul>
+      <p class="muted small">Un prénom reste réservé au poste qui l’a pris : si quelqu’un change d’appareil, cliquez sur <b>Libérer</b> à côté de son prénom.</p>
       <p class="muted small">Le lien se ferme aussi tout seul à la prise de la photo du jour, ou au changement de journée.</p>
       <div class="actions"><button class="btn" id="mlClose">Fermer aux participants</button><button class="btn primary" data-close>Fermer cette fenêtre</button></div>`;
     $$('[data-rl-copy]', body).forEach(b => b.addEventListener('click', () => rlCopy(b.dataset.rlCopy)));
+    $$('[data-ml-release]', body).forEach(b => b.addEventListener('click', () => run(async () => {
+      ML.info = await api('POST', '/daily/live/release', { name: b.dataset.mlRelease }); mlDraw(m);
+      toast(`${b.dataset.mlRelease} peut maintenant se reconnecter depuis un autre poste.`);
+    })));
     $('#mlClose', body).addEventListener('click', () => run(async () => {
       ML.info = await api('POST', '/daily/live/close'); mlStop(); mlDrawSlot(); mlDraw(m);
     }));

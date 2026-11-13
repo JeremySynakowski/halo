@@ -49,18 +49,32 @@ test('add: true avec un nom proche renvoie 409 et similar ; force crée le membr
   assert.equal(r2.added, true);
 });
 
-test('un second poste avec le même prénom : 409 tant que le premier est en ligne ; ensuite il reprend le même jeton', () => {
+test('un prénom n’appartient qu’à un poste : le même prénom sans son jeton est refusé, même hors ligne, jusqu’à ce que le SM le libère', () => {
   const s = mkSession(), t = team(), now = '2026-11-10T10:00:00.000Z';
   const a = V.joinParticipant(s, t, { name: 'Sam' }, now);
-  assert.throws(() => V.joinParticipant(s, t, { name: 'Sam' }, '2026-11-10T10:00:05.000Z'), e => e.status === 409);
-  const again = V.joinParticipant(s, t, { name: 'Sam', token: a.token }, '2026-11-10T10:00:06.000Z');
+  assert.throws(() => V.joinParticipant(s, t, { name: 'Sam' }, '2026-11-10T10:00:05.000Z'), e => e.status === 409 && /déjà pris sur un autre poste/.test(e.message));
+  const again = V.joinParticipant(s, t, { name: 'Sam', token: a.token }, '2026-11-10T10:00:06.000Z');   // son propre poste, jeton mémorisé : entre toujours
   assert.equal(again.token, a.token);
-  // hors ligne depuis plus de 15 s : le même prénom retrouve le même jeton (donc ses voix et ses post-its), il n'en crée pas un autre
-  const b = V.joinParticipant(s, t, { name: 'Sam' }, '2026-11-10T10:01:00.000Z');
-  assert.equal(b.token, a.token);
-  assert.equal(Object.keys(s.live.participants).length, 1);
-  assert.equal(V.isOnline(s.live, b.token, '2026-11-10T10:01:10.000Z'), true);
-  assert.equal(V.isOnline(s.live, b.token, '2026-11-10T10:01:30.000Z'), false);
+  // hors ligne depuis plus de 15 s : refusé quand même (sinon n'importe qui reprendrait sa place et relirait ses réponses)
+  assert.throws(() => V.joinParticipant(s, t, { name: 'Sam' }, '2026-11-10T10:05:00.000Z'), e => e.status === 409);
+  assert.throws(() => V.joinParticipant(s, t, { name: 'Sam', token: 'x'.repeat(22) }, '2026-11-10T10:05:00.000Z'), e => e.status === 409);
+  // le SM libère le prénom : le nouveau poste retrouve le même jeton (voix et post-its conservés), puis il est de nouveau réservé
+  V.releaseParticipant(s, 'sam');
+  const b = V.joinParticipant(s, t, { name: 'Sam' }, '2026-11-10T10:06:00.000Z');
+  assert.equal(b.token, a.token); assert.equal(Object.keys(s.live.participants).length, 1);
+  assert.throws(() => V.joinParticipant(s, t, { name: 'Sam' }, '2026-11-10T10:07:00.000Z'), e => e.status === 409);
+  assert.equal(V.isOnline(s.live, b.token, '2026-11-10T10:06:10.000Z'), true);
+  assert.equal(V.isOnline(s.live, b.token, '2026-11-10T10:06:30.000Z'), false);
+});
+
+test('releaseParticipant : prénom inconnu → 404 ; rouvrir le lien libère tous les prénoms (nouveau code, tout le monde revient)', () => {
+  const s = mkSession(), t = team();
+  const a = V.joinParticipant(s, t, { name: 'Sam' }), j = V.joinParticipant(s, t, { name: 'Jérémy' });
+  assert.throws(() => V.releaseParticipant(s, 'Personne'), e => e.status === 404);
+  V.closeLive(s); V.openLive(s);
+  assert.equal(V.joinParticipant(s, t, { name: 'Sam' }).token, a.token);
+  assert.equal(V.joinParticipant(s, t, { name: 'Jérémy' }).token, j.token);
+  assert.throws(() => V.joinParticipant(s, t, { name: 'Sam' }), e => e.status === 409);
 });
 
 test('les identifiants hérités d\u2019Object (constructor, __proto__, toString…) ne sont jamais des participants', () => {

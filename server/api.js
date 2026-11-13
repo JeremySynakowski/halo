@@ -168,6 +168,7 @@ class App {
     r('PUT', '/api/retro/sessions/{id}/live', this.liveStep);
     r('POST', '/api/retro/sessions/{id}/live/open', this.liveOpen);
     r('POST', '/api/retro/sessions/{id}/live/close', this.liveClose);
+    r('POST', '/api/retro/sessions/{id}/live/release', this.liveRelease);
     r('POST', '/api/retro/sessions/{id}/live/reveal', this.liveReveal);
     r('POST', '/api/retro/sessions/{id}/live/vote', this.liveVote);
     r('GET', '/api/retro/decks', this.retroDecks);
@@ -182,6 +183,7 @@ class App {
     r('GET', '/api/daily/live', this.dailyLiveStatus);
     r('POST', '/api/daily/live/open', this.dailyLiveOpen);
     r('POST', '/api/daily/live/close', this.dailyLiveClose);
+    r('POST', '/api/daily/live/release', this.dailyLiveRelease);
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
     r('GET', '/api/sprint-subjects', this.sprintSubjects);
@@ -1281,7 +1283,7 @@ class App {
     const l = V.ensureLive(s), info = this.live.info();
     const open = this.live.isOpen(s.id);
     return { open, stepId: l.stepId, revealed: l.revealed, voteOpen: l.voteOpen,
-      participants: Object.entries(l.participants).map(([pid, p]) => ({ name: p.name, online: open && V.isOnline(l, pid) })),
+      participants: Object.entries(l.participants).map(([pid, p]) => ({ name: p.name, online: open && V.isOnline(l, pid), free: !!p.free })),
       localUrl: open ? info.localUrl : '', lanUrls: open ? info.lanUrls : [], publicUrl: open ? info.publicUrl : null, tunnelError: open ? info.tunnelError : '' };
   }
 
@@ -1294,7 +1296,7 @@ class App {
     const active = (t.members || []).filter(m => m.active !== false);
     const answered = active.filter(m => (d.personal || {})[m.id] || (d.absent || {})[m.id]).length;
     const rev = Object.values(d.personal || {}).map(p => p.at || '').sort().pop() + '|' + Object.keys(d.personal || {}).length + '|' + Object.keys(d.absent || {}).length;
-    return { open, participants: Object.entries(l.participants).map(([pid, p]) => ({ name: p.name, online: open && V.isOnline(l, pid) })),
+    return { open, participants: Object.entries(l.participants).map(([pid, p]) => ({ name: p.name, online: open && V.isOnline(l, pid), free: !!p.free })),
       answered, total: active.length, rev,
       localUrl: open ? info.localUrl : '', lanUrls: open ? info.lanUrls : [], publicUrl: open ? info.publicUrl : null, tunnelError: open ? info.tunnelError : '' };
   }
@@ -1304,6 +1306,13 @@ class App {
   async dailyLiveOpen({ body }) {
     const { c, t } = this.ctx();
     await this.live.openDaily(c.id, t, { tunnel: body.tunnel !== false });
+    return this.dailyLiveView(t);
+  }
+
+  dailyLiveRelease({ body }) {
+    const { t } = this.ctx();
+    V.releaseParticipant(t.daily, trim(body.name));
+    this.save();
     return this.dailyLiveView(t);
   }
 
@@ -1336,6 +1345,13 @@ class App {
     const s = this.retroSession(this.ctx().t, params.id);
     if (this.live.isOpen(s.id)) await this.live.close();
     else { V.closeLive(s); this.save(); }
+    return this.liveView(s);
+  }
+
+  liveRelease({ params, body }) {
+    const s = this.retroSession(this.ctx().t, params.id);
+    V.releaseParticipant(s, trim(body.name));
+    this.save();
     return this.liveView(s);
   }
 

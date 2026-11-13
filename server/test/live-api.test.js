@@ -161,3 +161,26 @@ test('la photo du jour ne ferme pas une rétro ouverte, ni sans lien ouvert', { 
   await api('POST', `/retro/sessions/${s.id}/live/close`);
   await api('POST', '/photo', { replace: true });   // sans lien ouvert : réponse normale
 });
+
+test('un prénom pris sur un poste est refusé ailleurs ; le SM le libère (météo du matin et rétro)', async t => {
+  const { api } = await prepare(t);
+  const o = await api('POST', '/daily/live/open', { tunnel: false });
+  const a = (await pcall(o.localUrl, 'POST', '/join', { name: 'Sam' })).json.token;
+  await pcall(o.localUrl, 'POST', '/daily', { weather: 'orage', comment: 'SECRET-SAM' }, a);
+  const intrus = await pcall(o.localUrl, 'POST', '/join', { name: 'Sam' });
+  assert.equal(intrus.status, 409); assert.match(intrus.json.error, /Demandez au Scrum Master de le libérer/);
+  assert.equal((await api('GET', '/daily/live')).participants.find(p => p.name === 'Sam').free, false);
+  const r = await api('POST', '/daily/live/release', { name: 'Sam' });
+  assert.equal(r.participants.find(p => p.name === 'Sam').free, true);
+  const b = await pcall(o.localUrl, 'POST', '/join', { name: 'Sam' });
+  assert.equal(b.status, 200); assert.equal(b.json.token, a);
+  await assert.rejects(api('POST', '/daily/live/release', { name: 'Personne' }), /introuvable/);
+  await api('POST', '/daily/live/close');
+
+  const s = await newSession(api);
+  const ro = await api('POST', `/retro/sessions/${s.id}/live/open`, { tunnel: false });
+  await pcall(ro.localUrl, 'POST', '/join', { name: 'Jérémy' });
+  assert.equal((await pcall(ro.localUrl, 'POST', '/join', { name: 'Jérémy' })).status, 409);
+  await api('POST', `/retro/sessions/${s.id}/live/release`, { name: 'Jérémy' });
+  assert.equal((await pcall(ro.localUrl, 'POST', '/join', { name: 'Jérémy' })).status, 200);
+});
