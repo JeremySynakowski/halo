@@ -87,3 +87,11 @@ test('closeAllLive ferme les séances ouvertes de toutes les équipes', () => {
   assert.equal(a.live.open, false);
   assert.equal(V.closeAllLive(store), 0);
 });
+
+test('closeAllLive ferme aussi la météo du matin ouverte (t.daily.live)', () => {
+  const t = { retroSessions: [], daily: { date: '2026-11-13', personal: {}, absent: {} } };
+  V.openLive(t.daily);
+  const store = { d: { clients: [{ teams: [t] }] } };
+  assert.equal(V.closeAllLive(store), 1);
+  assert.equal(t.daily.live.open, false);
+});

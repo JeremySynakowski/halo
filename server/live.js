@@ -123,6 +123,9 @@ function closeAllLive(store) {
   for (const c of store.d.clients || []) for (const t of c.teams || []) for (const s of t.retroSessions || []) {
     if (s.live && s.live.open) { closeLive(s); n++; }
   }
+  for (const c of store.d.clients || []) for (const t of c.teams || []) {
+    if (t.daily && t.daily.live && t.daily.live.open) { closeLive(t.daily); n++; }
+  }
   return n;
 }
 
