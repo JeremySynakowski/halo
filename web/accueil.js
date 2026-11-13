@@ -5,7 +5,7 @@
 //  - Tendance de l'équipe : la météo moyenne des derniers jours (Historique) ;
 //  - Prochaines échéances : sprint, objectifs, epics/features, jeton Jira (une seule liste, tous onglets confondus) ;
 //  - Depuis hier : sujets en baisse et tickets qui ont changé de statut (Tableau) ;
-//  - Photo du jour, une fois prise : la miniature, qui s'ouvre en plein écran (rien tant qu'elle n'est pas prise : c'est le bandeau qui le rappelle).
+//  - Photo du jour : dans le bandeau (bandeau.js), à droite de « À faire », une fois prise.
 
 const HOME_TREND = 5, HOME_LIST = 5;
 
@@ -30,14 +30,14 @@ function homeTrendCard(a, today) {
   const pts = homeTrendPoints(a, today);
   const btn = '<button class="btn small" data-home="history">Voir l’historique</button>';
   if (pts.length < 2) {
-    return homeCard('Tendance de l’équipe', `<p class="muted">${pts.length ? 'Première météo enregistrée : la tendance apparaît dès la deuxième journée.' : 'Pas encore de météo de l’équipe : elle apparaît avec le tour de table et la photo du jour.'}</p>`, btn);
+    return homeCard('Tendance de l’équipe', `<p class="muted">${pts.length ? 'Première météo enregistrée : la tendance apparaît dès la deuxième journée.' : 'Pas encore de météo de l’équipe : elle apparaît avec le tour de table et la photo du jour.'}</p>`, btn, 'home-trend');
   }
   const last = pts[pts.length - 1], prev = pts[pts.length - 2], d = Math.round((last.avg - prev.avg) * 10) / 10;
   const trend = d > 0 ? `<span class="up">↗ +${fmtAvg(d)}</span>` : d < 0 ? `<span class="down">↘ −${fmtAvg(-d)}</span>` : '<span class="muted">→ stable</span>';
   const w = avgWeather(last.avg);
   return homeCard('Tendance de l’équipe', `<div class="trend"><div><div class="big">${W[w].i} ${fmtAvg(last.avg)} <span class="muted small">/ 4</span></div>
     <div class="muted small">${trend} depuis le ${fmtShort(prev.date)}</div></div>${homeSpark(pts)}</div>
-    <p class="muted small" style="margin:6px 0 0">${pts.length} derniers jours${last.date === today ? ', dont aujourd’hui' : ''}.</p>`, btn);
+    <p class="muted small" style="margin:6px 0 0">${pts.length} derniers jours${last.date === today ? ', dont aujourd’hui' : ''}.</p>`, btn, 'home-trend');
 }
 
 /* ----------------------------- Échéances ----------------------------- */
@@ -77,9 +77,9 @@ function homeWhen(date, today) {
 function homeDeadlinesCard(a, today) {
   const list = homeDeadlines(a, today);
   const body = list.length ? `<ul class="home-list">${list.map(x => `<li><span class="home-when">${homeWhen(x.date, today)}</span>
-      <span class="home-what"><span class="chip dl-${x.kind}">${esc(x.tag)}</span> ${x.go ? `<button class="btn link" data-home="${esc(x.go)}">${esc(x.label)}</button>` : esc(x.label)}</span></li>`).join('')}</ul>`
+      <span class="home-what"><span class="chip dl-${x.kind}">${esc(x.tag)}</span><span class="home-clamp">${x.go ? `<button class="btn link" data-home="${esc(x.go)}">${esc(x.label)}</button>` : esc(x.label)}</span></span></li>`).join('')}</ul>`
     : '<p class="muted">Aucune échéance à venir.</p>';
-  return homeCard('Prochaines échéances', body, '<button class="btn small" data-home="objectives">Voir les objectifs</button>');
+  return homeCard('Prochaines échéances', body, '<button class="btn small" data-home="objectives">Voir les objectifs</button>', 'home-deadlines');
 }
 
 /* ----------------------------- Depuis hier ----------------------------- */
@@ -89,8 +89,8 @@ function homeSinceCard(a, today) {
     if (s.status !== 'actif' || isDone(s)) continue;
     const prev = a.prevWeather[s.id], worse = prev && GRAV[s.weather] < GRAV[prev];
     const name = `${s.jiraKey ? `<b>${esc(s.jiraKey)}</b> ` : ''}${esc(s.title)}`;
-    if (worse) rows.push({ rank: 0, html: `<span class="down">↘</span> <button class="btn link" data-home="subject:${esc(s.id)}">${name}</button> <span class="muted">· ${W[prev].i} → ${W[s.weather].i}</span>` });
-    else if (s.move) rows.push({ rank: 1, html: `🔀 <button class="btn link" data-home="subject:${esc(s.id)}">${name}</button> <span class="muted">· ${esc(s.move.from)} → ${esc(s.move.to)}</span>` });
+    if (worse) rows.push({ rank: 0, html: `<span class="down home-ico">↘</span><span class="home-clamp"><button class="btn link" data-home="subject:${esc(s.id)}">${name}</button></span><span class="muted home-side">${W[prev].i} → ${W[s.weather].i}</span>` });
+    else if (s.move) rows.push({ rank: 1, html: `<span class="home-ico">🔀</span><span class="home-clamp"><button class="btn link" data-home="subject:${esc(s.id)}">${name}</button></span><span class="muted home-side">${esc(s.move.from)} → ${esc(s.move.to)}</span>` });
   }
   const up = a.subjects.filter(s => s.status === 'actif' && !isDone(s) && a.prevWeather[s.id] && GRAV[s.weather] > GRAV[a.prevWeather[s.id]]).length;
   const since = a.moveRef ? `au ${fmtTime(a.moveRef)}` : 'à la veille';
@@ -100,7 +100,7 @@ function homeSinceCard(a, today) {
       ${rows.length > shown.length ? `<p class="muted small">+ ${rows.length - shown.length} autre${rows.length - shown.length > 1 ? 's' : ''} dans le tableau.</p>` : ''}
       ${up ? `<p class="muted small">↗ ${up} sujet${up > 1 ? 's' : ''} en amélioration.</p>` : ''}`
     : '<p class="muted">Rien de nouveau.</p>';
-  return homeCard('Depuis hier', `<p class="muted small" style="margin:0 0 6px">Comparé à ${since} (dernière photo, sinon veille ouvrée).</p>${body}`, '<button class="btn small" data-home="board">Voir le tableau</button>');
+  return homeCard('Depuis hier', `<p class="muted small" style="margin:0 0 6px">Comparé à ${since} (dernière photo, sinon veille ouvrée).</p>${body}`, '<button class="btn small" data-home="board">Voir le tableau</button>', 'home-since');
 }
 
 /* ----------------------------- Impediments ----------------------------- */
@@ -111,7 +111,7 @@ function homeImpedimentsCard(a) {
         <span class="home-what">${esc(x.text)}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}</span></li>`).join('')}</ul>
       ${open.length > HOME_LIST ? `<p class="muted small">+ ${open.length - HOME_LIST} autre${open.length - HOME_LIST > 1 ? 's' : ''}.</p>` : ''}`
     : `<p class="muted">${(a.impediments || []).length ? 'Aucun impediment ouvert. 🎉' : 'Aucun impediment enregistré : ajoutez-les au fil des daily.'}</p>`;
-  return homeCard('Impediments', body, '<button class="btn small" data-home="impediments">Voir les impediments</button>');
+  return homeCard('Impediments', body, '<button class="btn small" data-home="impediments">Voir les impediments</button>', 'home-imped');
 }
 
 /* ----------------------------- Alerte ----------------------------- */
@@ -137,25 +137,16 @@ function homeAlertCard(a, today) {
     .replace('class="card home-card"', 'class="card home-card home-alert" role="alert"');
 }
 
-const homeCard = (title, body, foot) => `<section class="card home-card"><h3>${title}</h3>${body}${foot ? `<div class="home-foot">${foot}</div>` : ""}</section>`;
-
-function homePhotoCard(a) {
-  if (!a.photoTodayId) return '';
-  return homeCard('Photo du jour', `<div class="photo-body"><button class="thumb" id="photoThumb" title="Afficher la photo du jour en plein écran" aria-label="Afficher la photo du jour en plein écran"><span class="muted small">⏳ Chargement…</span></button>
-    <p class="muted small">✓ Prise aujourd’hui</p></div>`, '<button class="btn small" id="homePhotoOpen">Agrandir</button>');
-}
+const homeCard = (title, body, foot, cls = '') => `<section class="card home-card${cls ? ' ' + cls : ''}"><h3>${title}</h3>${body}${foot ? `<div class="home-foot">${foot}</div>` : ""}</section>`;
 
 function renderHome() {
   const a = active(), today = S.state.today;
   $('#main').innerHTML = `
     ${bandeauHTML(a)}
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
-    <div class="home-grid">${homeAlertCard(a, today)}${homeSinceCard(a, today)}${homeImpedimentsCard(a)}${homeDeadlinesCard(a, today)}${homeTrendCard(a, today)}${homePhotoCard(a)}</div>`;
+    <div class="home-grid">${homeAlertCard(a, today)}${homeSinceCard(a, today)}${homeImpedimentsCard(a)}${homeDeadlinesCard(a, today)}${homeTrendCard(a, today)}</div>`;
   bdBind(a);
-  if (a.photoTodayId) {
-    photoThumb(a.photoTodayId, 230);
-    $('#homePhotoOpen').addEventListener('click', () => $('#photoThumb').click());
-  }
+  bdPhoto(a);
   $$('[data-home]').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.home;
     if (k.startsWith('subject:')) { S.view = 'board'; render(); return subjectDetail(k.slice(8)); }

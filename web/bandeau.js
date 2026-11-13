@@ -194,7 +194,17 @@ function bandeauHTML(a) {
   const hi = `${now.getHours() >= 18 ? 'Bonsoir' : 'Bonjour'}${name ? ' ' + esc(name) : ''}`;
   const day = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const line = [`Nous sommes le ${esc(day)}`, `semaine ${bdWeek(now)}`, bdSprintDay(a, t)].filter(Boolean).join(' · ');
-  return `<section class="hero cfg" id="bandeau"><h2 id="hero-hello">${hi}</h2><p class="hero-day">${line}</p>${bdTodoHTML(a, t)}</section>`;
+  // « Photo du jour » : à droite de « À faire », une fois prise (la miniature s'ouvre en plein écran)
+  const photo = a.photoTodayId ? `<aside class="hero-photo" aria-label="Photo du jour"><h3>Photo du jour</h3>
+    <button class="thumb" id="photoThumb" title="Afficher la photo du jour en plein écran" aria-label="Afficher la photo du jour en plein écran"><span class="muted small">⏳ Chargement…</span></button>
+    <div class="hero-photo-foot"><span class="muted small">✓ Prise aujourd’hui</span><button class="btn small" id="homePhotoOpen">Agrandir</button></div></aside>` : '';
+  return `<section class="hero cfg${photo ? ' has-photo' : ''}" id="bandeau"><h2 id="hero-hello">${hi}</h2><p class="hero-day">${line}</p>${bdTodoHTML(a, t)}${photo}</section>`;
+}
+// Miniature de la photo du jour dans le bandeau (à rappeler chaque fois que le bandeau est redessiné)
+function bdPhoto(a) {
+  if (!a.photoTodayId) return;
+  photoThumb(a.photoTodayId, 340);
+  $('#homePhotoOpen').addEventListener('click', () => $('#photoThumb').click());
 }
 
 /* ----------------------------- Actions ----------------------------- */
@@ -211,6 +221,7 @@ function bdRedraw(a) {
   if (!el) return;
   el.outerHTML = bandeauHTML(a);
   bdBind(a);
+  bdPhoto(a);
 }
 async function bdReload(a, msg, focus) {
   S.state = await api('GET', '/state');
