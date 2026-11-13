@@ -2,7 +2,7 @@
 // Séance ouverte aux participants : état partagé (étape suivie, révélation, vote), arrivée et présence des participants.
 // Tout est stocké dans la séance (`s.live`), donc dans donnees.json. Règles pures, sans accès disque.
 //  Live = { open, code, stepId, revealed {stepId: true}, voteOpen {stepId: true},
-//           participants {pid: {name, lastSeen}}, owners {noteId: pid}, votes {pid: {noteId: n}} }
+//           participants {pid: {name, lastSeen}}, owners {noteId: pid}, votes {pid: {noteId: n}}, authors {memberId: {pid, at}} (météo du matin : qui a saisi quoi) }
 // L'auteur d'un post-it et le votant de chaque voix y sont gardés (limite de voix, retrait) mais jamais affichés (anonymat d'affichage).
 
 const crypto = require('node:crypto');
@@ -22,7 +22,7 @@ const trim = v => String(v ?? '').trim();
 function ensureLive(s) {
   const l = s.live = s.live || {};
   l.open = !!l.open; l.code = l.code || ''; l.stepId = l.stepId || '';
-  for (const k of ['revealed', 'voteOpen', 'participants', 'owners', 'votes', 'shown']) l[k] = l[k] || {};
+  for (const k of ['revealed', 'voteOpen', 'participants', 'owners', 'votes', 'shown', 'authors']) l[k] = l[k] || {};
   return l;
 }
 

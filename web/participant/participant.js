@@ -232,9 +232,10 @@ app.addEventListener('click', async e => {
     const w = draft.dw !== undefined ? draft.dw : (state.mine && state.mine.weather) || '';
     const c = draft.dc !== undefined ? draft.dc : (state.mine ? state.mine.comment : '');
     const h = w === 'orage' && (draft.dh !== undefined ? draft.dh : !!(state.mine && state.mine.needHelp));
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // sur téléphone le clavier reste ouvert : sans cela la confirmation ne s'afficherait pas
     if (w) act(async () => { await call('POST', 'daily', { weather: w, comment: c, needHelp: h }); delete draft.dw; delete draft.dc; delete draft.dh; });
   }
-  else if (a === 'dabs') act(async () => { await call('POST', 'daily', { absent: true }); delete draft.dw; delete draft.dc; delete draft.dh; });
+  else if (a === 'dabs') { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); act(async () => { await call('POST', 'daily', { absent: true }); delete draft.dw; delete draft.dc; delete draft.dh; }); }
   else if (a === 'weather') { const w = state.checkins[state.me.name] === b.dataset.w ? '' : b.dataset.w; act(() => call('POST', 'checkin', { weather: w }), () => { if (w) state.checkins[state.me.name] = w; else delete state.checkins[state.me.name]; }); }
   else if (a === 'roti') { const v = state.roti[state.me.name] === Number(b.dataset.score) ? 0 : Number(b.dataset.score); act(() => call('POST', 'roti', { score: v }), () => { if (v) state.roti[state.me.name] = v; else delete state.roti[state.me.name]; }); }
   else if (a === 'del') act(() => call('DELETE', 'notes/' + b.dataset.id), () => { state.notes = state.notes.filter(n => n.id !== b.dataset.id); });

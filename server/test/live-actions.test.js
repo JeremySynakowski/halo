@@ -227,3 +227,18 @@ test('daily : séance fermée → saisie refusée (409)', () => {
   V.closeLive(d);
   assert.throws(() => A.participantDaily(d, team, a, { weather: 'soleil' }), e => e.status === 409);
 });
+
+test('daily : un participant ne relit que ce qu’il a lui-même saisi (pas la saisie du SM, ni d’Excel, ni modifiée depuis)', () => {
+  const { d, team, a, b } = setupDaily();
+  d.personal.m0 = { weather: 'orage', comment: 'confidentiel SM', needHelp: true, bySM: true, at: '2026-11-13T07:00:00.000Z' };
+  assert.equal(A.dailyView(d, team, a).mine, null);   // saisie du SM : invisible pour Jérémy lui-même
+  A.participantDaily(d, team, a, { weather: 'soleil', comment: 'ma saisie' });
+  assert.equal(A.dailyView(d, team, a).mine.comment, 'ma saisie');
+  assert.equal(A.dailyView(d, team, b).mine, null);
+  d.personal.m0 = { weather: 'orage', comment: 'corrigé par le SM', needHelp: false, bySM: true, at: '2099-01-01T00:00:00.000Z' };
+  assert.equal(A.dailyView(d, team, a).mine, null);   // le SM a repris la main : plus la saisie du participant
+  A.participantDaily(d, team, a, { absent: true });
+  assert.equal(A.dailyView(d, team, a).mine.absent, true);
+  d.absent.m0 = true; delete d.personal.m0;
+  assert.equal(A.dailyView(d, team, b).mine, null);   // jamais l'absence d'un autre
+});

@@ -155,9 +155,9 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       const call = async (m, p, body, token) => (await fetch(meteoLink + 'api/' + p, { method: m, headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Participant': token } : {}) }, body: body && JSON.stringify(body) })).json();
       const { token } = await call('POST', 'join', { name: 'Camille' });
       await call('POST', 'daily', { weather: 'nuage', comment: 'Un peu fatiguée' }, token);
-      await page.locator('#mlBody', { hasText: /1\/2 ont répondu/ }).first().waitFor({ timeout: 8000 });   // relecture toutes les 2 secondes
+      await page.locator('#mlBody li', { hasText: /Camille/ }).first().waitFor({ timeout: 8000 });   // relecture toutes les 2 secondes
       await page.click('#mlBody [data-close]');
-      await expectText(page.locator('.members'), /saisie participant/, 'tour de table');
+      await expectText(page.locator('.members'), /saisie participant/, 'tour de table');   // l'état est relu après la saisie
     });
 
     await step('photo du jour : la synthèse reprend la météo saisie', async () => {
