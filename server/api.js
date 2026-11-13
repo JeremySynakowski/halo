@@ -113,6 +113,7 @@ class App {
     r('POST', '/api/personal', this.setPersonal);
     r('POST', '/api/absent', this.setAbsent);
     r('PUT', '/api/keypoints', this.setKeyPoints);
+    r('GET', '/api/jira/issue', this.jiraIssue);
     r('POST', '/api/objectives', this.createObjective);
     r('POST', '/api/objectives/import', this.importObjectives);
     r('PUT', '/api/objectives/{id}', this.updateObjective);
@@ -931,15 +932,29 @@ class App {
     return k;
   }
 
-  createObjective({ body }) {
-    const { t } = this.ctx();
+  // Libellé d'un ticket Jira (pour l'afficher dès la saisie de sa clé).
+  async jiraIssue({ query }) {
+    const { c } = this.ctx();
+    const key = this.objectiveKey(query.get('key'));
+    if (!key) throw bad('Clé Jira manquante.');
+    try { return { key, ...(await this.credentials(c.id).issueInfo(key)) }; } catch (e) { throw e instanceof HttpError ? e : bad(`Ticket ${key} introuvable dans Jira (${e.message}).`); }
+  }
+
+  // Libellé et type du ticket, ou {} si Jira ne répond pas : le rattachement reste enregistré.
+  async objectiveTicket(c, key) {
+    if (!key) return {};
+    try { return await this.credentials(c.id).issueInfo(key); } catch (e) { return {}; }
+  }
+
+  async createObjective({ body }) {
+    const { c, t } = this.ctx();
+    const jiraKey = this.objectiveKey(body.jiraKey), ticket = await this.objectiveTicket(c, jiraKey);
     const title = trim(body.title), dueDate = trim(body.dueDate), weather = body.weather || 'soleil';
     if (!title) throw bad("Le libellé de l'objectif est obligatoire.");
     if (!dueDate) throw bad("La date d'échéance est obligatoire.");
     if (!L.validWeather(weather)) throw bad('Météo inconnue.');
     const o = { id: L.newID(), title, weather, initialWeather: weather, dueDate, createdAt: L.nowISO(), history: [], comments: [] };
-    const jiraKey = this.objectiveKey(body.jiraKey);
-    if (jiraKey) o.jiraKey = jiraKey;
+    if (jiraKey) { o.jiraKey = jiraKey; if (ticket.summary) o.jiraSummary = ticket.summary; if (ticket.type) o.jiraType = ticket.type; }
     if (trim(body.comment)) o.comments.push({ date: L.dateStr(new Date()), text: trim(body.comment), at: L.nowISO() });
     t.objectives = t.objectives || [];
     t.objectives.push(o);
@@ -947,10 +962,12 @@ class App {
     return o;
   }
 
-  updateObjective({ params, body }) {
-    const { t } = this.ctx();
+  async updateObjective({ params, body }) {
+    const { c, t } = this.ctx();
     const o = this.objective(t, params.id);
+    if (body.jiraKey !== undefined && o.jiraSprintId && trim(body.jiraKey)) throw bad("L'objectif du sprint Jira ne peut pas être rattaché à un ticket.");
     const now = L.nowISO();
+    if (body.title !== undefined && o.jiraSprintId && trim(body.title) !== o.title) throw bad("Le libellé de l'objectif du sprint vient de Jira : modifiez-le dans Jira.");
     if (body.title !== undefined) {
       if (!trim(body.title)) throw bad("Le libellé de l'objectif est obligatoire.");
       o.title = trim(body.title);
@@ -983,7 +1000,7 @@ class App {
     if (body.jiraKey !== undefined) {
       const k = this.objectiveKey(body.jiraKey);
       if (k !== (o.jiraKey || '')) o.history.push({ at: now, field: 'ticket Jira', from: o.jiraKey || '', to: k });
-      if (k) o.jiraKey = k; else delete o.jiraKey;
+      if (k) { const ti = await this.objectiveTicket(c, k); o.jiraKey = k; o.jiraSummary = ti.summary || ''; o.jiraType = ti.type || ''; } else { delete o.jiraKey; delete o.jiraSummary; delete o.jiraType; }
     }
     if (body.dueDate !== undefined) {
       if (!trim(body.dueDate)) throw bad("La date d'échéance est obligatoire.");
@@ -1008,7 +1025,7 @@ class App {
 
   deleteObjective({ params }) {
     const { t } = this.ctx();
-    this.objective(t, params.id);
+    if (this.objective(t, params.id).jiraSprintId) throw bad("L'objectif du sprint vient de Jira : il ne peut pas être supprimé ici (modifiez-le dans Jira).");
     t.objectives = t.objectives.filter(o => o.id !== params.id);
     this.save();
     return { ok: true };
@@ -1056,17 +1073,27 @@ class App {
     return { ok: true };
   }
 
-  createImpediment({ body }) {
-    const { t } = this.ctx();
+  async createImpediment({ body }) {
+    const { c, t } = this.ctx();
     const x = SUI.createImpediment({ sprintId: t.sprint && t.sprint.id, sprintName: t.sprint && t.sprint.name, ...body }, L.dateStr(new Date()));
+    await this.impedimentTicket(c, x);
     (t.impediments = t.impediments || []).push(x);
     this.save();
     return x;
   }
 
-  updateImpediment({ params, body }) {
-    const { t } = this.ctx();
-    const x = SUI.updateImpediment(this.impedimentItem(t, params.id), body, L.dateStr(new Date()));
+  // Libellé et type du ticket rattaché (lus dans Jira, laissés vides si Jira ne répond pas).
+  async impedimentTicket(c, x) {
+    const ti = x.key ? await this.objectiveTicket(c, x.key) : {};
+    if (ti.summary) x.jiraSummary = ti.summary; else delete x.jiraSummary;
+    if (ti.type) x.jiraType = ti.type; else delete x.jiraType;
+  }
+
+  async updateImpediment({ params, body }) {
+    const { c, t } = this.ctx();
+    const x = this.impedimentItem(t, params.id), was = x.key;
+    SUI.updateImpediment(x, body, L.dateStr(new Date()));
+    if (x.key !== was) await this.impedimentTicket(c, x);
     this.save();
     return x;
   }

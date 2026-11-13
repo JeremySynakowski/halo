@@ -218,6 +218,13 @@ class JiraClient {
     return sum;
   }
 
+  // Libellé (résumé) et type d'un ticket, par sa clé ; JiraError si le ticket est introuvable ou inaccessible.
+  async issueInfo(key, signal) {
+    const is = await this.get(`/rest/api/2/issue/${encodeURIComponent(key)}?fields=summary,issuetype`, signal);
+    const f = is.fields || {};
+    return { summary: f.summary || '', type: (f.issuetype && f.issuetype.name) || '' };
+  }
+
   // Date d'échéance d'un ticket (celle d'une epic, pour la comparer à sa fin estimée).
   async dueDate(key, signal) {
     const is = await this.get(`/rest/agile/1.0/issue/${encodeURIComponent(key)}?fields=duedate`, signal);
