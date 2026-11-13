@@ -1533,9 +1533,16 @@ async function photoThumb(id, maxH = 96) {
   const p = S.thumb.photo;
   btn.innerHTML = `<div class="thumb-in">${syntheseHTML(p).replace('id="synth"', '')}</div>`;
   const inner = btn.firstElementChild;
-  const k = btn.clientWidth / inner.offsetWidth;
-  inner.style.transform = `scale(${k})`;
-  btn.style.height = Math.min(inner.offsetHeight * k, maxH) + 'px';
+  if (btn.closest('.hero-photo')) {
+    // Dans le bandeau : la miniature remplit la hauteur du panneau (celle de « À faire »), photo entière et centrée
+    const k = Math.min(btn.clientWidth / inner.offsetWidth, btn.clientHeight / inner.offsetHeight);
+    inner.style.transform = `scale(${k})`;
+    inner.style.left = (btn.clientWidth - inner.offsetWidth * k) / 2 + 'px';
+  } else {
+    const k = btn.clientWidth / inner.offsetWidth;
+    inner.style.transform = `scale(${k})`;
+    btn.style.height = Math.min(inner.offsetHeight * k, maxH) + 'px';
+  }
   btn.onclick = () => showSynthese(p, { full: true });
 }
 
