@@ -179,6 +179,9 @@ class App {
     r('PUT', '/api/retro/decks/{id}/pages/{pid}', this.saveRetroPage);
     r('DELETE', '/api/retro/decks/{id}/pages/{pid}', this.deleteRetroPage);
     r('POST', '/api/import/tour-de-table', this.importTourDeTable);
+    r('GET', '/api/daily/live', this.dailyLiveStatus);
+    r('POST', '/api/daily/live/open', this.dailyLiveOpen);
+    r('POST', '/api/daily/live/close', this.dailyLiveClose);
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
     r('GET', '/api/sprint-subjects', this.sprintSubjects);
@@ -1282,6 +1285,35 @@ class App {
       localUrl: open ? info.localUrl : '', lanUrls: open ? info.lanUrls : [], publicUrl: open ? info.publicUrl : null, tunnelError: open ? info.tunnelError : '' };
   }
 
+  // ---------- météo du matin ouverte aux participants (la séance est t.daily.live ; voir live-control.js) ----------
+
+  // answered : membres actifs ayant répondu ou déclarés absents ; rev : change à chaque saisie, pour que le navigateur du SM sache quand relire l'état.
+  dailyLiveView(t) {
+    const d = t.daily, l = V.ensureLive(d), info = this.live.info();
+    const open = this.live.isDailyOpen(t.id);
+    const active = (t.members || []).filter(m => m.active !== false);
+    const answered = active.filter(m => (d.personal || {})[m.id] || (d.absent || {})[m.id]).length;
+    const rev = Object.values(d.personal || {}).map(p => p.at || '').sort().pop() + '|' + Object.keys(d.personal || {}).length + '|' + Object.keys(d.absent || {}).length;
+    return { open, participants: Object.entries(l.participants).map(([pid, p]) => ({ name: p.name, online: open && V.isOnline(l, pid) })),
+      answered, total: active.length, rev,
+      localUrl: open ? info.localUrl : '', lanUrls: open ? info.lanUrls : [], publicUrl: open ? info.publicUrl : null, tunnelError: open ? info.tunnelError : '' };
+  }
+
+  dailyLiveStatus() { return this.dailyLiveView(this.ctx().t); }
+
+  async dailyLiveOpen({ body }) {
+    const { c, t } = this.ctx();
+    await this.live.openDaily(c.id, t, { tunnel: body.tunnel !== false });
+    return this.dailyLiveView(t);
+  }
+
+  async dailyLiveClose() {
+    const { t } = this.ctx();
+    if (this.live.isDailyOpen(t.id)) await this.live.close();
+    else { V.closeLive(t.daily); this.save(); }
+    return this.dailyLiveView(t);
+  }
+
   // Ce que le navigateur du SM relit pendant la séance : ce que les participants ont ajouté (post-its, météo, ROTI).
   liveData({ params }) {
     const s = this.retroSession(this.ctx().t, params.id);
@@ -1433,6 +1465,7 @@ class App {
     t.photos = t.photos || [];
     t.photos.push(p);
     this.save();
+    await this.live.closeIfDaily(t.id);   // la photo signe la fin du daily : le lien de la météo du matin se ferme (oubli du SM)
     return p;
   }
 
