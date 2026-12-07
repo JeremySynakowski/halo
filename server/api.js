@@ -413,7 +413,7 @@ class App {
       .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
 
     out.active = {
-      prevWeather, moveRef, velocity: t.velocity || null, sprintVelocities: t.sprintVelocities || {}, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), signals: SIG.compute(t, today), signalThresholds: SIG.seuils(t), actionJira: { project: t.actionProject || '', type: t.actionIssueType || '' }, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
+      prevWeather, moveRef, velocity: t.velocity || null, sprintVelocities: t.sprintVelocities || {}, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), throughput: L.teamThroughput(t, today), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), signals: SIG.compute(t, today), signalThresholds: SIG.seuils(t), actionJira: { project: t.actionProject || '', type: t.actionIssueType || '' }, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
       members: t.members || [], objectives: this.objectivesView(t, prev), actions: t.actions || [], impediments: this.impedimentsView(t, today), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };
@@ -710,6 +710,11 @@ class App {
     let closedSprints = [];
     // Kanban : les 3 périodes précédentes servent de sprints terminés pour le rythme des epics (pas de vélocité).
     if (!err && kanban) closedSprints = KB.periods(kanban, sprint.start).filter(x => x.state === 'closed').slice(0, 3);
+    // Kanban : tickets terminés des dernières semaines, base du débit (facultatif, un échec ne bloque rien).
+    let throughputDone = null;
+    if (!err && kanban) {
+      try { throughputDone = await j.boardDone(t.boardId, KB.throughputFrom(sprint), sprint.state === 'closed' ? sprint.end : '', signal); } catch (e) { console.error('débit indisponible :', e.message); }
+    }
     if (!err && !kanban) {
       try { closedSprints = (await j.sprints(t.boardId, signal)).filter(s => s.state === 'closed'); } catch (e) { console.error('sprints terminés indisponibles :', e.message); }
     }
@@ -771,6 +776,8 @@ class App {
     }
     if (kanbanFound && !KB.clean(t2.kanban)) { t2.kanban = kanban; t2.selectedSprintId = 0; console.info(`Board ${t2.boardId} sans sprints : équipe suivie en Kanban.`); }
     if (kanban) t2.velocity = null;
+    if (!kanban) delete t2.throughputDone;
+    else if (throughputDone) t2.throughputDone = throughputDone;
     const before = new Set((t2.subjects || []).filter(s => s.status === 'hors_sprint').map(s => s.jiraKey));
     const missing = L.applySync(t2, this.st.client(cid).jiraUrl, sprint, issues);
     const today2 = L.dateStr(new Date());

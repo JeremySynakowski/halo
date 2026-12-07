@@ -2,6 +2,7 @@
 // Règles métier : journée, sprint affiché, synchronisation Jira, météo d'équipe et photo du jour.
 
 const crypto = require('node:crypto');
+const KB = require('./kanban');
 
 // Valeurs de météo, de la plus grave à la meilleure.
 const WEATHERS = ['orage', 'brouillard', 'nuage', 'soleil'];
@@ -265,6 +266,11 @@ function burndown(subjects, sprint, today) {
   return { total, remaining: total - doneAt(today), unestimated: inScope.length - estimated.length, days };
 }
 
+// Débit d'une équipe Kanban pour la période affichée (tickets terminés par semaine, voir kanban.js) ; null sinon.
+function teamThroughput(t, today) {
+  return t && t.sprint && t.sprint.kanban && Array.isArray(t.throughputDone) ? KB.throughput(t.throughputDone, t.sprint, today) : null;
+}
+
 // Début de la période observée d'une epic : début du plus ancien sprint (3 derniers terminés + sprint en cours) où elle a
 // clos un ticket, à défaut début du sprint en cours.
 function epicStart(progress, closedSprints, sprint, today) {
@@ -494,6 +500,7 @@ function buildPhoto(c, t, now, syncWarning) {
   // Burndown et vélocité figés à cet instant (carte de la synthèse).
   p.burndown = t.sprint ? burndown((t.subjects || []).filter(s => inSprint(s, t)), t.sprint, today) : null;
   p.velocity = t.velocity || null;
+  p.throughput = teamThroughput(t, today);   // équipe Kanban : débit à la place du burndown
   // Avancement des epics présentes dans la photo, figé à cet instant (barre de la synthèse, progression dans la rétro).
   p.epicProgress = {};
   for (const s of p.subjects) {
@@ -536,5 +543,5 @@ function buildPhoto(c, t, now, syncWarning) {
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, stableID, dateStr, isWeekend, nowISO, isZeroTime,
   rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
-  applySync, importSprintGoal, epicForecast, teamVelocity, burndown, epicStart, epicPace, isSprintZero, epicDelay, epicRisk, epicOnTime, epicVerdict, workdaysGap, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
+  applySync, importSprintGoal, epicForecast, teamVelocity, burndown, teamThroughput, epicStart, epicPace, isSprintZero, epicDelay, epicRisk, epicOnTime, epicVerdict, workdaysGap, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };

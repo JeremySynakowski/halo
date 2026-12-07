@@ -37,7 +37,7 @@ const SOON_MS = 3000, TICK_MS = 30000;
 const LOCAL = {
   top: ['passwordEnabled', 'passwordHash', 'passwordSalt', 'activeClient'],
   client: ['tokenEnc', 'tokenHint', 'tokenExpiry', 'activeTeam'],
-  team: ['selectedSprintId', 'sprint', 'lastSync', 'lastSyncError', 'velocity', 'sprintVelocities', 'epicProgress'],
+  team: ['selectedSprintId', 'sprint', 'lastSync', 'lastSyncError', 'velocity', 'sprintVelocities', 'epicProgress', 'throughputDone'],
 };
 // Champ d'un sujet propre au poste : son rang et tout ce qui est lu dans Jira (jiraUrl, jiraStatus, jiraPoints…), sauf la clé.
 const localSubjectKey = k => k === 'rank' || (k.startsWith('jira') && k !== 'jiraKey');

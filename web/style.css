@@ -87,6 +87,7 @@ main { padding: 20px; max-width: 1500px; margin: 0 auto; }
 .burndown { margin-bottom: 4px; }
 .bd-key { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; margin: 0 2px 0 6px; }
 .bd-key.ideal { border-top: 2px dashed var(--muted); }
+.bd-key.tp { height: 10px; border: 0; background: var(--accent); border-radius: 2px; }
 .trend .pt:hover circle:last-of-type { r: 6; }
 .timeline table.compare { min-width: min(640px, 100%); }
 /* Écran Rétrospective : en-tête fixe + onglets Bilan / Atelier / Suivi */

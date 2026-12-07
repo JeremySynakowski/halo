@@ -13,5 +13,12 @@ Parmi les équipes suivies, certaines travaillent en Kanban : pas de sprint dans
 - **Ce qui ne s'applique pas** : objectif de sprint Jira, burndown, dérive du burndown, vélocité. Pas de date cible imposée aux tickets (seulement leur échéance Jira). Le rythme des epics s'appuie sur les 3 périodes précédentes.
 - **Libellés** : « Tickets du board », « Sorti du board », « Période affichée / Période en cours (auto) », carte « Kanban » dans la vue Équipes.
 
+## Débit (ajouté le 2026-12-07, à la demande de l'utilisateur : « débit de tickets plutôt que vélocité, à la place du burndown »)
+- **Mesure** : tickets passés à « Terminé » par semaine (lundi → dimanche), sous-tâches et epics non comptées, story points ignorés **[mon choix]**.
+- **Fenêtre** : les 8 semaines complètes qui précèdent la semaine en cours (ou la dernière semaine d'une période passée), plus cette semaine-là **[mon choix]**. Rythme habituel = moyenne, minimum et maximum de ces 8 semaines.
+- **Projection** : période en cours seulement, tickets terminés + rythme habituel / 5 × jours ouvrés restants.
+- **Lecture Jira** : `boardDone` (requête légère, sans changelog) à chaque synchronisation, gardé en `t.throughputDone` (donnée Jira propre au poste, comme la vélocité).
+- **Affichage** : carte « Débit de l'équipe » à la place du burndown sur le tableau, la photo du jour, la rétro (période affichée), le widget « burndown » des supports, nouveau widget « débit » et page « Débit de l'équipe » dans le bilan pré-rempli ; mention dans la vue Équipes.
+
 ## Tests
-`server/test/kanban.test.js` : calcul des périodes, période par identifiant, réglages invalides, synchronisation sans objectif ni date cible ni burndown ; routes avec le faux Jira (board Kanban, board simple sans sprints reconnu, cadence modifiée, retour aux sprints).
+`server/test/kanban.test.js` : calcul des périodes, calcul du débit, période par identifiant, réglages invalides, synchronisation sans objectif ni date cible ni burndown ; routes avec le faux Jira (board Kanban, board simple sans sprints reconnu, cadence modifiée, retour aux sprints).

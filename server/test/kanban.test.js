@@ -42,6 +42,41 @@ test('synchronisation d’une période : ni objectif de sprint, ni date cible im
   assert.equal(L.burndown(t.subjects, p, '2026-12-09'), null);
 });
 
+test('débit : tickets terminés par semaine, rythme habituel des semaines complètes, projection en fin de période', () => {
+  const p = KB.periodAt(CFG, '2026-12-09');   // du lundi 30 nov. au vendredi 11 déc., aujourd'hui mercredi 9 déc.
+  assert.equal(KB.throughputFrom(p), '2026-10-05', '8 semaines avant la première semaine de la période');
+  const done = [
+    ...['2026-10-06', '2026-10-14', '2026-10-15', '2026-10-21', '2026-10-28', '2026-11-04', '2026-11-12', '2026-11-18', '2026-11-26'].map((closedAt, i) => ({ key: 'H-' + i, closedAt })),
+    { key: 'P-1', closedAt: '2026-12-01' }, { key: 'P-2', closedAt: '2026-12-02' }, { key: 'P-3', closedAt: '2026-12-08' },
+  ];
+  const tp = KB.throughput(done, p, '2026-12-09');
+  assert.equal(tp.weeks.length, KB.HISTORY + 1);
+  assert.deepEqual(tp.weeks.map(w => w.start).slice(-2), ['2026-11-30', '2026-12-07'], 'la dernière barre est la semaine en cours');
+  assert.deepEqual(tp.weeks.map(w => w.count), [2, 1, 1, 1, 1, 1, 1, 2, 1], 'semaines du 12 oct. au 7 déc. ; le ticket du 6 oct. sort de la fenêtre');
+  assert.deepEqual(tp.weeks.filter(w => w.inPeriod).map(w => w.start), ['2026-11-30', '2026-12-07']);
+  assert.equal(tp.weeks[KB.HISTORY].current, true);
+  assert.equal(tp.avg, 1.3, 'moyenne des 8 semaines complètes : 10 / 8');
+  assert.deepEqual([tp.low, tp.high, tp.sample], [1, 2, 8]);
+  assert.equal(tp.periodDone, 3);
+  assert.equal(tp.daysLeft, 2, 'jeudi et vendredi');
+  assert.equal(tp.expected, 4, '3 + 1,3 / 5 × 2 ≈ 3,5 arrondi');
+
+  // Période passée : la semaine de référence est sa dernière semaine, pas de projection.
+  const past = KB.periodAt(CFG, '2026-12-09');
+  const closed = KB.throughput(done, { ...past, state: 'closed' }, '2027-01-20');
+  assert.equal(closed.weeks[KB.HISTORY].start, '2026-12-07');
+  assert.equal(closed.expected, null);
+  assert.equal(closed.weeks[KB.HISTORY].current, false);
+  assert.equal(KB.throughput(null, p, '2026-12-09'), null);
+});
+
+test('débit de l’équipe : seulement pour une période Kanban dont les tickets terminés ont été lus', () => {
+  const p = KB.periodAt(CFG, '2026-12-09');
+  assert.equal(L.teamThroughput({ sprint: p }, '2026-12-09'), null, 'pas encore synchronisée');
+  assert.equal(L.teamThroughput({ sprint: { id: 10, start: '2026-12-01', end: '2026-12-11' }, throughputDone: [] }, '2026-12-09'), null, 'sprint Scrum');
+  assert.equal(L.teamThroughput({ sprint: p, throughputDone: [] }, '2026-12-09').avg, 0);
+});
+
 test('routes : board Kanban suivi par périodes, board sans sprints reconnu, retour aux sprints', async t => {
   const jira = await MockJira.start();
   const old = new Date(); old.setDate(old.getDate() - 60);
@@ -68,6 +103,9 @@ test('routes : board Kanban suivi par périodes, board sans sprints reconnu, ret
   const keys = st.active.subjects.filter(s => s.status === 'actif').map(s => s.jiraKey).sort();
   assert.deepEqual(keys, ['KAN-1', 'KAN-2', 'KAN-3'], 'backlog compris, terminés anciens écartés');
   assert.equal(st.active.burndown, null);
+  assert.equal(st.active.throughput.periodDone, 1, 'débit : KAN-3, terminé cette semaine ; KAN-1 et KAN-2 non terminés');
+  assert.equal(st.active.throughput.weeks.length, KB.HISTORY + 1);
+  assert.ok(jira.calls.some(x => /^jql:statusCategory = Done AND updated >= /.test(x)), 'tickets terminés lus pour le débit');
   assert.ok(!jira.calls.some(x => /\/board\/2\/sprint/.test(x)), 'aucun sprint demandé pour un board Kanban');
   const periods = await api('GET', '/sprints');
   assert.equal(periods[0].state, 'active');

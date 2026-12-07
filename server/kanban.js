@@ -1,6 +1,7 @@
 'use strict';
 // Équipes Kanban (board sans sprints) : le temps est découpé en périodes de N semaines, qui tiennent lieu de sprint
-// pour le tableau, la photo du jour, l'historique, la rétrospective et les tendances. Pas de burndown ni de vélocité.
+// pour le tableau, la photo du jour, l'historique, la rétrospective et les tendances. Pas de burndown ni de vélocité :
+// le débit (tickets terminés par semaine) en tient lieu.
 //
 // Réglage de l'équipe : t.kanban = { weeks, start } (start : AAAA-MM-JJ, premier jour de la première période).
 // Une période : { id, name, state: 'active' | 'closed' | 'future', start, end, goal: '', kanban: true }.
@@ -80,4 +81,36 @@ function selected(cfg, selectedId, today) {
   return (selectedId && periodById(cfg, selectedId, today)) || periodAt(cfg, today);
 }
 
-module.exports = { WEEKS, defaults, clean, periodAt, periodById, periods, selected, monday };
+// Débit (à la place du burndown) : tickets terminés par semaine, sur les HISTORY semaines complètes qui précèdent la
+// semaine de référence (celle d'aujourd'hui pour la période en cours, sa dernière semaine pour une période passée).
+const HISTORY = 8;
+const isWorkday = s => parse(s).getUTCDay() % 6 !== 0;
+const workdays = (from, to) => { let n = 0; for (let d = from; d <= to; d = addDays(d, 1)) if (isWorkday(d)) n++; return n; };
+
+// Premier jour des tickets terminés à lire dans Jira pour la période : lundi, HISTORY semaines avant sa première semaine.
+const throughputFrom = period => addDays(monday(period.start), -7 * HISTORY);
+
+// done : [{ key, closedAt: AAAA-MM-JJ }] (tickets terminés, hors sous-tâches, depuis throughputFrom(période)).
+// Renvoie { weeks: [{ start, count, current, inPeriod }], avg, low, high, sample, periodDone, expected, daysLeft } ou null.
+//  - avg / low / high : moyenne, minimum et maximum des semaines complètes de l'historique (avant la semaine de référence) ;
+//  - expected : à ce rythme, tickets terminés à la fin de la période (période en cours seulement).
+function throughput(done, period, today) {
+  if (!Array.isArray(done) || !period || !period.start || !period.end) return null;
+  const ref = monday(today < period.end ? today : period.end);
+  const count = (from, to) => done.filter(x => x.closedAt >= from && x.closedAt <= to).length;
+  const weeks = [];
+  for (let i = HISTORY; i >= 0; i--) {
+    const start = addDays(ref, -7 * i), end = addDays(start, 6);
+    weeks.push({ start, count: count(start, end), current: i === 0 && period.state === 'active', inPeriod: end >= period.start && start <= period.end });
+  }
+  const hist = weeks.slice(0, HISTORY).map(w => w.count);
+  const round = x => Math.round(10 * x) / 10;
+  const avg = round(hist.reduce((n, x) => n + x, 0) / hist.length);
+  const last = today < period.end ? today : period.end;
+  const periodDone = count(period.start, last);
+  const daysLeft = period.state === 'active' && today < period.end ? workdays(addDays(today, 1), period.end) : 0;
+  return { weeks, avg, low: Math.min(...hist), high: Math.max(...hist), sample: hist.length, periodDone, daysLeft,
+    expected: period.state === 'active' ? Math.round(periodDone + (avg / 5) * daysLeft) : null };
+}
+
+module.exports = { WEEKS, HISTORY, defaults, clean, periodAt, periodById, periods, selected, monday, throughput, throughputFrom };
