@@ -407,13 +407,13 @@ class App {
       if (s.jiraType) typeCount[s.jiraType] = (typeCount[s.jiraType] || 0) + 1;
       if (!L.shownType(s, t)) continue;
       const v = { ...s, doneByParent: L.doneByParent(s, byKey) };
-      subjects.push({ ...v, stalledDays: L.stalledDays(v, today, this.st.d.stallDays), move: L.moveSince(s, moveRef) });
+      subjects.push({ ...v, stalledDays: L.stalledDays(v, today, this.st.d.stallDays), ageDays: t.sprint && t.sprint.kanban ? L.ageDays(v, today) : null, move: L.moveSince(s, moveRef) });
     }
     const issueTypes = Object.keys(typeCount).sort()
       .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
 
     out.active = {
-      prevWeather, moveRef, velocity: t.velocity || null, sprintVelocities: t.sprintVelocities || {}, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), throughput: L.teamThroughput(t, today), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), signals: SIG.compute(t, today), signalThresholds: SIG.seuils(t), actionJira: { project: t.actionProject || '', type: t.actionIssueType || '' }, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
+      prevWeather, moveRef, velocity: t.velocity || null, sprintVelocities: t.sprintVelocities || {}, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), throughput: L.teamThroughput(t, today), ...(cycle => ({ cycle, wip: L.teamWip(t, today, cycle) }))(L.teamCycle(t, today)), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), signals: SIG.compute(t, today), signalThresholds: SIG.seuils(t), actionJira: { project: t.actionProject || '', type: t.actionIssueType || '' }, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
       members: t.members || [], objectives: this.objectivesView(t, prev), actions: t.actions || [], impediments: this.impedimentsView(t, today), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };
@@ -1699,7 +1699,9 @@ class App {
         points: s.jiraPoints ?? null, done: L.isDone(s), closedAt: (s.jiraDone && s.jiraClosedAt) || s.closedAt || '',
         epic: s.jiraEpic ? { key: s.jiraEpic.key, summary: s.jiraEpic.summary || '' } : null }));
     const v = (t.sprintVelocities || {})[id];
-    return { subjects, points: v == null ? null : v };
+    // Équipe Kanban : cycle time de la période (rétrospective).
+    const today = L.dateStr(new Date()), period = id < 0 && t.kanban ? KB.periodById(t.kanban, id, today) : null;
+    return { subjects, points: v == null ? null : v, cycle: period ? L.periodCycle(t, period, today) : null };
   }
 
   // ---------- export (sauvegarde du Scrum Master) ----------

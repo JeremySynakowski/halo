@@ -650,6 +650,8 @@ function renderBoard() {
     </div>
     ${a.burndown ? `<div class="card" style="margin-bottom:16px"><h3>Burndown du sprint</h3>${burndownHTML(a.burndown, a.velocity)}</div>` : ''}
     ${a.throughput ? `<div class="card" style="margin-bottom:16px"><h3>Débit de l'équipe</h3>${throughputHTML(a.throughput)}</div>` : ''}
+    ${a.wip ? wipHTML(a.wip) : ''}
+    ${a.cycle ? `<div class="card" style="margin-bottom:16px"><h3>Cycle time</h3>${cycleHTML(a.cycle)}</div>` : ''}
     ${boardFollowHTML(a, today)}
     <div class="card">
       <div class="row" style="margin-bottom:10px">
@@ -982,6 +984,7 @@ function subjectRow(s, a, today, child = false, kids = 0, folded = false, inEpic
         ${s.jiraEpic && !inEpic ? `<span class="chip epic" title="Epic ${esc(s.jiraEpic.key)}">⚡ ${esc(s.jiraEpic.key)} · ${esc(s.jiraEpic.summary)}</span>` : ''}
         ${s.jiraFlagged && !done ? '<span class="chip alert" title="Ticket signalé (drapeau) dans Jira">🚩 Signalé</span>' : ''}
         ${s.move ? `<span class="chip move" title="${s.move.count > 1 ? s.move.count + ' changements de statut, dernier' : 'Changement de statut'} le ${fmtTime(s.move.at)} — depuis ${a.moveRef ? 'le ' + fmtTime(a.moveRef) : 'le dernier daily'}">🔀 ${esc(s.move.from)} → ${esc(s.move.to)}</span>` : ''}
+        ${s.ageDays != null ? `<span class="chip${a.wip && a.wip.limit && s.ageDays > a.wip.limit.days ? ' worse' : ''}" title="Travail commencé le ${fmtDate(s.jiraStartedAt || s.jiraStatusSince)} (premier passage « en cours » dans Jira), jours ouvrés">🕒 en cours depuis ${s.ageDays} j</span>` : ''}
         ${s.stalledDays ? `<span class="chip worse" title="Statut inchangé depuis le ${fmtDate(s.jiraStatusSince)}">⏳ ${esc(s.jiraStatus)} depuis ${s.stalledDays} j</span>` : ''}
         ${open.length ? `<span class="chip alert">⚠️ ${open.length} alerte(s)</span>` : ''}
       </div></td>
@@ -1840,7 +1843,7 @@ function throughputHTML(tp, light) {
   const [accent, border, muted] = Array.isArray(light) ? light : light ? ['#2f5bd8', '#d5dbe6', '#4a5568', '#ffffff'] : ['--accent', '--line', '--muted', '--panel'].map(k => css.getPropertyValue(k).trim());
   const f = n => String(n).replace('.', ',');
   const Wd = 640, H = 170, L = 30, R = 12, T = 16, B = 24, n = tp.weeks.length;
-  const max = Math.max(4, ...tp.weeks.map(w => w.count), Math.ceil(tp.avg));
+  const max = Math.max(4, ...tp.weeks.map(w => w.count), Math.ceil(tp.avg || 0));
   const slot = (Wd - L - R) / n, bw = Math.min(44, slot * 0.62);
   const y = v => T + ((max - v) * (H - T - B)) / max;
   const ticks = [...new Set([0, Math.round(max / 2), max])];
@@ -1854,13 +1857,61 @@ function throughputHTML(tp, light) {
       <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="${muted}">${fmtShort(w.start)}</text>
       <title>Semaine du ${fmtDate(w.start)} : ${w.count} ticket(s) terminé(s)${w.current ? ' (semaine en cours)' : ''}</title></g>`;
   }).join('');
-  const avgLine = `<line x1="${L}" x2="${Wd - R}" y1="${y(tp.avg).toFixed(1)}" y2="${y(tp.avg).toFixed(1)}" stroke="${muted}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-  const habit = `Rythme habituel : <b>${f(tp.avg)} ticket(s) par semaine</b> <span class="muted">(de ${tp.low} à ${tp.high} sur les ${tp.sample} semaines précédentes)</span>`;
+  const avgLine = tp.avg == null ? '' : `<line x1="${L}" x2="${Wd - R}" y1="${y(tp.avg).toFixed(1)}" y2="${y(tp.avg).toFixed(1)}" stroke="${muted}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  const habit = tp.avg == null ? '<span class="muted">Rythme habituel : disponible après la première semaine complète de suivi.</span>'
+    : `Rythme habituel : <b>${f(tp.avg)} ticket(s) par semaine</b> <span class="muted">(de ${tp.low} à ${tp.high} sur ${tp.sample > 1 ? `les ${tp.sample} semaines précédentes` : 'la semaine précédente'})</span>`;
   const proj = tp.expected != null && tp.daysLeft ? ` · à ce rythme, <b>environ ${tp.expected}</b> d'ici la fin de la période` : '';
   return `<div class="burndown"><svg viewBox="0 0 ${Wd} ${H}" class="trend" role="img" aria-label="Débit de l'équipe : tickets terminés par semaine">${grid}${bars}${avgLine}</svg>
     <p class="small" style="margin:6px 0 0"><b>${tp.periodDone} ticket(s) terminé(s)</b> pendant la période${proj}</p>
-    <p class="small" style="margin:2px 0 0">${habit} <span class="muted">· <span class="bd-key tp"></span> semaines de la période <span class="bd-key ideal"></span> moyenne</span></p>
+    <p class="small" style="margin:2px 0 0">${habit} <span class="muted">· <span class="bd-key tp"></span> semaines de la période${tp.avg == null ? '' : ' <span class="bd-key ideal"></span> moyenne'}</span></p>
     <p class="muted small" style="margin:2px 0 0">Tickets passés à « Terminé » dans Jira, sous-tâches non comptées. Semaine en cours en clair.</p></div>`;
+}
+
+// Équipe Kanban : travail en cours (WIP, tickets au statut « en cours » dans Jira, par statut) et âge de ce travail
+// (jours ouvrés depuis le début du travail), avec les tickets les plus anciens. Un ticket « vieillit » au-delà du seuil
+// calculé par le serveur (85e centile du cycle time habituel, à défaut le double de l'âge moyen).
+function wipHTML(w) {
+  const f = n => String(n).replace('.', ',');
+  const top = w.items.slice(0, 5), max = Math.max(1, w.maxAge || 0);
+  const tile = (title, big, sub) => `<div class="card"><h3>${title}</h3><div class="big">${big}</div><div class="muted small">${sub}</div></div>`;
+  const limit = !w.limit ? 'seuil calculé dès 2 tickets en cours'
+    : w.limit.from === 'p85' ? `en cours depuis plus de ${w.limit.days} j : d’habitude, 85 % des tickets sont finis en ${w.limit.days} j ou moins`
+    : `en cours depuis plus de ${w.limit.days} j (double de l’âge moyen, faute de cycle time de référence)`;
+  return `<div class="card" style="margin-bottom:16px"><h3>Travail en cours</h3>
+    ${!w.count ? '<p class="muted small">Aucun ticket au statut « en cours » dans Jira.</p>' : `<div class="summary retro-tiles">
+      ${tile('Travail en cours (WIP)', w.count, w.byStatus.map(x => `${esc(x.status)} : ${x.count}`).join(' · '))}
+      ${tile('Âge moyen', `${f(w.avgAge)} <span class="muted small">j</span>`, `le plus ancien : ${w.maxAge} j · jours ouvrés depuis le début du travail`)}
+      ${tile('Tickets qui vieillissent', w.items.filter(x => x.old).length, limit)}</div>
+    <h3 style="margin-top:12px">Les plus anciens</h3>
+    ${daysBarsHTML(top.map(x => ({ key: x.key, title: x.title, extra: x.status, days: x.age, hot: x.old, note: `depuis le ${fmtDate(x.since)}` })), max)}`}</div>`;
+}
+
+// Liste de tickets avec une barre proportionnelle à leur durée en jours ouvrés (âge ou cycle time).
+function daysBarsHTML(list, max, light) {
+  const col = light ? '#2f5bd8' : 'var(--accent)', hot = light ? '#c0392b' : 'var(--danger)';
+  return `<ul class="retro-list">${list.map(x => `<li>${keyBadge(x.key)} ${esc(x.title)}${x.extra ? ` <span class="muted small">· ${esc(x.extra)}</span>` : ''}
+      <div class="row small" style="gap:8px"><span style="display:inline-block;height:8px;border-radius:4px;width:${Math.max(4, Math.round(160 * x.days / Math.max(1, max)))}px;background:${x.hot ? hot : col}"></span>
+      <span${x.hot ? ` style="color:${hot};font-weight:600"` : ''}>${x.days} j</span> <span class="muted">· ${x.note}</span></div></li>`).join('')}</ul>`;
+}
+
+// Équipe Kanban : cycle time des tickets terminés pendant la période (jours ouvrés du début du travail à la fin, bornes
+// comprises), comparé à celui des semaines précédentes. c : { period: { stats, items }, ref }.
+function cycleHTML(c, light) {
+  if (!c) return '<p class="muted small">Le cycle time apparaîtra après la prochaine synchronisation Jira.</p>';
+  const f = n => String(n).replace('.', ',');
+  const st = c.period.stats, ref = c.ref;
+  const tile = (title, big, sub) => `<div class="card"><h3>${title}</h3><div class="big">${big}</div><div class="muted small">${sub}</div></div>`;
+  const cmp = (v, r) => (r == null ? 'pas encore de référence' : `habituel : ${f(r)} j${v > r ? ' · ↗ plus long' : v < r ? ' · ↘ plus court' : ''}`);
+  if (!st) return `<p class="muted small">Aucun ticket terminé pendant la période (ou aucun n’est passé par un statut « en cours » dans Jira).</p>
+    ${ref ? `<p class="small">Cycle time habituel : <b>${f(ref.avg)} j</b> en moyenne · 85 % des tickets finis en <b>${ref.p85} j</b> ou moins <span class="muted">(${ref.count} ticket(s) des semaines précédentes)</span></p>` : ''}`;
+  const top = c.period.items.slice(0, 6);
+  return `<div class="summary retro-tiles">
+      ${tile('Cycle time moyen', `${f(st.avg)} <span class="muted small">j</span>`, `${st.count} ticket(s) terminé(s) · ${cmp(st.avg, ref && ref.avg)}`)}
+      ${tile('Médiane', `${st.median} <span class="muted small">j</span>`, cmp(st.median, ref && ref.median))}
+      ${tile('85 % des tickets', `≤ ${st.p85} <span class="muted small">j</span>`, `de ${st.min} à ${st.max} j · ${cmp(st.p85, ref && ref.p85)}`)}</div>
+    <h3 style="margin-top:12px">Les plus longs de la période</h3>
+    ${daysBarsHTML(top.map(x => ({ key: x.key, title: x.title, days: x.days, hot: !!ref && ref.count >= 5 && x.days > ref.p85, note: `du ${fmtShort(x.startedAt)} au ${fmtShort(x.closedAt)}` })), st.max, light)}
+    <p class="muted small" style="margin:6px 0 0">Jours ouvrés du premier passage « en cours » dans Jira à la fin, jour de début compris.${ref ? ` Référence : ${ref.count} ticket(s) terminé(s) les semaines précédentes.` : ''}</p>`;
 }
 
 // Lecture de la rétro par epic : météo à la dernière photo, tickets terminés, jours passés en brouillard ou orage.
@@ -1996,11 +2047,12 @@ async function renderRetroSansPhoto(cur, sprints) {
   const line = s => `<li>${s.jiraKey ? keyBadge(s.jiraKey, s.jiraType, s.jiraUrl) + ' ' : ''}${esc(s.title)}${s.points != null ? ` <span class="muted small">· ${s.points} pt${s.points > 1 ? 's' : ''}</span>` : ''}${!s.done && s.jiraStatus ? ` <span class="muted small">· ${esc(s.jiraStatus)}</span>` : ''}</li>`;
   const velocity = data.points != null ? data.points : (done.length ? pts(done) : null);
   const bilan = `<div class="banner">Aucune photo du jour n'a été prise pendant ce sprint : la météo de l'équipe et des sujets n'est pas disponible. Les tickets ci-dessous viennent de Jira, tels qu'ils étaient à la dernière synchronisation.</div>
-    ${goalLines.length ? `<div class="card"><h3>🎯 Objectif du sprint</h3><ul class="retro-list">${goalLines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
+    ${goalLines.length && !isKanban() ? `<div class="card"><h3>🎯 Objectif du sprint</h3><ul class="retro-list">${goalLines.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div>` : ''}
     ${rows.length ? `<div class="summary retro-tiles">
-      ${tile('Sujets terminés', `${done.length} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done.length) / rows.length)} % des tickets du sprint`)}
-      ${tile('Vélocité', velocity == null ? '—' : `${String(velocity).replace('.', ',')} <span class="muted small">pt${velocity > 1 ? 's' : ''}</span>`, data.points != null ? 'points terminés (Jira)' : 'points des tickets terminés')}
+      ${isKanban() ? tile('Sujets terminés', done.length, 'terminés pendant la période') : tile('Sujets terminés', `${done.length} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done.length) / rows.length)} % des tickets du sprint`)}
+      ${isKanban() ? '' : tile('Vélocité', velocity == null ? '—' : `${String(velocity).replace('.', ',')} <span class="muted small">pt${velocity > 1 ? 's' : ''}</span>`, data.points != null ? 'points terminés (Jira)' : 'points des tickets terminés')}
       </div>
+      ${isKanban() ? `<div class="card"><h3>Cycle time</h3>${cycleHTML(data.cycle)}</div>` : ''}
       <div class="rt-two">
         <div class="card"><h3>Tickets terminés <span class="muted">(${done.length})</span></h3>${done.length ? `<ul class="retro-list">${done.map(line).join('')}</ul>` : '<p class="muted small">Aucun ticket terminé.</p>'}</div>
         <div class="card"><h3>Tickets non terminés <span class="muted">(${open.length})</span></h3>${open.length ? `<ul class="retro-list">${open.map(line).join('')}</ul>` : '<p class="muted small">Tous les tickets ont été terminés. 🎉</p>'}</div>
@@ -2010,11 +2062,11 @@ async function renderRetroSansPhoto(cur, sprints) {
     { bilan, atelier: retroAnimHTML(cur), suivi: retroSuiviHTML(cur, isCurrent) });
   bindRetroShell(`retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`);
   bindRetroActions(cur);
-  S.retroCtx = { cur, ps: [], rows, objRows: [], isCurrentSprint: isCurrent, goal: meta.goal || '', velocity, sprintList: sprints.map(s => ({ id: s.id, name: s.name })) };
+  S.retroCtx = { cur, ps: [], rows, objRows: [], isCurrentSprint: isCurrent, goal: meta.goal || '', velocity, cycle: data.cycle || null, sprintList: sprints.map(s => ({ id: s.id, name: s.name })) };
   retroAnimFill(cur);
 }
 
-function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = [], allSprints = sprints) {
+function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = [], allSprints = sprints, cycle = null) {
   const goal = isCurrentSprint ? (active().sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean);
   const norm = t => String(t || '').trim().toLowerCase();
   const goalObj = l => objRows.find(o => norm(o.title) === norm(l));
@@ -2029,13 +2081,15 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
     const sps = photos.filter(p => `${p.sprintId}|${p.sprintName}` === sp.k);
     return { sp, st: sp.k === cur.k ? st : sprintStats(sps) };
   });
-  const bilan = `<div class="card"><h3>🎯 Objectif du sprint</h3>
+  const kanban = isKanban();
+  const bilan = `${kanban ? '' : `<div class="card"><h3>🎯 Objectif du sprint</h3>
       ${goalLinesList.length ? `<ul class="retro-list">${goalLinesList.map(l => { const o = goalObj(l); return `<li>${esc(l)} ${o ? achievedChip(o) || '<span class="muted small">en cours</span>' : ''}</li>`; }).join('')}</ul>` : '<p class="muted small">Aucun objectif saisi dans Jira pour ce sprint.</p>'}
-      ${otherObjs.length ? `<h3 style="margin-top:12px">Autres objectifs de l'équipe</h3><ul class="retro-list">${otherObjs.map(o => `<li>${esc(o.title)} ${achievedChip(o) || '<span class="muted small">en cours</span>'}</li>`).join('')}</ul>` : ''}</div>
+      ${otherObjs.length ? `<h3 style="margin-top:12px">Autres objectifs de l'équipe</h3><ul class="retro-list">${otherObjs.map(o => `<li>${esc(o.title)} ${achievedChip(o) || '<span class="muted small">en cours</span>'}</li>`).join('')}</ul>` : ''}</div>`}
     <div class="summary retro-tiles">
       ${tile('Météo de l\'équipe', st.mean == null ? '—' : `${W[avgWeather(st.mean)].i} ${fmtAvg(st.mean)} <span class="muted small">/ 4</span>`,
         st.mean == null ? 'Aucune météo personnelle saisie.' : `moyenne du sprint${delta != null ? ` · ${delta > 0 ? '↗ +' : delta < 0 ? '↘ ' : '→ '}${fmtAvg(delta)} du premier au dernier jour` : ''}`)}
-      ${tile('Sujets terminés', `${st.done} <span class="muted small">/ ${st.tracked}</span>`,
+      ${kanban ? tile('Sujets terminés', st.done, 'terminés pendant la période')
+        : tile('Sujets terminés', `${st.done} <span class="muted small">/ ${st.tracked}</span>`,
         `${st.tracked ? Math.round((100 * st.done) / st.tracked) : 0} % des sujets suivis${st.added ? ` · ${st.added} ajouté(s) en cours de sprint` : ''}`)}
       ${tile('Dates cibles révisées', st.revised, st.revised ? `décalage cumulé : ${st.shift > 0 ? '+' : ''}${st.shift} jour(s)` : 'aucune révision')}
       ${tile('Alertes levées', st.alerts, `sur ${st.photos} photo(s)`)}
@@ -2044,6 +2098,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
       ${isCurrentSprint && !isKanban() ? `<div class="card"><h3>Burndown du sprint</h3>${burndownHTML(active().burndown, active().velocity)}</div>` : ''}
       ${isCurrentSprint && isKanban() ? `<div class="card"><h3>Débit de l'équipe</h3>${throughputHTML(active().throughput)}</div>` : ''}
       <div class="card"><h3>Météo moyenne de l'équipe, jour après jour</h3>${teamTrendSVG(st.avgs)}</div></div>
+    ${kanban ? `<div class="card"><h3>Cycle time</h3>${cycleHTML(cycle)}</div>` : ''}
     <div class="rt-two">
       <div class="card"><h3>Sujets passés par le brouillard ou l'orage</h3>
         ${journeys.length ? `<ul class="retro-list">${journeys.map(j => `<li>${j.s.jiraKey ? keyBadge(j.s.jiraKey, j.s.jiraType) + ' ' : ''}${esc(j.s.title)}
@@ -2056,7 +2111,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
       <div class="timeline"><table class="compare"><thead><tr><th>Sprint</th><th>Météo équipe</th><th>Terminés</th><th title="Story points terminés dans le sprint (Jira)">Vélocité</th><th>Dates révisées</th><th>Alertes</th></tr></thead>
         <tbody>${history.map(({ sp, st: x }) => `<tr${sp.k === cur.k ? ' class="cur"' : ''}><td>${esc(sp.name)}</td>
           <td>${x.mean == null ? '—' : `${W[avgWeather(x.mean)].i} ${fmtAvg(x.mean)}`}</td>
-          <td>${x.done} / ${x.tracked}</td><td>${velocityCell(sp)}</td><td>${x.revised}</td><td>${x.alerts}</td></tr>`).join('')}</tbody></table></div></details>`;
+          <td>${kanban ? x.done : `${x.done} / ${x.tracked}`}</td><td>${velocityCell(sp)}</td><td>${x.revised}</td><td>${x.alerts}</td></tr>`).join('')}</tbody></table></div></details>`;
   return retroShellHTML(cur, allSprints, `${esc(cur.name)}${isCurrentSprint ? ' · sprint en cours' : ''}`, isCurrentSprint,
     { bilan, atelier: retroAnimHTML(cur), suivi: retroSuiviHTML(cur, isCurrentSprint) });
 }
@@ -2105,6 +2160,8 @@ async function renderHistory(mode = 'history') {
   const cur = sprints.find(s => s.k === S.historySprint);
   const ps = photos.filter(p => `${p.sprintId}|${p.sprintName}` === cur.k);
   if (isRetro && !ps.length) return renderRetroSansPhoto(cur, sprints);
+  // Équipe Kanban : cycle time de la période, calculé par le serveur.
+  const cycle = isRetro && isKanban() ? await api('GET', `/sprint-subjects?id=${cur.id}`).then(d => d.cycle, () => null) : null;
   const byDate = Object.fromEntries(ps.map(p => [p.date, p]));
   let dates = ps.map(p => p.date);
   if (a.sprint && a.sprint.id === cur.id && a.sprint.start) {
@@ -2142,10 +2199,10 @@ async function renderHistory(mode = 'history') {
   const objRows = [...objMap.values()];
   const members = new Set(); ps.forEach(p => Object.keys(p.personal || {}).forEach(n => members.add(n)));
   if (isRetro) {
-    $('#main').innerHTML = retroHTML(cur, ps, rows, photos, photoSprints, isCurrentSprint, objRows, sprints);
+    $('#main').innerHTML = retroHTML(cur, ps, rows, photos, photoSprints, isCurrentSprint, objRows, sprints, cycle);
     bindRetroShell(`retro-${slug(a.client.name)}-${slug(cur.name)}.pdf`);
     bindRetroActions(cur);
-    S.retroCtx = { cur, ps, rows, objRows, isCurrentSprint, goal: isCurrentSprint ? (a.sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean), sprintList: sprints.map(s => ({ id: s.id, name: s.name })) };
+    S.retroCtx = { cur, ps, rows, objRows, isCurrentSprint, cycle, goal: isCurrentSprint ? (a.sprint || {}).goal : [...ps].reverse().map(p => p.sprintGoal).find(Boolean), sprintList: sprints.map(s => ({ id: s.id, name: s.name })) };
     retroAnimFill(cur);
     return;
   }

@@ -116,6 +116,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     s.jiraPoints = is.points ?? null; // estimation en story points
     s.jiraEpic = is.epic ? { key: is.epic.key, summary: is.epic.summary || '', url: `${base}/browse/${is.epic.key}` } : null;
     s.jiraStatusSince = is.statusSince || '';
+    s.jiraStartedAt = is.startedAt || '';   // début du travail (premier passage « en cours »), Kanban
     s.jiraTransitions = is.transitions || [];
     s.jiraType = is.type;
     s.jiraDone = !!is.done; // statut de la catégorie « Terminé » dans Jira
@@ -268,7 +269,7 @@ function burndown(subjects, sprint, today) {
 
 // Débit d'une équipe Kanban pour la période affichée (tickets terminés par semaine, voir kanban.js) ; null sinon.
 function teamThroughput(t, today) {
-  return t && t.sprint && t.sprint.kanban && Array.isArray(t.throughputDone) ? KB.throughput(t.throughputDone, t.sprint, today) : null;
+  return t && t.sprint && t.sprint.kanban && Array.isArray(t.throughputDone) ? KB.throughput(t.throughputDone, t.sprint, today, (KB.clean(t.kanban) || {}).start) : null;
 }
 
 // Début de la période observée d'une epic : début du plus ancien sprint (3 derniers terminés + sprint en cours) où elle a
@@ -367,6 +368,83 @@ function stalledDays(s, today, days) {
   if (!days || !s.jiraKey || isDone(s) || s.jiraStatusCategory !== 'indeterminate') return 0;
   const n = workdaysSince(s.jiraStatusSince, today);
   return n >= days ? n : 0;
+}
+
+// Jours ouvrés de `from` à `to`, bornes incluses (au moins 1) : un ticket commencé et fini le même jour a pris 1 jour.
+function workdaysSpan(from, to) {
+  const d = new Date(from + 'T12:00:00Z').getUTCDay();
+  return Math.max(1, workdaysSince(from, to) + (d % 6 !== 0 ? 1 : 0));
+}
+
+// Âge d'un ticket en cours (équipe Kanban) : jours ouvrés depuis le début du travail (premier passage « en cours »
+// dans Jira), jour de début compris. null pour un ticket à faire, terminé ou créé à la main. Avant la synchronisation
+// qui lit cette date, repli sur l'entrée dans le statut actuel (âge minimum).
+function ageDays(s, today) {
+  if (!s.jiraKey || isDone(s) || s.jiraStatusCategory !== 'indeterminate') return null;
+  const since = s.jiraStartedAt || s.jiraStatusSince;
+  return since && since <= today ? workdaysSpan(since, today) : null;
+}
+
+// Cycle time (équipe Kanban) : tickets terminés entre `from` et `to` (AAAA-MM-JJ, bornes incluses), avec leur durée
+// en jours ouvrés du début du travail à la fin, bornes comprises. Les tickets jamais passés « en cours » (terminés
+// directement) et les sous-tâches ne comptent pas. Du plus long au plus court.
+function cycleTimes(t, from, to) {
+  return (t.subjects || []).filter(s => s.jiraKey && s.status !== 'archive' && shownType(s, t) && !isSubtaskType(s.jiraType)
+      && s.jiraDone && s.jiraClosedAt >= from && s.jiraClosedAt <= to && s.jiraStartedAt && s.jiraStartedAt <= s.jiraClosedAt)
+    .map(s => ({ id: s.id, key: s.jiraKey, title: s.title, startedAt: s.jiraStartedAt, closedAt: s.jiraClosedAt, days: workdaysSpan(s.jiraStartedAt, s.jiraClosedAt) }))
+    .sort((a, b) => b.days - a.days || (a.key < b.key ? -1 : 1));
+}
+
+// Résumé d'une série de cycle times : nombre, moyenne, médiane, 85e centile (85 % des tickets finis en autant de jours
+// ou moins), minimum et maximum ; null si la série est vide.
+function cycleStats(items) {
+  const v = items.map(x => x.days).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const pct = p => v[Math.min(v.length - 1, Math.ceil(p * v.length) - 1)];
+  return { count: v.length, avg: Math.round(10 * v.reduce((n, x) => n + x, 0) / v.length) / 10, median: pct(0.5), p85: pct(0.85), min: v[0], max: v[v.length - 1] };
+}
+
+// Cycle time d'une période Kanban : ses tickets terminés, et la référence des KB.HISTORY semaines qui la précèdent
+// (sans remonter avant le début du suivi de l'équipe). { period: { stats, items }, ref: stats|null } ou null.
+function periodCycle(t, period, today) {
+  if (!t || !period || !period.kanban) return null;
+  const last = today < period.end ? today : period.end;
+  const items = cycleTimes(t, period.start, last);
+  const cfg = KB.clean(t.kanban);
+  let from = KB.throughputFrom(period);
+  if (cfg && cfg.start > from) from = cfg.start;
+  const x = new Date(period.start + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - 1);
+  const before = x.toISOString().slice(0, 10);   // veille du début de la période
+  return { period: { stats: cycleStats(items), items }, ref: from <= before ? cycleStats(cycleTimes(t, from, before)) : null };
+}
+
+// Cycle time de la période affichée d'une équipe Kanban ; null pour une équipe Scrum.
+const teamCycle = (t, today) => (t && t.sprint && t.sprint.kanban ? periodCycle(t, t.sprint, today) : null);
+
+// Seuil au-delà duquel un ticket en cours « vieillit » (jours ouvrés) : le 85e centile du cycle time habituel quand
+// au moins 5 tickets le fondent, sinon le double de l'âge moyen du travail en cours (au moins 5 jours).
+function agingLimit(cycle, avgAge, count) {
+  const ref = cycle && cycle.ref;
+  if (ref && ref.count >= 5) return { days: ref.p85, from: 'p85' };
+  return avgAge != null && count > 1 ? { days: Math.max(4, Math.floor(2 * avgAge)), from: 'avg' } : null;
+}
+
+// Travail en cours d'une équipe Kanban : tickets affichés au tableau, au statut « en cours » dans Jira.
+// Renvoie { count, byStatus: [{ status, count }], avgAge, maxAge, items: [{ id, key, title, status, since, age }] }
+// (items : du plus ancien au plus récent), ou null pour une équipe Scrum.
+function teamWip(t, today, cycle = teamCycle(t, today)) {
+  if (!t || !t.sprint || !t.sprint.kanban) return null;
+  const items = (t.subjects || []).filter(s => s.status === 'actif' && visible(s, t))
+    .map(s => ({ s, age: ageDays(s, today) })).filter(x => x.age != null)
+    .map(({ s, age }) => ({ id: s.id, key: s.jiraKey, title: s.title, status: s.jiraStatus || '', since: s.jiraStartedAt || s.jiraStatusSince, age }))
+    .sort((a, b) => b.age - a.age || (a.key < b.key ? -1 : 1));
+  const byStatus = new Map();
+  for (const x of items) byStatus.set(x.status, (byStatus.get(x.status) || 0) + 1);
+  const ages = items.map(x => x.age);
+  const avgAge = ages.length ? Math.round(10 * ages.reduce((n, x) => n + x, 0) / ages.length) / 10 : null;
+  const limit = agingLimit(cycle, avgAge, items.length);
+  for (const x of items) x.old = !!limit && x.age > limit.days;
+  return { count: items.length, byStatus: [...byStatus].map(([status, count]) => ({ status, count })), avgAge, maxAge: ages.length ? ages[0] : null, limit, items };
 }
 
 // Jours ouvrés restants après aujourd'hui, jusqu'à la fin du sprint incluse.
@@ -542,6 +620,6 @@ function buildPhoto(c, t, now, syncWarning) {
 
 module.exports = {
   WEATHERS, validWeather, gravity, score, newID, stableID, dateStr, isWeekend, nowISO, isZeroTime,
-  rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays,
+  rollover, inSprint, isDefaultType, shownType, visible, addSprint, record, openAlerts, isDone, doneByParent, workdaysSince, stalledDays, ageDays, teamWip, cycleTimes, cycleStats, periodCycle, teamCycle,
   applySync, importSprintGoal, epicForecast, teamVelocity, burndown, teamThroughput, epicStart, epicPace, isSprintZero, epicDelay, epicRisk, epicOnTime, epicVerdict, workdaysGap, goalLines, moveSince, previousWorkday, daysLeft, teamStats, buildPhoto, isSubtaskType, evolution, objectiveComment, objectiveEvolution,
 };

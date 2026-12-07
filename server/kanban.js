@@ -91,26 +91,30 @@ const workdays = (from, to) => { let n = 0; for (let d = from; d <= to; d = addD
 const throughputFrom = period => addDays(monday(period.start), -7 * HISTORY);
 
 // done : [{ key, closedAt: AAAA-MM-JJ }] (tickets terminés, hors sous-tâches, depuis throughputFrom(période)).
+// since : premier jour suivi de l'équipe (début de sa première période) ; les semaines d'avant ne sont pas montrées.
 // Renvoie { weeks: [{ start, count, current, inPeriod }], avg, low, high, sample, periodDone, expected, daysLeft } ou null.
-//  - avg / low / high : moyenne, minimum et maximum des semaines complètes de l'historique (avant la semaine de référence) ;
-//  - expected : à ce rythme, tickets terminés à la fin de la période (période en cours seulement).
-function throughput(done, period, today) {
+//  - avg / low / high : moyenne, minimum et maximum des semaines complètes de l'historique (avant la semaine de référence),
+//    null tant qu'aucune semaine complète n'a été mesurée ;
+//  - expected : à ce rythme, tickets terminés à la fin de la période (période en cours avec un historique seulement).
+function throughput(done, period, today, since = '') {
   if (!Array.isArray(done) || !period || !period.start || !period.end) return null;
   const ref = monday(today < period.end ? today : period.end);
   const count = (from, to) => done.filter(x => x.closedAt >= from && x.closedAt <= to).length;
   const weeks = [];
+  const first = since ? monday(since) : '';
   for (let i = HISTORY; i >= 0; i--) {
     const start = addDays(ref, -7 * i), end = addDays(start, 6);
+    if (i && start < first) continue;
     weeks.push({ start, count: count(start, end), current: i === 0 && period.state === 'active', inPeriod: end >= period.start && start <= period.end });
   }
-  const hist = weeks.slice(0, HISTORY).map(w => w.count);
+  const hist = weeks.slice(0, -1).map(w => w.count);
   const round = x => Math.round(10 * x) / 10;
-  const avg = round(hist.reduce((n, x) => n + x, 0) / hist.length);
+  const avg = hist.length ? round(hist.reduce((n, x) => n + x, 0) / hist.length) : null;
   const last = today < period.end ? today : period.end;
   const periodDone = count(period.start, last);
   const daysLeft = period.state === 'active' && today < period.end ? workdays(addDays(today, 1), period.end) : 0;
-  return { weeks, avg, low: Math.min(...hist), high: Math.max(...hist), sample: hist.length, periodDone, daysLeft,
-    expected: period.state === 'active' ? Math.round(periodDone + (avg / 5) * daysLeft) : null };
+  return { weeks, avg, low: hist.length ? Math.min(...hist) : null, high: hist.length ? Math.max(...hist) : null, sample: hist.length, periodDone, daysLeft,
+    expected: period.state === 'active' && avg != null ? Math.round(periodDone + (avg / 5) * daysLeft) : null };
 }
 
 module.exports = { WEEKS, HISTORY, defaults, clean, periodAt, periodById, periods, selected, monday, throughput, throughputFrom };

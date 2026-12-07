@@ -27,6 +27,20 @@ function statusSince(changelog, categoryChange) {
   return dateOnly(since);
 }
 
+// Début du travail (âge et cycle time des équipes Kanban) : premier passage dans un statut de la catégorie « en cours »
+// d'après le changelog ; cats : { id ou nom de statut → clé de catégorie }. À défaut (changelog tronqué, catégories
+// illisibles), un ticket en cours a commencé à son dernier changement de catégorie ; un ticket terminé ou à faire, jamais.
+function startedAt(changelog, cats, f) {
+  const cat = i => (cats && (cats[i.to] || cats['n:' + String(i.toString || '').toLowerCase()])) || '';
+  const starts = [];
+  for (const h of (changelog && changelog.histories) || []) {
+    if (h.created && (h.items || []).some(i => i.field === 'status' && cat(i) === 'indeterminate')) starts.push(h.created);
+  }
+  if (starts.length) return dateOnly(starts.sort((a, b) => Date.parse(a) - Date.parse(b))[0]);
+  const current = f && f.status && f.status.statusCategory && f.status.statusCategory.key;
+  return current === 'indeterminate' ? dateOnly(f.statuscategorychangedate || '') : '';
+}
+
 // Types pris en compte dans l'avancement d'une epic : user stories, bugs et enablers, quelle que soit la langue.
 const PROGRESS_TYPES = /story|r[ée]cit|histoire|bug|bogue|anomalie|enabler|habilitant|facilitateur/i;
 
@@ -48,7 +62,7 @@ function storyPoints(f, field) {
   return typeof v === 'number' && isFinite(v) ? v : null;
 }
 
-function toIssue(is, pointsField) {
+function toIssue(is, pointsField, cats) {
   const f = is.fields || {};
   return {
     points: storyPoints(f, pointsField),
@@ -62,6 +76,7 @@ function toIssue(is, pointsField) {
     flagged: !!f.flagged,
     epic: parentEpic(f.parent) || (f.epic && f.epic.key ? { key: f.epic.key, summary: f.epic.summary || f.epic.name || '' } : null),
     statusSince: statusSince(is.changelog, f.statuscategorychangedate),
+    startedAt: startedAt(is.changelog, cats, f),
     transitions: statusTransitions(is.changelog),
     done: !!(f.status && f.status.statusCategory && f.status.statusCategory.key === 'done'),
     assignee: (f.assignee && f.assignee.displayName) || '',
@@ -161,6 +176,26 @@ class JiraClient {
       }
     }
     throw new JiraError('Jira limite le nombre de requêtes ; réessayez dans quelques instants.', 429);
+  }
+
+  // Catégorie de chaque statut de l'instance ({ id → clé, 'n:'+nom en minuscules → clé }), mémorisée ; {} si illisible.
+  async statusCategories(signal) {
+    if (this._statusCats === undefined) {
+      try {
+        const list = await this.get('/rest/api/2/status', signal);
+        this._statusCats = {};
+        for (const x of Array.isArray(list) ? list : []) {
+          const k = x.statusCategory && x.statusCategory.key;
+          if (!k) continue;
+          this._statusCats[String(x.id)] = k;
+          this._statusCats['n:' + String(x.name || '').toLowerCase()] = k;
+        }
+      } catch (e) {
+        if (signal && signal.aborted) throw e;
+        this._statusCats = {};
+      }
+    }
+    return this._statusCats;
   }
 
   // Identifiant du champ « Story points » (ou « Story point estimate »), mémorisé ; '' s'il n'existe pas ou n'est pas lisible.
@@ -368,6 +403,7 @@ class JiraClient {
     const out = [];
     const pf = await this.pointsField(signal);
     const fieldList = ISSUE_FIELDS + (pf ? ',' + pf : '');
+    const cats = await this.statusCategories(signal);
     const subtaskKeys = new Map(); // clé du parent → clés de ses sous-tâches
     for (let start = 0; start < 2000;) {
       // Ordre du board (Rank) : c'est l'ordre de priorité des sujets dans Jira.
@@ -375,7 +411,7 @@ class JiraClient {
       const page = await this.get(`${path}?${q}`, signal);
       const issues = page.issues || [];
       for (const is of issues) {
-        out.push(toIssue(is, pf));
+        out.push(toIssue(is, pf, cats));
         const subs = ((is.fields || {}).subtasks || []).map(x => x.key);
         if (subs.length) subtaskKeys.set(is.key, subs);
       }
@@ -391,7 +427,7 @@ class JiraClient {
       if (!missing.length) continue;
       const subs = [];
       for (const key of missing) {
-        try { subs.push(toIssue(await this.get(`/rest/agile/1.0/issue/${encodeURIComponent(key)}?${q}`, signal), pf)); } catch (e) {
+        try { subs.push(toIssue(await this.get(`/rest/agile/1.0/issue/${encodeURIComponent(key)}?${q}`, signal), pf, cats)); } catch (e) {
           if (!(e instanceof JiraError) || e.status !== 404) throw e; // sous-tâche supprimée ou non visible : ignorée
         }
       }
@@ -405,4 +441,4 @@ class JiraClient {
   }
 }
 
-module.exports = { JiraClient, JiraError };
+module.exports = { JiraClient, JiraError, startedAt };

@@ -523,6 +523,7 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
   const noPhoto = '<p class="muted">Pas de photo du jour pendant ce sprint : cette donnée n’est pas disponible.</p>';
   const tile = (title, big, sub) => `<div class="card"><h3>${title}</h3><div class="big">${big}</div><div class="muted small">${sub}</div></div>`;
   if (kind === 'goal') {
+    if (isKanban()) return none('Pas d’objectif de sprint pour une équipe suivie en Kanban.');
     const norm = t => String(t || '').trim().toLowerCase();
     const lines = String(goal || '').split(/\r?\n/).map(l => l.replace(/^\s*(?:[-*•–]|\d+[.)])\s*/, '').trim()).filter(Boolean);
     if (!lines.length) return none('Aucun objectif saisi dans Jira pour ce sprint.');
@@ -553,10 +554,12 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
   // Équipe Kanban : le débit tient lieu de story points, burndown et vélocité (période affichée seulement).
   const flow = () => (isCurrentSprint ? throughputHTML(active().throughput, light) : none('Le débit n’est disponible que pour la période en cours.'));
   const pointsBlock = () => {
-    if (isKanban()) return isCurrentSprint && active().throughput ? `<div class="card" style="margin-top:12px"><h3>Débit de l’équipe</h3>${flow()}</div>` : '';
+    if (isKanban()) return `${isCurrentSprint && active().throughput ? `<div class="card" style="margin-top:12px"><h3>Débit de l’équipe</h3>${flow()}</div>` : ''}
+      ${ctx.cycle ? `<div class="card" style="margin-top:12px"><h3>Cycle time</h3>${cycleHTML(ctx.cycle, light)}</div>` : ''}`;
     const p = pointsParts(); return p ? p.tiles + p.burn + p.cmp : '';
   };
   if (kind === 'throughput' || (isKanban() && kind === 'burndown')) return flow();
+  if (kind === 'cycle') return isKanban() ? cycleHTML(ctx.cycle, light) : none('Le cycle time n’est suivi que pour les équipes Kanban.');
   if (kind === 'points') { const p = pointsParts(); return p ? p.tiles + p.burn : none('Les story points ne sont pas disponibles pour ce sprint (synchronisation Jira).'); }
   if (kind === 'velocity') { const p = pointsParts(); return p && p.cmp ? p.cmp : none('Pas assez de sprints précédents avec une vélocité enregistrée.'); }
   if (kind === 'stats') {
@@ -564,12 +567,12 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
       const st = sprintStats(ps, rows), delta = st.avgs.length > 1 ? st.avgs[st.avgs.length - 1].avg - st.avgs[0].avg : null;
       return `<div class="summary retro-tiles">
         ${tile('Météo de l’équipe', st.mean == null ? '—' : `${W[avgWeather(st.mean)].i} ${fmtAvg(st.mean)} <span class="muted small">/ 4</span>`, st.mean == null ? 'Aucune météo personnelle saisie.' : `moyenne du sprint${delta != null ? ` · ${delta > 0 ? '↗ +' : delta < 0 ? '↘ ' : '→ '}${fmtAvg(delta)}` : ''}`)}
-        ${tile('Sujets terminés', `${st.done} <span class="muted small">/ ${st.tracked}</span>`, `${st.tracked ? Math.round((100 * st.done) / st.tracked) : 0} % des sujets suivis`)}
+        ${isKanban() ? tile('Sujets terminés', st.done, 'terminés pendant la période') : tile('Sujets terminés', `${st.done} <span class="muted small">/ ${st.tracked}</span>`, `${st.tracked ? Math.round((100 * st.done) / st.tracked) : 0} % des sujets suivis`)}
         ${tile('Dates cibles révisées', st.revised, st.revised ? `décalage cumulé : ${st.shift > 0 ? '+' : ''}${st.shift} jour(s)` : 'aucune révision')}
         ${tile('Alertes levées', st.alerts, `sur ${st.photos} photo(s)`)}</div>${ctx.noPoints ? '' : pointsBlock()}`;
     }
     const done = rows.filter(s => s.done).length;
-    return rows.length ? `<div class="summary retro-tiles">${tile('Tickets terminés', `${done} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done) / rows.length)} % des tickets du sprint`)}</div>${ctx.noPoints ? '' : pointsBlock()}` : none('Aucun ticket enregistré pour ce sprint.');
+    return rows.length ? `<div class="summary retro-tiles">${isKanban() ? tile('Tickets terminés', done, 'terminés pendant la période') : tile('Tickets terminés', `${done} <span class="muted small">/ ${rows.length}</span>`, `${Math.round((100 * done) / rows.length)} % des tickets du sprint`)}</div>${ctx.noPoints ? '' : pointsBlock()}` : none('Aucun ticket enregistré pour ce sprint.');
   }
   if (kind === 'trend') return ps.length ? teamTrendSVG(sprintStats(ps).avgs, light) : noPhoto;
   if (kind === 'burndown') return isCurrentSprint ? burndownHTML(active().burndown, active().velocity, light) : none('Le burndown n’est disponible que pour le sprint en cours.');
