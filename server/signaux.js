@@ -45,7 +45,9 @@ const norm = v => String(v || '').trim().toLowerCase();
 // quand il n'y a pas encore de photo aujourd'hui.
 function timeline(t, today) {
   const photos = (t.photos || []).filter(p => !p.replaced && p.date && p.date <= today).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return { photos, hasToday: photos.some(p => p.date === today) };
+  // Daily d'un autre jour (équipe non affichée, pas encore passée au jour suivant) : sa saisie n'est pas celle d'aujourd'hui.
+  const stale = !!(t.daily && t.daily.date && t.daily.date !== today);
+  return { photos, hasToday: photos.some(p => p.date === today) || stale };
 }
 
 // Longueur de la série finale de `points` qui vérifient `ok`.

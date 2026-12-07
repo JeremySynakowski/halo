@@ -14,6 +14,7 @@ const TDT = require('./tourdetable');
 const OBJ = require('./objectifs');
 const SUI = require('./suivi');
 const SIG = require('./signaux');
+const EQ = require('./equipes');
 const RET = require('./retro');
 const RQ = require('./retro-questions');
 const RF = require('./retro-formats');
@@ -93,6 +94,8 @@ class App {
     r('DELETE', '/api/clients/{id}', this.deleteClient);
     r('POST', '/api/clients/{id}/teams', this.addTeam);
     r('POST', '/api/teams/{id}/activate', this.activateTeam);
+    r('GET', '/api/teams/overview', this.teamsOverview);
+    r('POST', '/api/teams/sync-all', this.syncAllTeams);
     r('DELETE', '/api/teams/{id}', this.deleteTeam);
     r('GET', '/api/sprints', this.sprints);
     r('PUT', '/api/sprint', this.selectSprint);
@@ -128,6 +131,7 @@ class App {
     r('POST', '/api/postes/resolve', ({ body }) => this.synchro.resolve(body.side));
     r('POST', '/api/postes/off', () => this.synchro.disable());
     r('GET', '/api/postes/copies', () => this.synchro.listCopies());
+    r('GET', '/api/postes/journal', ({ query }) => this.synchro.journal(query.limit));
     r('POST', '/api/postes/restore', ({ body }) => this.synchro.restore(body.name));
     r('GET', '/api/sauvegardes', () => this.backups.list());
     r('POST', '/api/sauvegardes', () => ({ name: this.backups.snapshot('manuelle') }));
@@ -255,10 +259,11 @@ class App {
   activeClient() { return this.st.client(this.st.d.activeClient); }
 
   // Client et équipe actifs, après la remise à zéro quotidienne ; lève une erreur s'il n'y en a pas.
-  ctx() {
+  // Client actif et son équipe affichée, ou une autre de ses équipes (`teamId`).
+  ctx(teamId) {
     const c = this.activeClient();
     if (!c) throw bad('Aucun profil client actif.');
-    const t = team(c, c.activeTeam);
+    const t = team(c, teamId || c.activeTeam);
     if (!t) throw bad('Aucune équipe choisie pour ce client.');
     L.rollover(t);
     t.daily.personal = t.daily.personal || {};
@@ -646,11 +651,11 @@ class App {
   afterRemoteApplied() { this.needJiraRefresh = true; }
 
   // runSync synchronise l'équipe active : le sprint choisi, ou le sprint actif du board en mode automatique.
-  async runSync(signal) {
+  async runSync(signal, teamId) {
     // Avant de relire Jira : reprendre ce qu'un autre poste a déjà enregistré, pour ne pas importer deux fois les mêmes choses.
     this.synchro.check();
-    this.needJiraRefresh = false;
-    const { c, t } = this.ctx();
+    const { c, t } = this.ctx(teamId);
+    if (t.id === c.activeTeam) this.needJiraRefresh = false;
     const j = this.credentials(c.id);
     const cid = c.id, tid = t.id;
     let sprint = null, issues = [], err = null;
@@ -736,6 +741,34 @@ class App {
     if (left.length) console.info(`Synchronisation (${issues.length} tickets reçus) : sortis du sprint ${left.join(', ')}`);
     this.save();
     return missing;
+  }
+
+  // Vue d'ensemble des équipes du client actif : l'équipe affichée d'abord, puis par nom.
+  teamsOverview() {
+    const c = this.activeClient();
+    if (!c) throw bad('Aucun profil client actif.');
+    const now = new Date();
+    const list = (c.teams || []).map(t => ({ ...EQ.overview(t, now), active: t.id === c.activeTeam }));
+    list.sort((a, b) => (b.active - a.active) || a.name.localeCompare(b.name, 'fr'));
+    return { client: c.name, archived: !!c.archived, syncing: !!this.syncAllRunning, teams: list };
+  }
+
+  // Relit Jira pour chaque équipe du client actif, l'une après l'autre, sans changer l'équipe affichée.
+  async syncAllTeams() {
+    const c = this.activeClient();
+    if (!c) throw bad('Aucun profil client actif.');
+    if (c.archived) throw bad('Ce client est archivé : ses équipes ne sont plus synchronisées.');
+    if (this.syncAllRunning) throw new HttpError(409, 'Une synchronisation de toutes les équipes est déjà en cours.');
+    this.syncAllRunning = true;
+    const results = [];
+    try {
+      for (const id of (c.teams || []).map(t => t.id)) {
+        const t = team(this.st.client(c.id), id);
+        if (!t) continue;
+        try { await this.runSync(AbortSignal.timeout(60000), id); results.push({ id, name: t.boardName, ok: true }); } catch (e) { results.push({ id, name: t.boardName, ok: false, error: e.message }); }
+      }
+    } finally { this.syncAllRunning = false; }
+    return { results, ...this.teamsOverview() };
   }
 
   async sync() {

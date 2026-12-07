@@ -73,8 +73,11 @@ function postesFormHTML(info, forModal = false) {
 async function fillPostes() {
   const card = $('#postesCard');
   if (!card) return;
-  let info, copies = [];
-  try { info = await api('GET', '/postes'); if (info.enabled) copies = await api('GET', '/postes/copies'); } catch (e) { card.innerHTML = `<h2>Synchronisation entre postes</h2><p class="muted">${esc(e.message)}</p>`; return; }
+  let info, copies = [], journal = null;
+  try {
+    info = await api('GET', '/postes');
+    if (info.enabled) [copies, journal] = await Promise.all([api('GET', '/postes/copies'), api('GET', `/postes/journal?limit=${S.pcJournalAll ? 500 : PC_JOURNAL_SHOWN}`)]);
+  } catch (e) { card.innerHTML = `<h2>Synchronisation entre postes</h2><p class="muted">${esc(e.message)}</p>`; return; }
   const conflict = info.state === 'conflict';
   card.innerHTML = `<h2 style="margin-bottom:6px">Synchronisation entre postes</h2>
     <p class="muted small" style="margin-top:0">Vous utilisez Halo sur plusieurs postes ? Halo recopie vos données (sujets, météos, photos du jour, objectifs, actions, impediments, tour de table, réglages) dans un dossier synchronisé par OneDrive et reprend, sur chaque poste, ce qui a été saisi sur un autre ; quand les modifications portent sur des éléments différents, elles sont fusionnées toutes seules. Le jeton Jira, le mot de passe et ce qui est lu dans Jira restent propres à chaque poste (le jeton est à ressaisir sur un nouveau poste). Ne placez pas le dossier de Halo lui-même dans OneDrive.</p>
@@ -82,7 +85,9 @@ async function fillPostes() {
     ${postesFormHTML(info)}
     ${copies.length ? `<h3 style="margin:16px 0 6px">Versions écartées</h3>
       <p class="muted small" style="margin:0 0 6px">Copies gardées dans le dossier « conflits » : reprendre l'une d'elles remplace les données de ce poste (la version actuelle est d'abord sauvegardée).</p>
-      <ul class="pc-copies">${copies.map(c => `<li><span>${esc(PC_WHEN(c.savedAt))} · ${esc(c.device)}</span><button class="btn small" data-restore="${esc(c.name)}">Reprendre</button></li>`).join('')}</ul>` : ''}`;
+      <ul class="pc-copies">${copies.map(c => `<li><span>${esc(PC_WHEN(c.savedAt))} · ${esc(c.device)}</span><button class="btn small" data-restore="${esc(c.name)}">Reprendre</button></li>`).join('')}</ul>` : ''}
+    ${journal ? pcJournalHTML(journal) : ''}`;
+  $('#pcJournalMore')?.addEventListener('click', () => { S.pcJournalAll = !S.pcJournalAll; fillPostes(); });
   $('#pcChoose')?.addEventListener('click', postesConflictBox);
   $('#pcSuggest')?.addEventListener('click', () => { $('#pcFolder').value = info.suggested; });
   $('#pcSave').addEventListener('click', () => run(async () => {
@@ -106,6 +111,27 @@ async function fillPostes() {
       run(async () => { await api('POST', '/postes/restore', { name: b.dataset.restore }); toast('Version reprise.'); await load(); });
     }
   }));
+}
+
+/* ----------------------------- Journal ----------------------------- */
+// Ce qui s'est passé entre les postes (30 derniers jours) : chaque poste tient son journal dans le dossier synchronisé.
+const PC_JOURNAL_SHOWN = 50;
+const PC_KIND = {
+  envoi: ['Envoi', 'a envoyé ses modifications'], reprise: ['Reprise', 'a repris les modifications'], fusion: ['Fusion', 'a fusionné ses modifications avec celles'],
+  conflit: ['Conflit', 'a détecté un conflit avec'], resolution: ['Résolution', 'a résolu le conflit avec'], restauration: ['Restauration', 'a repris une version écartée'],
+};
+function pcJournalHTML(j) {
+  const rows = j.events.map(e => {
+    const k = PC_KIND[e.kind] || [e.kind, ''];
+    const peer = e.peer && ['reprise', 'fusion', 'conflit', 'resolution'].includes(e.kind) ? ` ${e.kind === 'reprise' ? 'du poste' : e.kind === 'fusion' ? 'du poste' : 'le poste'} <b>${esc(e.peer)}</b>` : '';
+    return `<li class="pc-ev ${esc(e.kind)}"><span class="pc-ev-when">${esc(PC_WHEN(e.at))}</span>
+      <span class="chip pc-ev-kind">${esc(k[0])}</span>
+      <span class="pc-ev-what"><b>${esc(e.device)}</b>${e.mine ? ' <span class="muted small">(ce poste)</span>' : ''} ${k[1]}${peer}${e.detail.length ? `<span class="muted small"> · ${e.detail.map(esc).join(' · ')}</span>` : ''}</span></li>`;
+  }).join('');
+  return `<h3 style="margin:16px 0 6px">Journal</h3>
+    <p class="muted small" style="margin:0 0 6px">Ce que chaque poste a envoyé, repris ou fusionné ces 30 derniers jours (le détail ne contient que des nombres, jamais les saisies elles-mêmes).</p>
+    ${j.events.length ? `<ul class="pc-journal">${rows}</ul>` : '<p class="muted small">Rien pour l’instant.</p>'}
+    ${j.total > PC_JOURNAL_SHOWN ? `<button class="btn link small" id="pcJournalMore">${S.pcJournalAll ? 'Afficher moins' : `Afficher tout (${j.total})`}</button>` : ''}`;
 }
 
 /* ----------------------------- Poste vide ----------------------------- */

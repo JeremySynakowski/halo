@@ -291,6 +291,7 @@ function render() {
     <span class="brand brandline"><img class="logo" src="logo.svg" alt=""> Halo</span>
     <nav class="tabs" aria-label="Sections">
       <button data-v="home" class="cfg">Accueil</button>
+      ${(c.teams || []).length > 1 ? '<button data-v="teams" class="cfg">Équipes</button>' : ''}
       <button data-v="daily">Daily</button>
       <button data-v="retro" class="cfg">Rétrospective</button>
       <button data-v="history" class="cfg">Historique</button>
@@ -310,6 +311,7 @@ function render() {
   ${S.view === 'history' ? subtabsHTML('Historique', [['sprint', 'Par sprint', 0], ['trends', 'Tendances', 0]], S.histTab, 'ht') : ''}
   ${S.view === 'retro' ? subtabsHTML('Rétrospective', RETRO_TABS.map(([k, l]) => [k, l, 0]), retroTab(), 't', 'retroSubtabs') : ''}
   <main id="main"></main>`;
+  if (S.view === 'teams' && (c.teams || []).length < 2) S.view = 'home';   // une seule équipe : pas de vue d'ensemble
   const topEl = $('header.top'); if (topEl) document.documentElement.style.setProperty('--top-h', topEl.offsetHeight + 'px'); // en-tête des colonnes collé sous l'en-tête
   if (S.presenting && !DAILY_VIEWS.some(v => v.k === S.view)) S.view = S.lastDaily;
   if (DAILY_VIEWS.some(v => v.k === S.view)) { S.lastDaily = S.view; savePref('dailyView', S.view); }
@@ -327,7 +329,7 @@ function render() {
   $('#themeBtn').addEventListener('click', () => { savePref('theme', THEMES[theme()].next); applyTheme(); render(); }); // redessine : les graphiques lisent les couleurs à l'affichage
   $('#aboutBtn').addEventListener('click', aboutModal);
   $('#quitBtn').addEventListener('click', quitApp);
-  ({ home: renderHome, board: renderBoard, team: renderTeam, objectives: renderObjectives, impediments: renderImpediments, history: renderHistory, retro: () => renderHistory('retro'), settings: renderSettings })[S.view]();
+  ({ home: renderHome, teams: renderTeams, board: renderBoard, team: renderTeam, objectives: renderObjectives, impediments: renderImpediments, history: renderHistory, retro: () => renderHistory('retro'), settings: renderSettings })[S.view]();
   postesBindPill();
 }
 

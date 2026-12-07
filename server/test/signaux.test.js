@@ -89,3 +89,11 @@ test('dérive du sprint : reste à faire au-dessus de l\'idéal, pas avant le 3�
 test('équipe vide ou sans photo : aucun signal, aucune erreur', () => {
   assert.deepEqual(S.compute({}, TODAY), { meteo: [], membre: [], objectifJour: [], objectifsEchus: [], derive: null });
 });
+
+test('daily d\'un autre jour (équipe non affichée) : la saisie ne compte pas comme celle du jour', () => {
+  const t = team({ subjects: [subj('a', { weather: 'orage' })], photos: [photo('2026-12-07', [ps('a', 'orage')]), photo('2026-12-08', [ps('a', 'orage')])],
+    daily: { date: '2026-12-08', personal: {}, absent: {} } });
+  assert.deepEqual(S.compute(t, TODAY).meteo, []);
+  t.daily.date = TODAY;
+  assert.equal(S.compute(t, TODAY).meteo[0].days, 3);
+});

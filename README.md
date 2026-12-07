@@ -65,11 +65,21 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
 
 ### Navigation
 
-Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Daily**, **Rétrospective**, **Historique** et **Paramètres**.
+Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Équipes** (si le client a plusieurs équipes), **Daily**, **Rétrospective**, **Historique** et **Paramètres**.
 
 - **Daily** regroupe ce qui sert pendant le daily, sous forme de sous-onglets : **Tableau**, **Objectifs**, **Impediments** (le registre des obstacles) et **Météo équipe** (le tour de table). L'outil se souvient du dernier sous-onglet ouvert. Les boutons **Présentation** et **Photo du jour** sont à droite de cette barre de sous-onglets. Le mode **Présentation** ne montre que le Daily.
 - **Rétrospective** prépare la rétrospective d'un sprint (actions de rétrospective, indicateurs, parcours des sujets, impediments, PDF) ; **Historique** montre, par sprint, la vue d'ensemble, les synthèses et la comparaison de photos, et, dans l'onglet **Tendances**, l'évolution de l'équipe sur les derniers sprints. Chacun a son sélecteur de sprint.
   - Le **sélecteur de sprint** de la rétrospective liste les sprints de l'équipe dans Jira, y compris ceux **sans photo du jour**. Pour ces derniers, il n'y a pas de météo, mais la rétrospective affiche ce que Jira a permis d'enregistrer (tickets terminés ou non, points, vélocité, objectif du sprint) ainsi que les actions et impediments. Si les tickets d'un sprint n'ont jamais été chargés, choisissez ce sprint dans les Paramètres pour le synchroniser.
+
+### Vue d'ensemble des équipes
+
+Quand le client affiché a **au moins deux équipes**, l'onglet **Équipes** montre une carte par équipe, celle affichée en premier :
+
+- **Aujourd'hui** : photo du jour prise ou non, météo moyenne de l'équipe, sujets en orage et en brouillard ;
+- **Sprint** : jours ouvrés restants, tickets terminés, points restants, dérive éventuelle ;
+- **Suivi** : impediments ouverts (dont anciens), actions de rétro ouvertes (dont en retard), nombre de signaux faibles.
+
+Les chiffres Jira d'une équipe datent de sa dernière synchronisation, indiquée en bas de sa carte. **Tout synchroniser** relit Jira pour chaque équipe, l'une après l'autre, sans changer l'équipe affichée. **Ouvrir** affiche l'équipe choisie. Les noms des personnes n'apparaissent pas dans cette vue : les signaux faibles se détaillent dans « À faire » de chaque équipe.
 
 ### Tendances sur plusieurs sprints
 
@@ -169,6 +179,8 @@ Vous utilisez Halo sur plusieurs postes (bureau, portable) ? Halo peut recopier 
 3. Ensuite, tout est automatique : Halo écrit vos modifications dans le dossier quelques secondes après chaque saisie, et vérifie toutes les 30 secondes si un autre poste a écrit. Un bouton **Synchroniser maintenant** existe dans les Paramètres.
 
 **Ce qui est partagé** : sujets (météo, objectifs du jour, alertes, dates), membres et tour de table, photos du jour, objectifs, actions de rétro, impediments, « À faire », réglages. **Ce qui reste propre à chaque poste** : le jeton Jira, le mot de passe, le client et l'équipe affichés, et tout ce qui est lu dans Jira (statuts, points, sprint affiché, vélocités), relu à chaque synchronisation Jira. Le dossier partagé contient des données nominatives (météos personnelles) : choisissez un dossier OneDrive qui n'est pas partagé avec d'autres personnes.
+
+**Journal** : Paramètres → Synchronisation entre postes → **Journal** montre ce que chaque poste a envoyé, repris ou fusionné, ainsi que les conflits et leur résolution, sur les 30 derniers jours. Chaque poste écrit son propre fichier dans le sous-dossier `journal` du dossier synchronisé (jamais de conflit OneDrive entre postes). Le détail ne donne que des nombres (« 2 actions de rétrospective »), jamais les saisies elles-mêmes. Les envois rapprochés d'un même poste (moins de 15 minutes) forment une seule ligne.
 
 **Deux postes modifient en même temps** :
 - sur des éléments **différents** (un membre ajouté ici, une météo changée là), Halo **fusionne tout seul** ;
