@@ -71,6 +71,20 @@ function toIssue(is, pointsField) {
   };
 }
 
+// Message lisible d'un refus de Jira à une écriture (le détail des champs refusés est repris tel que Jira le donne).
+async function writeError(resp) {
+  let detail = '';
+  try {
+    const j = await resp.json();
+    detail = [...(j.errorMessages || []), ...Object.values(j.errors || {})].filter(Boolean).join(' ; ');
+  } catch (e) { /* corps absent ou illisible */ }
+  if (resp.status === 401) return new JiraError("Identifiants Jira refusés : l'adresse email ou le jeton d'API est invalide ou expiré.", 401);
+  if (resp.status === 403) return new JiraError("Jira refuse la création du ticket (403) : votre compte n'a pas le droit « Créer des tickets » dans ce projet, ou la politique de l'organisation l'interdit.", 403);
+  if (resp.status === 404) return new JiraError('Projet Jira introuvable (404) : vérifiez la clé du projet dans les Paramètres.', 404);
+  if (resp.status === 429) return new JiraError('Jira limite le nombre de requêtes ; réessayez dans quelques instants.', 429);
+  return new JiraError(`Jira a refusé la création du ticket${detail ? ` : ${detail}` : ` (HTTP ${resp.status})`}.`, resp.status);
+}
+
 class JiraClient {
   constructor(base, email, token) {
     this.base = String(base).trim().replace(/\/+$/, '');
@@ -79,16 +93,25 @@ class JiraClient {
   }
 
   // get appelle l'API ; `signal` permet d'imposer un délai global (par exemple 10 s avant la photo).
-  async get(path, signal) {
+  get(path, signal) { return this.request(path, signal); }
+
+  // post écrit dans Jira (création de ticket). Jamais rejoué après un délai : une création ne se répète pas à l'aveugle.
+  post(path, body, signal) { return this.request(path, signal, { method: 'POST', body }); }
+
+  async request(path, signal, opt = {}) {
+    const write = opt.method === 'POST';
     for (let attempt = 0; attempt < 2; attempt++) {
       let resp;
       try {
         const timeout = AbortSignal.timeout(20000);
         resp = await fetch(this.base + path, {
+          method: opt.method || 'GET',
           headers: {
             Authorization: 'Basic ' + Buffer.from(`${this.email}:${this.token}`).toString('base64'),
             Accept: 'application/json',
+            ...(write ? { 'Content-Type': 'application/json' } : {}),
           },
+          ...(write ? { body: JSON.stringify(opt.body) } : {}),
           signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         });
       } catch (e) {
@@ -96,6 +119,7 @@ class JiraClient {
         const cause = e.cause && (e.cause.code || e.cause.message) ? ` (${e.cause.code || e.cause.message})` : '';
         throw new JiraError(`Jira est injoignable${cause}. Vérifiez l'URL et votre accès réseau ou VPN.`);
       }
+      if (write && resp.status >= 400) throw await writeError(resp);
       if (resp.status === 429 && attempt === 0) {
         let wait = Number(resp.headers.get('retry-after')) || 5;
         if (wait <= 0 || wait > 10) wait = 5;
@@ -223,6 +247,35 @@ class JiraClient {
     const is = await this.get(`/rest/api/2/issue/${encodeURIComponent(key)}?fields=summary,issuetype`, signal);
     const f = is.fields || {};
     return { summary: f.summary || '', type: (f.issuetype && f.issuetype.name) || '' };
+  }
+
+  // Libellé, type et statut d'un ticket ; `done` si sa catégorie de statut est « terminé ».
+  async issueState(key, signal) {
+    const is = await this.get(`/rest/api/2/issue/${encodeURIComponent(key)}?fields=summary,issuetype,status`, signal);
+    const f = is.fields || {}, st = f.status || {};
+    return { summary: f.summary || '', type: (f.issuetype && f.issuetype.name) || '', status: st.name || '', done: !!(st.statusCategory && st.statusCategory.key === 'done') };
+  }
+
+  // Clé du premier projet du board (là où créer les tickets d'action), ou ''.
+  async boardProject(board, signal) {
+    try {
+      const page = await this.get(`/rest/agile/1.0/board/${board}/project`, signal);
+      const v = (page.values || [])[0];
+      return v && v.key ? String(v.key) : '';
+    } catch (e) {
+      if (signal && signal.aborted) throw e;
+      return '';
+    }
+  }
+
+  // Crée un ticket et renvoie sa clé. `dueDate` (AAAA-MM-JJ) et `labels` sont facultatifs.
+  async createIssue({ project, type, summary, description, dueDate, labels }, signal) {
+    const fields = { project: { key: project }, issuetype: { name: type }, summary, description: description || '' };
+    if (dueDate) fields.duedate = dueDate;
+    if (labels && labels.length) fields.labels = labels;
+    const r = await this.post('/rest/api/2/issue', { fields }, signal);
+    if (!r || !r.key) throw new JiraError('Jira a répondu sans clé de ticket.');
+    return r.key;
   }
 
   // Date d'échéance d'un ticket (celle d'une epic, pour la comparer à sa fin estimée).

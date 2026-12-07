@@ -35,16 +35,30 @@ function start(port = 0) {
     9: [issue(5, 'PAY-0', 'Story', 'Socle de paiement', 'done', 8, 'Bruno Leroy')],
   };
   const calls = [];
-  const server = http.createServer((req, res) => {
+  // Écriture : tickets créés par Halo (hors sprint), corps reçus, refus simulé (403) et projet du board.
+  const extra = [], created = [], ctl = { denyCreate: false, project: 'PAY' };
+  const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     calls.push(url.pathname);
     const send = (code, v) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
     const p = url.pathname;
     let m;
+    if (req.method === 'POST' && p === '/rest/api/2/issue') {
+      let raw = '';
+      for await (const ch of req) raw += ch;
+      const body = JSON.parse(raw || '{}');
+      if (ctl.denyCreate) return send(403, { errorMessages: ['Vous n\'avez pas la permission.'] });
+      if (!body.fields || !body.fields.project || body.fields.project.key !== ctl.project) return send(400, { errors: { project: 'Projet inconnu.' } });
+      created.push(body.fields);
+      const key = `${ctl.project}-${100 + created.length}`;
+      extra.push(issue(100 + created.length, key, body.fields.issuetype.name, body.fields.summary, 'todo', null, ''));
+      return send(201, { id: String(100 + created.length), key });
+    }
+    if (/^\/rest\/agile\/1\.0\/board\/\d+\/project$/.test(p)) return send(200, { values: ctl.project ? [{ key: ctl.project, name: 'Paiement' }] : [] });
     if (p === '/rest/api/2/myself') return send(200, { displayName: 'Sam Scrum' });
     if ((m = /^\/rest\/api\/2\/issue\/([A-Z0-9_-]+)$/.exec(p))) {
-      const is = Object.values(issues).flat().find(x => x.key === m[1]);
-      return is ? send(200, { key: is.key, fields: { summary: is.fields.summary, issuetype: is.fields.issuetype } }) : send(404, {});
+      const is = [...Object.values(issues).flat(), ...extra].find(x => x.key === m[1]);
+      return is ? send(200, { key: is.key, fields: { summary: is.fields.summary, issuetype: is.fields.issuetype, status: is.fields.status } }) : send(404, {});
     }
     if (p === '/rest/api/2/field') return send(200, [{ id: 'customfield_10016', name: 'Story point estimate', custom: true }]);
     if (p === '/rest/agile/1.0/board') return send(200, { isLast: true, values: [{ id: 1, name: 'Équipe Test', type: 'scrum' }] });
@@ -64,7 +78,10 @@ function start(port = 0) {
     send(404, { error: p });
   });
   return new Promise(resolve => server.listen(port, '127.0.0.1', () => resolve({
-    url: `http://127.0.0.1:${server.address().port}`, calls, close: () => new Promise(r => { server.closeAllConnections(); server.close(r); }),
+    url: `http://127.0.0.1:${server.address().port}`, calls, created, ctl,
+    // Passe un ticket (de Halo ou du sprint) dans l'état voulu : 'todo', 'doing' ou 'done'.
+    setStatus: (key, status) => { const is = [...Object.values(issues).flat(), ...extra].find(x => x.key === key); is.fields.status = { name: cat[status].name, statusCategory: { key: cat[status].key } }; },
+    close: () => new Promise(r => { server.closeAllConnections(); server.close(r); }),
   })));
 }
 

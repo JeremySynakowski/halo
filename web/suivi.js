@@ -133,14 +133,26 @@ function resolveImpediment(x, put) {
 /* ----------------------------- Actions de rétrospective ----------------------------- */
 const ACTION_CHIP = { done: '<span class="chip done">Faite</span>', dropped: '<span class="chip ignored">Abandonnée</span>' };
 
+// Ticket Jira d'une action : clé (lien vers Jira, couleur du type) et statut lu à la dernière synchronisation.
+function actionTicket(x) {
+  if (!x.key) return '';
+  const base = ((active().client || {}).jiraUrl || '').replace(/\/+$/, '');
+  const badge = keyBadge(x.key, x.ticketType, base ? `${base}/browse/${encodeURIComponent(x.key)}` : '');
+  const st = x.ticketStatus ? ` <span class="chip${x.ticketDone ? ' done' : ''}" title="Statut dans Jira">${esc(x.ticketStatus)}</span>` : '';
+  return `<span class="act-ticket">${badge}${st}${x.closedByJira ? ' <span class="muted small">· fermée par Jira</span>' : ''}</span>`;
+}
+
 function actionRow(x, today) {
   const late = x.status === 'open' && x.due && x.due < today;
   const buttons = `<button class="btn small ach-btn" data-act="done" title="Marquer l’action comme faite">${ico('check')}Faite</button><button class="btn small" data-act="dropped" title="Abandonner l’action">Abandonner</button>`;
   return `<li class="act" data-action="${esc(x.id)}">
     <div class="act-main"><textarea class="inline autogrow" data-f="text" rows="1" aria-label="Action">${esc(x.text)}</textarea>
       <div class="act-meta">
+        ${actionTicket(x)}
         ${x.sprintName ? `<span class="muted small">décidée à la rétro du ${esc(x.sprintName)}</span>` : ''}
-        ${late ? `<span class="chip late">${ico('warn')}Échéance dépassée</span>` : ''}</div></div>
+        ${late ? `<span class="chip late">${ico('warn')}Échéance dépassée</span>` : ''}
+        ${x.key ? `<button type="button" class="btn link small cfg" data-act="unlink" ${NO_PDF} title="Détacher le ticket (il reste dans Jira)">Détacher</button>`
+          : `<span class="cfg" ${NO_PDF}><button type="button" class="btn small" data-act="ticket" title="Créer un ticket dans Jira pour cette action ; l’action se fermera quand le ticket sera terminé">${ico('plus')}Ticket Jira</button><button type="button" class="btn link small" data-act="link" title="Rattacher un ticket Jira existant">Rattacher</button></span>`}</div></div>
     <input type="text" class="inline act-owner" data-f="owner" value="${esc(x.owner)}" placeholder="Qui ?" aria-label="Responsable" maxlength="80">
     <input type="date" class="inline act-due" data-f="due" value="${esc(x.due)}" aria-label="Échéance">
     <span class="act-btns cfg" ${NO_PDF}>${buttons}<button class="btn link" data-act="del" title="Supprimer l’action" aria-label="Supprimer l’action">${ico('x')}</button></span></li>`;
@@ -149,7 +161,7 @@ function actionRow(x, today) {
 function closedActionRow(x) {
   return `<li class="act closed frozen" data-action="${esc(x.id)}">
     <div class="act-main"><div class="frozen-text">${esc(x.text)}</div>
-      <div class="act-meta">${ACTION_CHIP[x.status] || ''}
+      <div class="act-meta">${ACTION_CHIP[x.status] || ''} ${actionTicket(x)}
         ${x.sprintName ? `<span class="muted small">décidée à la rétro du ${esc(x.sprintName)}</span>` : ''}
         ${x.closedAt ? `<span class="muted small">· ${x.status === 'done' ? 'faite' : 'abandonnée'} le ${fmtDate(x.closedAt)}</span>` : ''}</div></div>
     <span class="act-owner">${x.owner ? esc(x.owner) : '<span class="muted">—</span>'}</span>
@@ -196,7 +208,7 @@ function boardActionsHTML(a, today) {
     <div class="row" style="margin-bottom:4px"><h3>${ico('idea')} Actions de rétrospective en cours <span class="muted">(${open.length}${late ? `, dont ${late} en retard` : ''})</span></h3>
       <span class="spacer"></span><button class="btn link small cfg" data-ba="retro">Voir la rétrospective</button></div>
     <ul class="ba-list">${shown.map(x => `<li data-ba-id="${esc(x.id)}"><span class="ba-when">${when(x)}</span>
-      <span class="ba-what">${esc(x.text)}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}${x.sprintName ? ` <span class="muted small">· rétro du ${esc(x.sprintName)}</span>` : ''}</span>
+      <span class="ba-what">${esc(x.text)}${x.key ? ' ' + actionTicket(x) : ''}${x.owner ? ` <span class="muted">· ${esc(x.owner)}</span>` : ''}${x.sprintName ? ` <span class="muted small">· rétro du ${esc(x.sprintName)}</span>` : ''}</span>
       <button class="btn small ach-btn cfg" data-ba="done" title="Marquer l’action comme faite" aria-label="Marquer l’action « ${esc(x.text)} » comme faite">${ico('check')}Faite</button></li>`).join('')}</ul>
     ${open.length > shown.length ? `<p class="muted small" style="margin:6px 0 0">+ ${open.length - shown.length} autre${open.length - shown.length > 1 ? 's' : ''} dans la rétrospective.</p>` : ''}</div>`;
 }
@@ -253,6 +265,29 @@ function retroSuiviHTML(cur, isCurrentSprint) {
   return `<div class="rt-two rt-suivi">${retroActionsHTML(cur)}<div class="card">${retroImpedimentsHTML(cur, isCurrentSprint)}</div></div>`;
 }
 
+// Création du ticket Jira d'une action, après confirmation (Halo écrit dans Jira).
+async function createActionTicket(x) {
+  const cfg = active().actionJira || {};
+  const where = cfg.project ? `le projet ${esc(cfg.project)}` : 'le projet du board de l’équipe';
+  const ok = await confirmBox('Créer le ticket Jira',
+    `Un ticket « ${esc(cfg.type || 'Task')} » sera créé dans ${where} pour « ${esc(x.text)} », avec les étiquettes <b>halo</b> et <b>retro</b>.<br>L’action passera à « Faite » quand le ticket sera terminé dans Jira.`, 'Créer le ticket');
+  if (!ok) return;
+  run(async () => { const r = await api('POST', `/actions/${x.id}/ticket`); await load(); toast(`Ticket ${r.key} créé dans Jira.`); });
+}
+// Rattacher un ticket Jira existant à une action, par sa clé.
+function linkActionTicket(x, put) {
+  const m = modal(`<h2>Rattacher un ticket Jira</h2>
+    <p>${esc(x.text)}</p>
+    <label class="field"><span>Clé du ticket</span><input type="text" id="actKey" maxlength="40" placeholder="Ex. : PAY-12"></label>
+    <p class="muted small">L’action passera à « Faite » quand ce ticket sera terminé dans Jira.</p>
+    <div class="actions"><button class="btn" data-close>Annuler</button><button class="btn primary" id="actKeyOk">Rattacher</button></div>`);
+  const inp = $('#actKey', m.el);
+  inp.focus();
+  const go = () => { const key = inp.value.trim().toUpperCase(); if (!/^[A-Z][A-Z0-9_]*-\d+$/.test(key)) { toast('Indiquez une clé comme PAY-12', true); return inp.focus(); } m.close(); put({ key }); };
+  $('#actKeyOk', m.el).addEventListener('click', go);
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+}
+
 // Saisies des deux cartes d'actions (appelé une fois la rétrospective affichée).
 function bindRetroActions(cur) {
   const a = active(), root = $('#retro');
@@ -275,6 +310,9 @@ function bindRetroActions(cur) {
     $$('[data-f]', li).forEach(el => el.addEventListener('change', e => put({ [el.dataset.f]: e.target.value })));
     $$('[data-act]', li).forEach(b => b.addEventListener('click', async () => {
       const k = b.dataset.act;
+      if (k === 'ticket') return createActionTicket(x);
+      if (k === 'link') return linkActionTicket(x, put);
+      if (k === 'unlink') return put({ key: '' });
       if (k !== 'del') return put({ status: k });
       if (await confirmBox('Supprimer l’action', `« ${esc(x.text)} » sera retirée du suivi.`, 'Supprimer', true)) {
         run(async () => { await api('DELETE', `/actions/${id}`); await load(); });

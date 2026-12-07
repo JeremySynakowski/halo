@@ -2237,6 +2237,20 @@ function renderSettings() {
       <label class="field"><span>Signaler un ticket qui n'avance plus : statut « en cours » inchangé depuis</span>
         <select id="stallDays">${[0, 2, 3, 4, 5, 7, 10].map(n => `<option value="${n}" ${S.state.stallDays === n ? 'selected' : ''}>${n ? n + ' jours ouvrés' : 'Ne pas signaler'}</option>`).join('')}</select></label>
       <p class="muted small">Une synchronisation a aussi lieu à l'ouverture, au changement d'équipe ou de sprint, et avant chaque photo du jour.</p>
+      <h3 style="margin:16px 0 6px">Tickets des actions de rétrospective</h3>
+      <p class="muted small">Le bouton « Ticket Jira » d'une action crée un ticket avec votre compte Jira (il faut le droit « Créer des tickets » dans le projet). L'action passe à « Faite » quand le ticket est terminé.</p>
+      <div class="row"><label class="field" style="margin:0"><span>Projet (vide : celui du board)</span><input type="text" id="actProject" maxlength="20" value="${esc((a.actionJira || {}).project || '')}" placeholder="Ex. : PAY"></label>
+        <label class="field" style="margin:0"><span>Type de ticket</span><input type="text" id="actType" maxlength="60" value="${esc((a.actionJira || {}).type || '')}" placeholder="Task"></label></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-bottom:10px">Signaux faibles — ${esc(a.teamInfo.boardName)}</h2>
+      <p class="muted small">Halo relit l'historique des photos du jour et vous prévient, dans « À faire », de ce qui s'installe sans bruit. Réglages propres à cette équipe.</p>
+      ${[['meteoJours', 'Sujet en brouillard ou en orage à chacun de ses derniers daily', [0, 2, 3, 4, 5, 7], n => n + ' jours de suite'],
+         ['membreJours', 'Membre en orage à chacune de ses dernières météos personnelles (vous seul le voyez)', [0, 2, 3, 4, 5, 7], n => n + ' jours de suite'],
+         ['objectifJours', 'Même objectif du jour repris, ou objectif de l’équipe échu', [0, 2, 3, 4, 5, 7], n => n + ' jours de suite'],
+         ['deriveSeuil', 'Reste à faire au-dessus de la trajectoire idéale du sprint de plus de', [0, 10, 15, 20, 25, 30, 40, 50], n => n + ' % des points']]
+        .map(([k, label, vals, fmt]) => `<label class="field"><span>${label}</span>
+        <select data-sg="${k}">${vals.map(n => `<option value="${n}" ${a.signalThresholds[k] === n ? 'selected' : ''}>${n ? fmt(n) : 'Ne pas signaler'}</option>`).join('')}</select></label>`).join('')}
     </div>
     ${postesCardShell()}
     ${sauvegardesCardShell()}
@@ -2274,6 +2288,8 @@ function renderSettings() {
       run(async () => { await api('DELETE', `/teams/${t.id}`); await load(); });
   }));
   $('#syncMin').addEventListener('change', e => run(async () => { await api('PUT', '/settings', { syncMinutes: Number(e.target.value) }); toast('Réglage enregistré.'); await load(); }));
+  document.querySelectorAll('[data-sg]').forEach(sel => sel.addEventListener('change', e => run(async () => { await api('PUT', '/signals', { [sel.dataset.sg]: Number(e.target.value) }); toast('Réglage enregistré.'); await load(); })));
+  ['actProject', 'actType'].forEach(id => $('#' + id)?.addEventListener('change', e => run(async () => { await api('PUT', '/actionjira', { [id === 'actProject' ? 'project' : 'type']: e.target.value }); toast('Réglage enregistré.'); await load(); })));
   $('#stallDays').addEventListener('change', e => run(async () => { await api('PUT', '/settings', { stallDays: Number(e.target.value) }); toast('Réglage enregistré.'); await load(); }));
   $$('[data-archive]').forEach(b => b.addEventListener('click', async () => {
     if (await confirmBox('Archiver le profil', 'Le jeton d\'API sera supprimé définitivement et la synchronisation arrêtée. L\'historique reste consultable.', 'Archiver', true))

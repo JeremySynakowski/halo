@@ -13,6 +13,7 @@ const L = require('./logic');
 const TDT = require('./tourdetable');
 const OBJ = require('./objectifs');
 const SUI = require('./suivi');
+const SIG = require('./signaux');
 const RET = require('./retro');
 const RQ = require('./retro-questions');
 const RF = require('./retro-formats');
@@ -101,6 +102,8 @@ class App {
     r('PUT', '/api/todo/{id}', this.updateTodo);
     r('DELETE', '/api/todo/{id}', this.deleteTodo);
     r('PUT', '/api/issuetypes', this.setIssueTypes);
+    r('PUT', '/api/signals', this.setSignals);
+    r('PUT', '/api/actionjira', this.setActionJira);
     r('POST', '/api/sync', this.sync);
     r('POST', '/api/subjects', this.createSubject);
     r('PUT', '/api/subjects/{id}', this.updateSubject);
@@ -131,6 +134,7 @@ class App {
     r('POST', '/api/sauvegardes/restore', this.restoreBackup);
     r('POST', '/api/actions', this.createAction);
     r('PUT', '/api/actions/{id}', this.updateAction);
+    r('POST', '/api/actions/{id}/ticket', this.createActionTicket);
     r('DELETE', '/api/actions/{id}', this.deleteAction);
     r('POST', '/api/impediments', this.createImpediment);
     r('PUT', '/api/impediments/{id}', this.updateImpediment);
@@ -222,7 +226,7 @@ class App {
     } catch (e) {
       if (e instanceof HttpError) return this.json(res, e.status, { error: e.message });
       if (e instanceof V.LiveError) return this.json(res, e.status, { error: e.message });
-      if (e instanceof SUI.InvalidInput || e instanceof SyncError || e instanceof BackupError) return this.json(res, 400, { error: e.message });
+      if (e instanceof SUI.InvalidInput || e instanceof SIG.InvalidInput || e instanceof SyncError || e instanceof BackupError) return this.json(res, 400, { error: e.message });
       console.error(e);
       this.json(res, 500, { error: 'Erreur interne : ' + e.message });
     }
@@ -402,7 +406,7 @@ class App {
       .map(name => ({ name, count: typeCount[name], shown: L.shownType({ jiraKey: 'x', jiraType: name }, t) }));
 
     out.active = {
-      prevWeather, moveRef, velocity: t.velocity || null, sprintVelocities: t.sprintVelocities || {}, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
+      prevWeather, moveRef, velocity: t.velocity || null, sprintVelocities: t.sprintVelocities || {}, burndown: L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today), epicProgress: t.epicProgress || {}, epicScopeStart: epicScopeStart(t), signals: SIG.compute(t, today), signalThresholds: SIG.seuils(t), actionJira: { project: t.actionProject || '', type: t.actionIssueType || '' }, client: this.summarize(c), teamInfo: this.summarizeTeam(t), sprint: t.sprint || null,
       lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync, subjects, issueTypes, typesCustom: (t.issueTypes || []).length > 0,
       members: t.members || [], objectives: this.objectivesView(t, prev), actions: t.actions || [], impediments: this.impedimentsView(t, today), daily: t.daily, team: L.teamStats(t), photos, photoToday: photoOn(t, today) >= 0, photoTodayId: photoOn(t, today) >= 0 ? t.photos[photoOn(t, today)].id : '', warnings,
     };
@@ -604,6 +608,14 @@ class App {
     return { ok: true };
   }
 
+  // Seuils des signaux faibles, propres à l'équipe active (0 = ne pas signaler).
+  setSignals({ body }) {
+    const { t } = this.ctx();
+    SIG.setSeuils(t, body);
+    this.save();
+    return { ok: true, thresholds: SIG.seuils(t) };
+  }
+
   setIssueTypes({ body }) {
     const { t } = this.ctx();
     t.issueTypes = (body.types || []).map(trim).filter(Boolean);
@@ -698,6 +710,14 @@ class App {
         epicProgress[key] = { done: p.done, total: p.total, dueDate, forecast, pace, delay, risk: L.epicRisk(p, dueDate, today, forecast), onTime: L.epicOnTime(p, dueDate, today, forecast) };
       } catch (e) { console.error(`avancement de l'epic ${key} indisponible :`, e.message); }
     }
+    // Tickets rattachés aux actions de rétro encore ouvertes : un ticket terminé ferme l'action. Facultatif, un échec ne bloque rien.
+    const ticketStates = {};
+    if (!err) {
+      const keys = [...new Set(((team(this.st.client(cid), tid) || {}).actions || []).filter(x => x.status === 'open' && x.key).map(x => x.key))];
+      for (const key of keys) {
+        try { ticketStates[key] = await j.issueState(key, signal); } catch (e) { console.error(`ticket ${key} d'une action indisponible :`, e.message); }
+      }
+    }
     const t2 = team(this.st.client(cid), tid);
     if (!t2) throw bad('Équipe supprimée pendant la synchronisation.');
     if (err) {
@@ -707,6 +727,8 @@ class App {
     }
     const before = new Set((t2.subjects || []).filter(s => s.status === 'hors_sprint').map(s => s.jiraKey));
     const missing = L.applySync(t2, this.st.client(cid).jiraUrl, sprint, issues);
+    const today2 = L.dateStr(new Date());
+    for (const x of t2.actions || []) if (x.status === 'open' && x.key && ticketStates[x.key]) SUI.applyTicketState(x, ticketStates[x.key], today2);
     t2.epicProgress = { ...(t2.epicProgress || {}), ...epicProgress };
     t2.sprintVelocities = { ...(t2.sprintVelocities || {}), ...sprintPoints };
     if (velocity) t2.velocity = velocity; // affichée avec le burndown
@@ -1063,6 +1085,45 @@ class App {
     const a = SUI.updateAction(this.actionItem(t, params.id), body, L.dateStr(new Date()));
     this.save();
     return a;
+  }
+
+  // Crée dans Jira le ticket d'une action ouverte et l'y rattache. Action explicite du Scrum Master (jamais automatique).
+  async createActionTicket({ params }) {
+    const { c, t } = this.ctx();
+    const a = this.actionItem(t, params.id);
+    if (a.key) throw bad(`Cette action est déjà rattachée au ticket ${a.key}.`);
+    if (a.status !== 'open') throw bad('Rouvrez l\'action avant de créer un ticket.');
+    if (c.archived) throw bad('Ce client est archivé : aucun ticket ne peut être créé.');
+    const j = this.credentials(c.id);
+    let state = {}, key;
+    try {
+      const project = trim(t.actionProject) || await j.boardProject(t.boardId);
+      if (!project) throw bad('Indiquez le projet Jira des actions dans les Paramètres (Halo n\'a pas pu le déduire du board).');
+      key = await j.createIssue({ project, type: trim(t.actionIssueType) || 'Task', ...SUI.ticketRequest(a, { teamName: t.boardName }) }, AbortSignal.timeout(30000));
+      try { state = await j.issueState(key, AbortSignal.timeout(10000)); } catch (e) { /* le ticket existe : son libellé sera relu à la prochaine synchronisation */ }
+    } catch (e) { throw e instanceof HttpError ? e : bad(e.message); }
+    const t2 = team(this.st.client(c.id), t.id), a2 = t2 && (t2.actions || []).find(x => x.id === a.id);
+    if (!a2) throw bad(`Le ticket ${key} a été créé, mais l'action a disparu pendant l'opération.`);
+    SUI.linkTicket(a2, key, state);
+    this.save();
+    return a2;
+  }
+
+  // Réglages Jira des actions de l'équipe active : projet des tickets créés et type de ticket (vide = valeurs par défaut).
+  setActionJira({ body }) {
+    const { t } = this.ctx();
+    if (body.project !== undefined) {
+      const p = trim(body.project).toUpperCase();
+      if (p && !/^[A-Z][A-Z0-9_]*$/.test(p)) throw bad('Clé de projet invalide : indiquez par exemple PAY.');
+      t.actionProject = p;
+    }
+    if (body.type !== undefined) {
+      const ty = trim(body.type);
+      if (ty.length > 60) throw bad('Type de ticket trop long.');
+      t.actionIssueType = ty;
+    }
+    this.save();
+    return { ok: true, project: t.actionProject || '', type: t.actionIssueType || '' };
   }
 
   deleteAction({ params }) {

@@ -79,8 +79,20 @@ Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Daily**, *
 
 - **Impediments** (Daily → Impediments) : notez chaque obstacle avec son responsable, un ticket Jira facultatif et sa date d'ouverture. Son âge s'affiche en jours ouvrés et passe en rouge dès 3 jours. Cliquez sur **Levé** quand il est résolu (vous pouvez noter comment), ou sur **Rouvrir** si le problème revient. Les impediments ouverts apparaissent sur l'Accueil et dans « À faire ».
 - **Actions de rétro** (Rétrospective) : une seule carte en tête de la page regroupe tout. **En cours** : les actions décidées jusqu'au sprint affiché (responsable, échéance ; en consultant un ancien sprint, vous ne voyez pas les actions décidées après lui), qui restent ouvertes sprint après sprint jusqu'à ce que vous les marquiez **Faite** ou **Abandonner**. Dessous, le formulaire pour ajouter les actions décidées avec l'équipe, puis **Réalisées** : les actions terminées, figées (seul **Rouvrir** est possible). Les actions ouvertes figurent aussi dans « À faire » et, avec leur échéance, dans les prochaines échéances de l'Accueil.
+- **Actions et tickets Jira** : sur une action en cours, **Ticket Jira** crée le ticket dans Jira (après confirmation), avec le libellé de l'action, son responsable et son échéance dans la description, et les étiquettes `halo` et `retro`. **Rattacher** relie plutôt un ticket existant par sa clé. La clé et le statut Jira s'affichent ensuite à côté de l'action. Quand le ticket est **terminé dans Jira**, l'action passe à **Faite** à la synchronisation suivante (« fermée par Jira »). Si vous la rouvrez à la main, Halo ne la referme pas tant que le ticket n'a pas été rouvert puis terminé de nouveau. Par défaut, le ticket est un « Task » du projet du board ; le projet et le type se règlent dans **Paramètres → Synchronisation Jira**. Votre compte Jira doit avoir le droit « Créer des tickets » dans ce projet : c'est la seule écriture de Halo dans Jira, et elle n'est jamais automatique.
 - **Sur le tableau du Daily**, deux cartes rappellent ce qui est ouvert : **Impediments ouverts** (le plus ancien d'abord, âge en rouge dès 3 jours) et **Actions de rétrospective en cours**. On peut y cliquer sur **Levé** ou **Faite** sans quitter le tableau. Elles restent visibles en mode présentation (sans les boutons) et disparaissent quand il n'y a plus rien d'ouvert.
 - Ces données sont enregistrées par équipe dans `meteo-equipe-donnees` et reprises dans l'export JSON de l'historique.
+
+### Signaux faibles
+
+En plus de ses rappels (photo du jour, tour de table, tickets qui n'avancent plus, impediments…), « À faire » signale ce que l'historique des photos du jour révèle :
+
+- **Sujet en brouillard ou en orage** à chacun de ses derniers daily (3 jours de suite par défaut) ;
+- **Membre en orage** à chacune de ses dernières météos personnelles (3 jours par défaut). Ce signal n'apparaît que dans « À faire » : jamais dans la photo du jour, la synthèse, les exports ni le mode Présentation ;
+- **Objectif du jour** repris à l'identique plusieurs jours de suite, et **objectif de l'équipe échu** sans être atteint ni marqué manqué ;
+- **Dérive du sprint** : le reste à faire dépasse la trajectoire idéale du burndown de plus de 25 % des points du sprint (à partir du 3ᵉ jour ouvré, si les tickets sont estimés).
+
+Les seuils se règlent **par équipe** dans **Paramètres → Signaux faibles** (« Ne pas signaler » désactive un signal). « C'est fait » ou « Plus tard » masquent un signal ; il revient si d'autres sujets ou membres sont concernés.
 
 ### Animer la rétrospective
 
