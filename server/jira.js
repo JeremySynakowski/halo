@@ -71,6 +71,19 @@ function toIssue(is, pointsField) {
   };
 }
 
+// Erreur de lecture : reprend l'explication de Jira quand il en donne une (« The board does not support sprints », par exemple).
+async function readError(resp) {
+  let detail = '';
+  try {
+    const j = await resp.json();
+    detail = [...(j.errorMessages || []), ...Object.values(j.errors || {})].filter(x => typeof x === 'string' && x).join(' ; ').slice(0, 300);
+  } catch (e) { /* corps absent ou illisible */ }
+  if (/does not support sprints|ne prend pas en charge les sprints/i.test(detail)) {
+    return new JiraError("Ce board n'utilise pas les sprints (board Kanban ou projet géré par l'équipe sans sprints) : Halo suit les sprints d'un board Scrum.", resp.status);
+  }
+  return new JiraError(`Erreur Jira (HTTP ${resp.status})${detail ? ` : ${detail}` : ''}.`, resp.status);
+}
+
 // Message lisible d'un refus de Jira à une écriture (le détail des champs refusés est repris tel que Jira le donne).
 async function writeError(resp) {
   let detail = '';
@@ -136,7 +149,7 @@ class JiraClient {
         case resp.status === 429:
           throw new JiraError('Jira limite le nombre de requêtes ; réessayez dans quelques instants.', 429);
         case resp.status >= 300:
-          throw new JiraError(`Erreur Jira (HTTP ${resp.status}).`, resp.status);
+          throw await readError(resp);
       }
       try {
         return await resp.json();
