@@ -78,7 +78,8 @@ async function readError(resp) {
     const j = await resp.json();
     detail = [...(j.errorMessages || []), ...Object.values(j.errors || {})].filter(x => typeof x === 'string' && x).join(' ; ').slice(0, 300);
   } catch (e) { /* corps absent ou illisible */ }
-  if (/does not support sprints|ne prend pas en charge les sprints/i.test(detail)) {
+  // Formulations anglaise et française (« La tableau ne prend pas les sprints en charge »), selon la langue de l'instance.
+  if (/sprint/i.test(detail) && /support|en charge/i.test(detail)) {
     return new JiraError("Ce board n'utilise pas les sprints (board Kanban ou projet géré par l'équipe sans sprints) : Halo suit les sprints d'un board Scrum.", resp.status);
   }
   return new JiraError(`Erreur Jira (HTTP ${resp.status})${detail ? ` : ${detail}` : ''}.`, resp.status);
