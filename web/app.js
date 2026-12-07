@@ -2245,7 +2245,7 @@ function renderSettings() {
     <div class="card">
       <h2 style="margin-bottom:10px">Signaux faibles — ${esc(a.teamInfo.boardName)}</h2>
       <p class="muted small">Halo relit l'historique des photos du jour et vous prévient, dans « À faire », de ce qui s'installe sans bruit. Réglages propres à cette équipe.</p>
-      ${[['meteoJours', 'Sujet en brouillard ou en orage à chacun de ses derniers daily', [0, 2, 3, 4, 5, 7], n => n + ' jours de suite'],
+      ${!a.signalThresholds ? '<p class="banner">Le serveur de Halo est d’une version antérieure : quittez Halo (⏻) puis relancez-le pour régler les signaux.</p>' : [['meteoJours', 'Sujet en brouillard ou en orage à chacun de ses derniers daily', [0, 2, 3, 4, 5, 7], n => n + ' jours de suite'],
          ['membreJours', 'Membre en orage à chacune de ses dernières météos personnelles (vous seul le voyez)', [0, 2, 3, 4, 5, 7], n => n + ' jours de suite'],
          ['objectifJours', 'Même objectif du jour repris, ou objectif de l’équipe échu', [0, 2, 3, 4, 5, 7], n => n + ' jours de suite'],
          ['deriveSeuil', 'Reste à faire au-dessus de la trajectoire idéale du sprint de plus de', [0, 10, 15, 20, 25, 30, 40, 50], n => n + ' % des points']]
