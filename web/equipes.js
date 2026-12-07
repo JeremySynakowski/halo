@@ -15,7 +15,7 @@ function eqCardHTML(x) {
   const sprintHTML = !sp ? '<p class="muted small">Aucun sprint actif.</p>' : `
     <div class="eq-line"><b>${esc(sp.name)}</b> <span class="muted small">· ${sp.over ? (sp.kanban ? 'terminée' : 'terminé') : sp.daysLeft === 0 ? 'dernier jour' : `${eqPlural(sp.daysLeft, 'jour ouvré restant', 'jours ouvrés restants')}`}</span></div>
     <div class="eq-bar" role="img" aria-label="${sp.ticketsDone} tickets terminés sur ${sp.tickets}"><span style="width:${pct}%"></span></div>
-    <div class="muted small">${sp.ticketsDone} / ${eqPlural(sp.tickets, 'ticket terminé', 'tickets terminés')}${sp.points ? ` · ${sp.points.remaining} pts restants sur ${sp.points.total}` : ''}</div>
+    <div class="muted small">${sp.ticketsDone} / ${eqPlural(sp.tickets, 'ticket terminé', 'tickets terminés')}${sp.points ? ` · ${sp.points.remaining} pts restants sur ${sp.points.total}` : ''}${sp.throughput ? ` · débit habituel ${String(sp.throughput.avg).replace('.', ',')} / semaine` : ''}</div>
     ${sg.derive != null ? `<div class="chip late" style="margin-top:4px">${ico('warn')}Dérive : ${sg.derive} % au-dessus de la trajectoire</div>` : ''}`;
   const suivi = [
     su.impediments ? `<span class="${su.staleImpediments ? 'eq-warn' : ''}">${eqPlural(su.impediments, 'impediment ouvert', 'impediments ouverts')}${su.staleImpediments ? `, dont ${su.staleImpediments} ancien${su.staleImpediments > 1 ? 's' : ''}` : ''}</span>` : '',

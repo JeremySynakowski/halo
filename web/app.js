@@ -649,6 +649,7 @@ function renderBoard() {
         : `<p class="muted" style="margin:8px 0 0">${S.state.weekend ? 'Pas de photo le week-end.' : 'Pas encore prise : cliquez sur « Photo du jour » à la fin du daily.'}</p>`}</div>
     </div>
     ${a.burndown ? `<div class="card" style="margin-bottom:16px"><h3>Burndown du sprint</h3>${burndownHTML(a.burndown, a.velocity)}</div>` : ''}
+    ${a.throughput ? `<div class="card" style="margin-bottom:16px"><h3>Débit de l'équipe</h3>${throughputHTML(a.throughput)}</div>` : ''}
     ${boardFollowHTML(a, today)}
     <div class="card">
       <div class="row" style="margin-bottom:10px">
@@ -1548,6 +1549,7 @@ function syntheseHTML(p) {
         ${ch.first ? '<p>Première photo : pas encore de comparaison.</p>' : items.length ? `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>` : '<p>Aucun changement.</p>'}</div>
     </div>
     ${p.burndown ? `<div class="s-card" style="margin-bottom:14px"><h3>Burndown du sprint</h3>${burndownHTML(p.burndown, p.velocity, true)}</div>` : ''}
+    ${p.throughput ? `<div class="s-card" style="margin-bottom:14px"><h3>Débit de l'équipe</h3>${throughputHTML(p.throughput, true)}</div>` : ''}
     ${(p.objectives || []).length ? `<div class="s-card objs"><h3>Objectifs</h3><table>
       <thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th class="evo-col">Évolution</th></tr></thead>
       <tbody>${synthObjectivesHTML(p)}</tbody></table></div>` : ''}
@@ -1800,7 +1802,7 @@ function teamTrendSVG(avgs, light) {
 
 // Burndown du sprint en cours : points restants jour après jour contre la droite idéale, et vélocité de l'équipe.
 function burndownHTML(b, v, light) {
-  if (!b) return isKanban() ? '<p class="muted small">Pas de burndown pour une équipe suivie en Kanban.</p>'
+  if (!b) return isKanban() ? '<p class="muted small">Pas de burndown pour une équipe suivie en Kanban : voir le débit de l’équipe.</p>'
     : '<p class="muted small">Le burndown apparaîtra dès que les tickets du sprint ont une estimation en story points (synchronisation Jira).</p>';
   // La photo est toujours claire (aperçu, plein écran, PDF) : palette fixe, sinon couleurs du thème.
   const css = getComputedStyle(document.documentElement);
@@ -1828,6 +1830,37 @@ function burndownHTML(b, v, light) {
       <path d="${path(real)}" fill="none" stroke="${accent}" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>
     <p class="small" style="margin:6px 0 0">${b.remaining} point(s) restant(s) sur ${b.total} · ${verdict}${b.unestimated ? ` <span class="muted">· ${b.unestimated} ticket(s) sans estimation, non comptés</span>` : ''}</p>
     <p class="small" style="margin:2px 0 0">${vel} <span class="muted">· <span class="bd-key ideal"></span> idéal <span class="bd-key real"></span> réel</span></p></div>`;
+}
+
+// Débit d'une équipe Kanban (à la place du burndown) : tickets terminés par semaine sur les dernières semaines, semaines
+// de la période en couleur, moyenne des semaines complètes en pointillé, et projection à la fin de la période.
+function throughputHTML(tp, light) {
+  if (!tp) return '<p class="muted small">Le débit apparaîtra après la prochaine synchronisation Jira.</p>';
+  const css = getComputedStyle(document.documentElement);
+  const [accent, border, muted] = Array.isArray(light) ? light : light ? ['#2f5bd8', '#d5dbe6', '#4a5568', '#ffffff'] : ['--accent', '--line', '--muted', '--panel'].map(k => css.getPropertyValue(k).trim());
+  const f = n => String(n).replace('.', ',');
+  const Wd = 640, H = 170, L = 30, R = 12, T = 16, B = 24, n = tp.weeks.length;
+  const max = Math.max(4, ...tp.weeks.map(w => w.count), Math.ceil(tp.avg));
+  const slot = (Wd - L - R) / n, bw = Math.min(44, slot * 0.62);
+  const y = v => T + ((max - v) * (H - T - B)) / max;
+  const ticks = [...new Set([0, Math.round(max / 2), max])];
+  const grid = ticks.map(v => `<line x1="${L}" x2="${Wd - R}" y1="${y(v)}" y2="${y(v)}" stroke="${border}" stroke-width="1"/>
+    <text x="${L - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="${muted}">${v}</text>`).join('');
+  const bars = tp.weeks.map((w, i) => {
+    const cx = L + slot * (i + 0.5), top = y(w.count);
+    return `<g class="pt"><rect x="${(cx - bw / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, y(0) - top).toFixed(1)}" rx="3"
+        fill="${w.inPeriod ? accent : muted}" fill-opacity="${w.inPeriod ? (w.current ? 0.55 : 1) : 0.35}"/>
+      ${w.count ? `<text x="${cx.toFixed(1)}" y="${(top - 4).toFixed(1)}" text-anchor="middle" font-size="11" fill="${muted}">${w.count}</text>` : ''}
+      <text x="${cx.toFixed(1)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="${muted}">${fmtShort(w.start)}</text>
+      <title>Semaine du ${fmtDate(w.start)} : ${w.count} ticket(s) terminé(s)${w.current ? ' (semaine en cours)' : ''}</title></g>`;
+  }).join('');
+  const avgLine = `<line x1="${L}" x2="${Wd - R}" y1="${y(tp.avg).toFixed(1)}" y2="${y(tp.avg).toFixed(1)}" stroke="${muted}" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+  const habit = `Rythme habituel : <b>${f(tp.avg)} ticket(s) par semaine</b> <span class="muted">(de ${tp.low} à ${tp.high} sur les ${tp.sample} semaines précédentes)</span>`;
+  const proj = tp.expected != null && tp.daysLeft ? ` · à ce rythme, <b>environ ${tp.expected}</b> d'ici la fin de la période` : '';
+  return `<div class="burndown"><svg viewBox="0 0 ${Wd} ${H}" class="trend" role="img" aria-label="Débit de l'équipe : tickets terminés par semaine">${grid}${bars}${avgLine}</svg>
+    <p class="small" style="margin:6px 0 0"><b>${tp.periodDone} ticket(s) terminé(s)</b> pendant la période${proj}</p>
+    <p class="small" style="margin:2px 0 0">${habit} <span class="muted">· <span class="bd-key tp"></span> semaines de la période <span class="bd-key ideal"></span> moyenne</span></p>
+    <p class="muted small" style="margin:2px 0 0">Tickets passés à « Terminé » dans Jira, sous-tâches non comptées. Semaine en cours en clair.</p></div>`;
 }
 
 // Lecture de la rétro par epic : météo à la dernière photo, tickets terminés, jours passés en brouillard ou orage.
@@ -2009,6 +2042,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
     </div>
     <div class="rt-two">
       ${isCurrentSprint && !isKanban() ? `<div class="card"><h3>Burndown du sprint</h3>${burndownHTML(active().burndown, active().velocity)}</div>` : ''}
+      ${isCurrentSprint && isKanban() ? `<div class="card"><h3>Débit de l'équipe</h3>${throughputHTML(active().throughput)}</div>` : ''}
       <div class="card"><h3>Météo moyenne de l'équipe, jour après jour</h3>${teamTrendSVG(st.avgs)}</div></div>
     <div class="rt-two">
       <div class="card"><h3>Sujets passés par le brouillard ou l'orage</h3>
@@ -2219,7 +2253,7 @@ function renderSettings() {
       ${kb ? `<div class="row" style="margin-top:8px"><label class="field" style="margin:0"><span>Durée d'une période</span>
           <select id="kbWeeks">${[1, 2, 3, 4, 6].map(n => `<option value="${n}" ${kb.weeks === n ? 'selected' : ''}>${n} semaine${n > 1 ? 's' : ''}</option>`).join('')}</select></label>
         <label class="field" style="margin:0"><span>Début de la première période</span><input type="date" id="kbStart" value="${esc(kb.start)}"></label></div>` : ''}
-      <p class="muted small">${kb ? 'Le tableau montre tous les tickets non terminés du board, backlog compris, et ceux terminés pendant la période. Chaque période range les photos, les rétrospectives et les tendances comme un sprint. Pas de burndown ni de vélocité.'
+      <p class="muted small">${kb ? 'Le tableau montre tous les tickets non terminés du board, backlog compris, et ceux terminés pendant la période. Chaque période range les photos, les rétrospectives et les tendances comme un sprint. À la place du burndown et de la vélocité : le débit (tickets terminés par semaine).'
         : 'Pour un board Kanban ou un projet sans sprints. Un board sans sprints est reconnu tout seul à la synchronisation.'}</p>
     </div>
     <div class="card">

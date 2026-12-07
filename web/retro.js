@@ -550,7 +550,13 @@ function rsSlide(kind, ctx = RS.ctx, light = false) {
     return { tiles, burn, cmp: cmp ? `<div style="margin-top:12px">${cmp}</div>` : '' };
   };
   // Dans l'animation tout tient sur un écran défilant ; dans un support, chaque partie a sa page (kinds « points » et « velocity »).
-  const pointsBlock = () => { const p = pointsParts(); return p ? p.tiles + p.burn + p.cmp : ''; };
+  // Équipe Kanban : le débit tient lieu de story points, burndown et vélocité (période affichée seulement).
+  const flow = () => (isCurrentSprint ? throughputHTML(active().throughput, light) : none('Le débit n’est disponible que pour la période en cours.'));
+  const pointsBlock = () => {
+    if (isKanban()) return isCurrentSprint && active().throughput ? `<div class="card" style="margin-top:12px"><h3>Débit de l’équipe</h3>${flow()}</div>` : '';
+    const p = pointsParts(); return p ? p.tiles + p.burn + p.cmp : '';
+  };
+  if (kind === 'throughput' || (isKanban() && kind === 'burndown')) return flow();
   if (kind === 'points') { const p = pointsParts(); return p ? p.tiles + p.burn : none('Les story points ne sont pas disponibles pour ce sprint (synchronisation Jira).'); }
   if (kind === 'velocity') { const p = pointsParts(); return p && p.cmp ? p.cmp : none('Pas assez de sprints précédents avec une vélocité enregistrée.'); }
   if (kind === 'stats') {

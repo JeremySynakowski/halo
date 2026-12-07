@@ -342,6 +342,28 @@ class JiraClient {
     return all.filter(is => (isSub(is) ? (listed.has(is.parent) ? kept.has(is.parent) : keep(is)) : kept.has(is.key)));
   }
 
+  // Tickets d'un board terminés entre deux dates (AAAA-MM-JJ, `to` vide = jusqu'à aujourd'hui), hors sous-tâches et
+  // epics : base du débit d'une équipe Kanban. Lecture légère (ni changelog ni sous-tâches) ; date de clôture vérifiée ici.
+  async boardDone(board, from, to, signal) {
+    const out = [];
+    for (let start = 0; start < 3000;) {
+      const q = new URLSearchParams({ jql: `statusCategory = Done AND updated >= "${from}"`, fields: 'issuetype,status,resolutiondate,statuscategorychangedate',
+        maxResults: '100', startAt: String(start) });
+      const page = await this.get(`/rest/agile/1.0/board/${board}/issue?${q}`, signal);
+      const issues = page.issues || [];
+      for (const is of issues) {
+        const f = is.fields || {}, type = f.issuetype || {};
+        if (type.subtask || /sous[- ]?t[âa]che|sub[- ]?task/i.test(type.name || '') || type.hierarchyLevel === 1 || /^(epic|épopée|epopee)$/i.test(type.name || '')) continue;
+        if (!(f.status && f.status.statusCategory && f.status.statusCategory.key === 'done')) continue;
+        const closedAt = dateOnly(f.resolutiondate || f.statuscategorychangedate || '');
+        if (closedAt && closedAt >= from && (!to || closedAt <= to)) out.push({ key: is.key, closedAt });
+      }
+      start += issues.length;
+      if (issues.length === 0 || start >= (page.total || 0)) break;
+    }
+    return out;
+  }
+
   async issuesOf(path, jql, signal) {
     const out = [];
     const pf = await this.pointsField(signal);
