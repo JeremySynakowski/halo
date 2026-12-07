@@ -1,13 +1,14 @@
 {
   "name": "meteo-equipe",
-  "version": "2.15.0",
+  "version": "2.15.1",
   "private": true,
   "description": "Météo d'équipe pour le Scrum Master : météo des sujets du sprint Jira, tour de table et photo du jour.",
   "scripts": {
     "start": "node server/main.js",
     "test": "node --test server/test/*.test.js",
     "package": "bash scripts/package.sh",
-    "e2e": "npm --prefix e2e install --no-audit --no-fund && npm --prefix e2e test"
+    "e2e": "npm --prefix e2e install --no-audit --no-fund && npm --prefix e2e test",
+    "lint": "npm --prefix lint ci --no-audit --no-fund && npm --prefix lint run lint"
   },
   "engines": {
     "node": ">=22.15"

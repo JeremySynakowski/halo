@@ -77,7 +77,7 @@ async function main() {
     // donnees.json illisible : reprise de la dernière sauvegarde valide (l'ancien fichier est gardé à côté).
     log('ERREUR donnees.json illisible :', e.message);
     const name = backups.recover();
-    if (!name) throw new Error(`donnees.json est illisible (${e.message}) et aucune sauvegarde valide n'existe dans « sauvegardes ».`);
+    if (!name) throw new Error(`donnees.json est illisible (${e.message}) et aucune sauvegarde valide n'existe dans « sauvegardes ».`, { cause: e });
     log(`données reprises depuis la sauvegarde ${name} ; le fichier illisible est gardé sous le nom donnees.corrompu-…json`);
     store = Store.load(dataFile);
   }

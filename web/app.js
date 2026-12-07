@@ -34,7 +34,6 @@ const ICONS = {
   team: '<circle cx="6" cy="5.5" r="2.2"/><path d="M1.8 13c.3-2.4 2-3.8 4.2-3.8s3.9 1.4 4.2 3.8"/><path d="M10.6 3.6a2.2 2.2 0 0 1 0 3.8M12 9.5c1.3.5 2.1 1.7 2.3 3.5"/>',
   download: '<path d="M8 2v8.5M4.5 7 8 10.5 11.5 7"/><path d="M2.5 13.5h11"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
-  bell: '<path d="M3.5 11.5h9l-1.2-1.6V6.8a3.3 3.3 0 0 0-6.6 0v3.1z"/><path d="M6.6 13.5h2.8"/>',
   arrow: '<path d="M3 8h10M9 4l4 4-4 4"/>',
   x: '<path d="M4 4l8 8M12 4l-8 8"/>',
   tag: '<path d="M2 2h6.2l6 6-6.2 6.2-6-6z"/><path d="M5.2 5.2v.1"/>',
@@ -284,10 +283,6 @@ function render() {
   const a = active();
   if (!a) return renderNoTeam();
   const c = a.client;
-  const sprint = a.sprint;
-  const ti = a.teamInfo;
-  const clients = S.state.clients || [];
-  const auto = ti.selectedSprintId === 0;
   $('#app').innerHTML = `
   <header class="top">
     <span class="brand brandline"><img class="logo" src="logo.svg" alt=""> Halo</span>

@@ -219,9 +219,12 @@ Vous utilisez Halo sur plusieurs postes (bureau, portable) ? Halo peut recopier 
 
 Prérequis : Node.js 22.15+ (aucune dépendance npm).
 
+À chaque PR, GitHub Actions lance `npm test` (Node 22.15 et 24) et `npm run lint` (`.github/workflows/ci.yml`).
+
 - `npm start` : lance le serveur depuis les sources.
 - `npm test` : tests unitaires des règles métier, plus un parcours complet sur un vrai serveur Halo et un faux Jira local (`server/test/parcours.test.js`).
 - `npm run e2e` : même parcours dans un vrai navigateur (profil client, météo, photo du jour et exports PDF/PNG, tendances, sauvegardes). Installe Playwright dans `e2e/` (hors du paquet livré) et utilise Edge ou Chrome du poste ; sinon `HALO_E2E_BROWSER=chemin\vers\navigateur.exe`. `HALO_E2E_SHOW=1` affiche la fenêtre.
+- `npm run lint` : analyse statique avec ESLint (erreurs probables seulement, pas le style). Installe ESLint dans `lint/` (hors du paquet livré).
 - `npm run package` : construit `dist/Halo/` et **`dist/Halo.zip`**, le paquet à distribuer (télécharge `node.exe` officiel pour Windows et vérifie son empreinte SHA-256 ; nécessite bash, curl et python3, par exemple sous WSL).
 
 Variables utiles : `METEO_DATA_DIR` (dossier de données), `METEO_NO_BROWSER=1` (ne pas ouvrir le navigateur).

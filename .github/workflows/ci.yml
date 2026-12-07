@@ -29,3 +29,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+
+  lint:
+    name: Analyse statique (ESLint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm run lint

@@ -1,5 +1,5 @@
-METEO EQUIPE
-============
+HALO
+====
 
 Lancement : double-cliquer sur "Lancer Halo.bat".
 L'outil s'ouvre dans votre navigateur. Une fenetre "Halo" reste
