@@ -20,7 +20,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const crypto = require('node:crypto');
-const L = require('./logic');
 
 const FILE_NAME = 'halo-synchro.json';
 const FILE_VERSION = 1;   // format du fichier ; un fichier plus récent n'est ni lu ni écrasé par un Halo plus ancien
@@ -208,7 +207,7 @@ function buildFile(part, parentRev, device) {
 // Fichier de synchronisation valide, ou null.
 function parseFile(text) {
   let f;
-  try { f = JSON.parse(String(text).replace(/^﻿/, '')); } catch (e) { return null; }
+  try { f = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch (e) { return null; }
   if (!f || f.app !== 'halo' || f.kind !== 'synchro' || !/^[A-Za-z0-9-]{1,64}$/.test(String(f.rev)) || !f.state || typeof f.state !== 'object' || Array.isArray(f.state)) return null;
   return f;
 }

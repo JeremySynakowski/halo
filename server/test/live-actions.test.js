@@ -157,7 +157,7 @@ test('des jetons hérités d\u2019Object sont refusés (401) et ne touchent ni l
 });
 
 test('un participant qui revient (même prénom, session rouverte) garde ses voix et ses post-its', () => {
-  const { s, team, ids, a, b } = setup();
+  const { s, team, ids, a } = setup();
   V.setLiveStep(s, ids.coll);
   const n = A.participantAddNote(s, a, { text: 'à moi' });
   V.setRevealed(s, ids.coll, true); V.setVoteOpen(s, ids.coll, true); V.setLiveStep(s, ids.vote);
