@@ -275,6 +275,8 @@ async function refresh() { await run(load); }
 
 // ---------- Structure générale ----------
 function active() { return S.state && S.state.active; }
+// Équipe suivie en Kanban (board sans sprints) : périodes de N semaines à la place des sprints.
+const isKanban = () => !!(active() && active().teamInfo && active().teamInfo.kanban);
 const openImpediments = a => (a.impediments || []).filter(x => !x.resolvedAt).length;
 
 function render() {
@@ -388,16 +390,16 @@ async function fillSprints(ti, sprint) {
   }
   const sel = $('#sprintSel');
   if (!sel) return;
-  const label = { active: 'en cours', future: 'à venir', closed: 'terminé' };
+  const kb = !!ti.kanban, label = kb ? { active: 'en cours', future: 'à venir', closed: 'terminée' } : { active: 'en cours', future: 'à venir', closed: 'terminé' };
   const opts = list.map(x => `<option value="${x.id}" ${ti.selectedSprintId === x.id ? 'selected' : ''}>${esc(x.name)} — ${label[x.state] || x.state}${x.start ? ' (' + fmtShort(x.start) + ' → ' + fmtShort(x.end) + ')' : ''}</option>`).join('');
-  sel.innerHTML = `<option value="0" ${ti.selectedSprintId === 0 ? 'selected' : ''}>Sprint actif (auto)${ti.selectedSprintId === 0 && sprint ? ' : ' + esc(sprint.name) : ''}</option>${opts}`;
+  sel.innerHTML = `<option value="0" ${ti.selectedSprintId === 0 ? 'selected' : ''}>${kb ? 'Période en cours (auto)' : 'Sprint actif (auto)'}${ti.selectedSprintId === 0 && sprint ? ' : ' + esc(sprint.name) : ''}</option>${opts}`;
 }
 
 function renderNoTeam() {
   const c = S.state.client;
   $('#app').innerHTML = `<div class="center"><div class="card" style="width:min(520px,100%)">
     <h2 class="brandline" style="margin-bottom:6px"><img class="logo" src="logo.svg" alt=""> ${esc(c.name)}</h2>
-    <p class="muted">Connecté au Jira du client. Choisissez maintenant l'équipe (board Scrum) à suivre.</p>
+    <p class="muted">Connecté au Jira du client. Choisissez maintenant l'équipe (board Scrum ou Kanban) à suivre.</p>
     ${(S.state.warnings || []).map(w => `<div class="banner">⚠️ ${esc(w)}</div>`).join('')}
     <div class="row"><button class="btn primary big" id="pickTeam">Choisir l'équipe</button>
     ${(S.state.clients || []).length > 1 ? '<button class="btn" id="otherClient">Changer de client</button>' : ''}</div>
@@ -411,7 +413,7 @@ function renderOnboarding() {
   $('#app').innerHTML = `<div class="center"><form class="card" id="cf" style="width:min(560px,100%)">
     <h2 class="brandline" style="margin-bottom:6px"><img class="logo" src="logo.svg" alt=""> ${has ? 'Choisir un client' : 'Premier client'}</h2>
     ${has ? `<div class="row" style="margin-bottom:16px">${S.state.clients.map(c => `<button type="button" class="btn" data-act="${c.id}">${esc(c.name)}</button>`).join('')}</div><h3 style="margin-bottom:10px">ou créer un nouveau client</h3>` :
-      '<p class="muted">Renseignez la connexion Jira du client. L\'outil testera la connexion puis vous proposera ses boards Scrum.</p>'}
+      '<p class="muted">Renseignez la connexion Jira du client. L\'outil testera la connexion puis vous proposera ses boards.</p>'}
     ${clientFormFields()}
     <button class="btn primary big" style="width:100%">Tester la connexion et continuer</button>
     ${has ? '' : '<p class="muted small" style="margin:14px 0 0;text-align:center">Vous utilisez déjà Halo sur un autre poste ? <button type="button" class="btn link" id="pcStart">Reprendre mes données depuis le dossier synchronisé</button></p>'}
@@ -435,13 +437,13 @@ function renderOnboarding() {
 }
 
 async function chooseBoard(clientId) {
-  const m = modal(`<h2>Choisir l'équipe</h2><p class="muted">⏳ Chargement des boards Scrum…</p>`);
+  const m = modal(`<h2>Choisir l'équipe</h2><p class="muted">⏳ Chargement des boards…</p>`);
   let boards;
   try { boards = await api('GET', `/clients/${clientId}/boards`); } catch (e) { m.close(); return toast(e.message, true); }
-  if (!boards.length) { m.close(); return toast('Aucun board Scrum accessible avec ce compte.', true); }
-  $('.modal', m.el).innerHTML = `<h2>Choisir l'équipe (board Scrum)</h2>
+  if (!boards.length) { m.close(); return toast('Aucun board accessible avec ce compte.', true); }
+  $('.modal', m.el).innerHTML = `<h2>Choisir l'équipe (board Jira)</h2>
     <label class="field"><span>Filtrer</span><input type="text" id="bf" placeholder="Nom du board…"></label>
-    <select id="bs" size="10" style="height:auto">${boards.map(b => `<option value="${b.id}">${esc(b.name)} (#${b.id})</option>`).join('')}</select>
+    <select id="bs" size="10" style="height:auto">${boards.map(b => `<option value="${b.id}">${esc(b.name)} (#${b.id})${b.type === 'kanban' ? ' · Kanban' : ''}</option>`).join('')}</select>
     <div class="actions"><button class="btn" data-close>Plus tard</button><button class="btn primary" id="bok">Suivre cette équipe</button></div>`;
   $$('[data-close]', m.el).forEach(b => b.addEventListener('click', m.close));
   const sel = $('#bs', m.el);
@@ -454,7 +456,7 @@ async function chooseBoard(clientId) {
   $('#bok', m.el).addEventListener('click', () => run(async () => {
     const b = boards.find(x => String(x.id) === sel.value);
     if (!b) return toast('Choisissez un board.', true);
-    await api('POST', `/clients/${clientId}/teams`, { boardId: b.id, boardName: b.name });
+    await api('POST', `/clients/${clientId}/teams`, { boardId: b.id, boardName: b.name, boardType: b.type || '' });
     m.close();
     S.historySprint = null;
     await load();
@@ -650,9 +652,9 @@ function renderBoard() {
     ${boardFollowHTML(a, today)}
     <div class="card">
       <div class="row" style="margin-bottom:10px">
-        <h2>Sujets du sprint</h2><span class="muted small">(${list.length})</span>
+        <h2>${isKanban() ? 'Tickets du board' : 'Sujets du sprint'}</h2><span class="muted small">(${list.length})</span>
         ${hidden ? `<button class="btn link small" id="typesBtn3" title="Types de tickets non affichés : cliquez pour les choisir">${hidden} ticket(s) masqué(s) : ${hiddenTypes.map(t => esc(t.name)).join(', ')}</button>` : ''}
-        ${out ? `<button class="btn link small" id="toggleOut" title="Tickets retirés du sprint dans Jira : ils restent dans l'historique">${S.showOut ? 'Masquer' : 'Afficher'} les ${out} ticket(s) sortis du sprint</button>` : ''}
+        ${out ? `<button class="btn link small" id="toggleOut" title="Tickets retirés du ${isKanban() ? 'board' : 'sprint'} dans Jira : ils restent dans l'historique">${S.showOut ? 'Masquer' : 'Afficher'} les ${out} ticket(s) sortis du ${isKanban() ? 'board' : 'sprint'}</button>` : ''}
         ${closed ? `<button class="btn link small" id="toggleClosed" title="Tickets au statut « Terminé(e) » ou « Ignoré » dans Jira">${S.showClosed ? 'Masquer' : 'Afficher'} les ${closed} ticket(s) terminé(s) ou ignoré(s) dans Jira</button>` : ''}
         <span class="spacer"></span>
         <select id="filter" style="width:auto" aria-label="Filtrer">
@@ -975,7 +977,7 @@ function subjectRow(s, a, today, child = false, kids = 0, folded = false, inEpic
         ${done ? (s.doneByParent ? '<span class="chip done" title="Considérée terminée car son ticket parent est terminé, même si elle est restée ouverte dans Jira">✓ Terminé (parent terminé)</span>' : doneChip(s.jiraStatus)) : ''}
         ${typeChip(s.jiraType)}
         ${s.jiraStatus ? `<span class="chip">${esc(s.jiraStatus)}</span>` : ''}
-        ${s.status === 'hors_sprint' ? '<span class="chip out">↪ Sorti du sprint</span>' : ''}
+        ${s.status === 'hors_sprint' ? `<span class="chip out">↪ Sorti du ${isKanban() ? 'board' : 'sprint'}</span>` : ''}
         ${s.jiraEpic && !inEpic ? `<span class="chip epic" title="Epic ${esc(s.jiraEpic.key)}">⚡ ${esc(s.jiraEpic.key)} · ${esc(s.jiraEpic.summary)}</span>` : ''}
         ${s.jiraFlagged && !done ? '<span class="chip alert" title="Ticket signalé (drapeau) dans Jira">🚩 Signalé</span>' : ''}
         ${s.move ? `<span class="chip move" title="${s.move.count > 1 ? s.move.count + ' changements de statut, dernier' : 'Changement de statut'} le ${fmtTime(s.move.at)} — depuis ${a.moveRef ? 'le ' + fmtTime(a.moveRef) : 'le dernier daily'}">🔀 ${esc(s.move.from)} → ${esc(s.move.to)}</span>` : ''}
@@ -1798,7 +1800,8 @@ function teamTrendSVG(avgs, light) {
 
 // Burndown du sprint en cours : points restants jour après jour contre la droite idéale, et vélocité de l'équipe.
 function burndownHTML(b, v, light) {
-  if (!b) return '<p class="muted small">Le burndown apparaîtra dès que les tickets du sprint ont une estimation en story points (synchronisation Jira).</p>';
+  if (!b) return isKanban() ? '<p class="muted small">Pas de burndown pour une équipe suivie en Kanban.</p>'
+    : '<p class="muted small">Le burndown apparaîtra dès que les tickets du sprint ont une estimation en story points (synchronisation Jira).</p>';
   // La photo est toujours claire (aperçu, plein écran, PDF) : palette fixe, sinon couleurs du thème.
   const css = getComputedStyle(document.documentElement);
   const [accent, border, muted, surface] = Array.isArray(light) ? light : light ? ['#2f5bd8', '#d5dbe6', '#4a5568', '#ffffff'] : ['--accent', '--line', '--muted', '--panel'].map(k => css.getPropertyValue(k).trim());
@@ -2005,7 +2008,7 @@ function retroHTML(cur, ps, rows, photos, sprints, isCurrentSprint, objRows = []
       ${tile('Alertes levées', st.alerts, `sur ${st.photos} photo(s)`)}
     </div>
     <div class="rt-two">
-      ${isCurrentSprint ? `<div class="card"><h3>Burndown du sprint</h3>${burndownHTML(active().burndown, active().velocity)}</div>` : ''}
+      ${isCurrentSprint && !isKanban() ? `<div class="card"><h3>Burndown du sprint</h3>${burndownHTML(active().burndown, active().velocity)}</div>` : ''}
       <div class="card"><h3>Météo moyenne de l'équipe, jour après jour</h3>${teamTrendSVG(st.avgs)}</div></div>
     <div class="rt-two">
       <div class="card"><h3>Sujets passés par le brouillard ou l'orage</h3>
@@ -2197,6 +2200,7 @@ function renderSettings() {
   const a = active();
   const clients = S.state.clients;
   const missing = S.missingMembers.filter(n => !a.members.some(m => m.name.toLowerCase() === n.toLowerCase()));
+  const kb = a.teamInfo.kanban;
   $('#main').innerHTML = `
     <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
     <div class="card">
@@ -2206,10 +2210,17 @@ function renderSettings() {
       <label class="field"><span>Équipe (board Jira)</span>
         <select id="teamSel">${a.client.teams.map(t => `<option value="${t.id}" ${t.id === a.teamInfo.id ? 'selected' : ''}>${esc(t.boardName)}</option>`).join('')}
         <option value="__add">＋ Ajouter une équipe…</option></select></label>
-      <label class="field"><span>Sprint affiché</span>
-        <select id="sprintSel"><option value="0" ${a.teamInfo.selectedSprintId === 0 ? 'selected' : ''}>Sprint actif (auto)${a.teamInfo.selectedSprintId === 0 && a.sprint ? ' : ' + esc(a.sprint.name) : ''}</option>
+      <label class="field"><span>${kb ? 'Période affichée' : 'Sprint affiché'}</span>
+        <select id="sprintSel"><option value="0" ${a.teamInfo.selectedSprintId === 0 ? 'selected' : ''}>${kb ? 'Période en cours (auto)' : 'Sprint actif (auto)'}${a.teamInfo.selectedSprintId === 0 && a.sprint ? ' : ' + esc(a.sprint.name) : ''}</option>
         ${a.teamInfo.selectedSprintId !== 0 && a.sprint ? `<option value="${a.sprint.id}" selected>${esc(a.sprint.name)}</option>` : ''}</select></label>
-      <p class="muted small">${a.sprint ? `${esc(a.sprint.name)} : fin le ${fmtDate(a.sprint.end)}${a.sprint.state === 'closed' ? ' (terminé)' : a.sprint.state === 'future' ? ' (à venir)' : ''}.` : 'Aucun sprint actif.'}</p>
+      <p class="muted small">${a.sprint ? `${esc(a.sprint.name)} : fin le ${fmtDate(a.sprint.end)}${a.sprint.state === 'closed' ? (kb ? ' (terminée)' : ' (terminé)') : a.sprint.state === 'future' ? ' (à venir)' : ''}.` : 'Aucun sprint actif.'}</p>
+      <h3 style="margin:16px 0 6px">Équipe en Kanban</h3>
+      <label class="row small"><input type="checkbox" id="kbOn" ${kb ? 'checked' : ''}> Suivre cette équipe sans sprints, par périodes</label>
+      ${kb ? `<div class="row" style="margin-top:8px"><label class="field" style="margin:0"><span>Durée d'une période</span>
+          <select id="kbWeeks">${[1, 2, 3, 4, 6].map(n => `<option value="${n}" ${kb.weeks === n ? 'selected' : ''}>${n} semaine${n > 1 ? 's' : ''}</option>`).join('')}</select></label>
+        <label class="field" style="margin:0"><span>Début de la première période</span><input type="date" id="kbStart" value="${esc(kb.start)}"></label></div>` : ''}
+      <p class="muted small">${kb ? 'Le tableau montre tous les tickets non terminés du board, backlog compris, et ceux terminés pendant la période. Chaque période range les photos, les rétrospectives et les tendances comme un sprint. Pas de burndown ni de vélocité.'
+        : 'Pour un board Kanban ou un projet sans sprints. Un board sans sprints est reconnu tout seul à la synchronisation.'}</p>
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:10px"><h2>Profils client</h2><span class="spacer"></span><button class="btn primary" id="newClient">${ico('plus')}Nouveau client</button></div>
@@ -2280,6 +2291,17 @@ function renderSettings() {
     await doSync(true);
   }));
   fillSprints(a.teamInfo, a.sprint);
+  // Suivi Kanban : activation et cadence. Le découpage change : la liste des périodes est relue puis Jira resynchronisé.
+  const setKanban = body => run(async () => {
+    await api('PUT', '/kanban', body);
+    delete S.sprints[a.teamInfo.id];
+    S.historySprint = null;
+    await load();
+    await doSync(true);
+  });
+  $('#kbOn').addEventListener('change', e => setKanban(e.target.checked ? {} : { off: true }));
+  $('#kbWeeks')?.addEventListener('change', e => setKanban({ weeks: Number(e.target.value) }));
+  $('#kbStart')?.addEventListener('change', e => { if (e.target.value) setKanban({ start: e.target.value }); });
   $('#newClient').addEventListener('click', () => clientModal());
   $$('[data-activate]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', `/clients/${b.dataset.activate}/activate`); await load(); doSync(true); })));
   $$('[data-edit]').forEach(b => b.addEventListener('click', () => clientModal(clients.find(c => c.id === b.dataset.edit))));

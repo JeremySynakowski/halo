@@ -13,7 +13,7 @@ function eqCardHTML(x) {
   const bad = [h.orage ? `${W.orage.i} ${h.orage} en orage` : '', h.brouillard ? `${W.brouillard.i} ${h.brouillard} en brouillard` : ''].filter(Boolean).join(' · ');
   const pct = sp && sp.tickets ? Math.round(100 * sp.ticketsDone / sp.tickets) : 0;
   const sprintHTML = !sp ? '<p class="muted small">Aucun sprint actif.</p>' : `
-    <div class="eq-line"><b>${esc(sp.name)}</b> <span class="muted small">· ${sp.over ? 'terminé' : sp.daysLeft === 0 ? 'dernier jour' : `${eqPlural(sp.daysLeft, 'jour ouvré restant', 'jours ouvrés restants')}`}</span></div>
+    <div class="eq-line"><b>${esc(sp.name)}</b> <span class="muted small">· ${sp.over ? (sp.kanban ? 'terminée' : 'terminé') : sp.daysLeft === 0 ? 'dernier jour' : `${eqPlural(sp.daysLeft, 'jour ouvré restant', 'jours ouvrés restants')}`}</span></div>
     <div class="eq-bar" role="img" aria-label="${sp.ticketsDone} tickets terminés sur ${sp.tickets}"><span style="width:${pct}%"></span></div>
     <div class="muted small">${sp.ticketsDone} / ${eqPlural(sp.tickets, 'ticket terminé', 'tickets terminés')}${sp.points ? ` · ${sp.points.remaining} pts restants sur ${sp.points.total}` : ''}</div>
     ${sg.derive != null ? `<div class="chip late" style="margin-top:4px">${ico('warn')}Dérive : ${sg.derive} % au-dessus de la trajectoire</div>` : ''}`;
@@ -27,7 +27,7 @@ function eqCardHTML(x) {
     <section><h3>Aujourd’hui</h3>
       <div class="eq-line">${h.photoToday ? `<span class="chip done">${ico('check')}Photo prise</span>` : '<span class="chip">Photo à prendre</span>'} ${meteo}</div>
       <div class="muted small">${h.present ? `${h.responses} météo${h.responses > 1 ? 's' : ''} sur ${h.present} présent${h.present > 1 ? 's' : ''}` : 'Aucun membre présent'}${bad ? ` · ${bad}` : ''}</div></section>
-    <section><h3>Sprint</h3>${sprintHTML}</section>
+    <section><h3>${sp && sp.kanban ? 'Kanban' : 'Sprint'}</h3>${sprintHTML}</section>
     <section><h3>Suivi</h3>${suivi.length ? `<div class="small">${suivi.join('<br>')}</div>` : '<p class="muted small">Rien d’ouvert.</p>'}
       ${sg.count ? `<div class="small" style="margin-top:4px">${ico('bell')} ${eqPlural(sg.count, 'signal faible', 'signaux faibles')} dans « À faire »</div>` : ''}</section>
     <p class="muted small eq-sync">${x.lastSyncError ? `<span class="eq-warn">${ico('warn')}${esc(x.lastSyncError)}</span>` : x.lastSync ? `Jira lu le ${esc(EQ_AT(x.lastSync))}` : 'Jamais synchronisée avec Jira'}</p>

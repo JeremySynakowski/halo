@@ -89,7 +89,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
   t.lastSync = now;
   t.lastSyncError = '';
   if (!sprint) return [];
-  if (sprint.state === 'active') importSprintGoal(t, sprint, now);
+  if (sprint.state === 'active' && !sprint.kanban) importSprintGoal(t, sprint, now);
   t.subjects = t.subjects || [];
   const byKey = new Map(t.subjects.filter(s => s.jiraKey).map(s => [s.jiraKey, s]));
   const seen = new Set();
@@ -98,7 +98,8 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     seen.add(is.key);
     let s = byKey.get(is.key);
     if (!s) {
-      const target = is.dueDate || sprint.end;
+      // Kanban : pas de date cible par défaut (la fin de la période n'engage pas le ticket).
+      const target = is.dueDate || (sprint.kanban ? '' : sprint.end);
       s = { id: stableID('sujet', t.id || '', is.key), jiraKey: is.key, title: '', objective: '', owner: '', weather: 'soleil', weatherComment: '',
         dailyObjective: '', prevDailyObjective: '', status: 'actif', targetDate: target, initialTargetDate: target,
         sprintIds: [], revisions: [], alerts: [], history: [], createdAt: now };
@@ -241,10 +242,10 @@ function teamVelocity(samples) {
 // face à la droite idéale (total → 0 entre le début et la fin du sprint). Périmètre : tickets du sprint hors
 // sous-tâches et hors tickets sortis du sprint, avec leur estimation actuelle (le périmètre est donc supposé constant :
 // un ticket ajouté en cours de sprint compte dès le premier jour). Un ticket clos avant le début compte comme terminé
-// dès le premier jour. Renvoie null sans dates de sprint ni point estimé.
+// dès le premier jour. Renvoie null sans dates de sprint ni point estimé, et pour une période Kanban.
 // Renvoie { total, remaining, unestimated, days: [{ date, ideal, remaining (null après aujourd'hui) }] }.
 function burndown(subjects, sprint, today) {
-  if (!sprint || !sprint.start || !sprint.end || sprint.end < sprint.start) return null;
+  if (!sprint || sprint.kanban || !sprint.start || !sprint.end || sprint.end < sprint.start) return null;
   const inScope = (subjects || []).filter(s => s.jiraKey && !isSubtaskType(s.jiraType) && s.status !== 'hors_sprint' && s.status !== 'archive');
   const estimated = inScope.filter(s => typeof s.jiraPoints === 'number');
   const total = estimated.reduce((n, s) => n + s.jiraPoints, 0);
