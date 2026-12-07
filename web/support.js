@@ -17,7 +17,7 @@ const DK_PAL = { ocean: ['#38bdf8', '#1c4a63', '#8fb4c8', '#0b2d40'], espace: ['
   volcan: ['#f97316', '#4d2121', '#cfa39b', '#231010'], papier: ['#b45309', '#ddd3bd', '#7a7566', '#fffdf8'] };
 const dkAccent = theme => (DK_PAL[theme] || ['#3451d1'])[0];
 const dkDefaultColor = c => !c || c === '#1f2937';   // « couleur du décor » (l'ancien défaut est repris comme tel)
-const DK_WIDGETS = { goal: 'Objectif du sprint', stats: 'Le sprint en chiffres', trend: 'Météo de l’équipe, jour après jour', burndown: 'Burndown du sprint', points: 'Story points fermés, restants et burndown', velocity: 'Vélocité comparée aux sprints précédents', throughput: 'Débit de l’équipe (Kanban)',
+const DK_WIDGETS = { goal: 'Objectif du sprint', stats: 'Le sprint en chiffres', trend: 'Météo de l’équipe, jour après jour', burndown: 'Burndown du sprint', points: 'Story points fermés, restants et burndown', velocity: 'Vélocité comparée aux sprints précédents', throughput: 'Débit de l’équipe (Kanban)', cycle: 'Cycle time (Kanban)',
   journeys: 'Sujets passés par le brouillard ou l’orage', unfinished: 'Tickets non terminés', impediments: 'Impediments', lastActions: 'Actions des rétros précédentes', actions: 'Actions décidées ce sprint' };
 const dkId = () => 'n' + Math.random().toString(16).slice(2, 10);
 
@@ -131,9 +131,9 @@ function dkStarter(kind, cur, sessions, theme = 'blanc') {
       { ...DK_NEW.text(), x: 160, y: 388, w: 640, h: 50, text: `${active().client.name} · ${active().teamInfo.boardName}`, size: 24, align: 'center' }]),
     page('Le sprint en chiffres', DK_NEW.widget('stats')),
     // Équipe Kanban : une page de débit à la place des story points et de la vélocité.
-    ...(isKanban() ? [page('Débit de l’équipe', { ...DK_NEW.widget('throughput'), scale: 0.95 })]
+    ...(isKanban() ? [page('Débit de l’équipe', { ...DK_NEW.widget('throughput'), scale: 0.95 }), page('Cycle time', { ...DK_NEW.widget('cycle'), scale: 0.8 })]
       : [page('Story points et burndown', { ...DK_NEW.widget('points'), scale: 0.62 }), page('Vélocité du sprint', { ...DK_NEW.widget('velocity'), scale: 0.95 })]),
-    page('Objectif du sprint', { ...DK_NEW.widget('goal'), scale: 1.1 }),
+    ...(isKanban() ? [] : [page('Objectif du sprint', { ...DK_NEW.widget('goal'), scale: 1.1 })]),
     page('La météo de l’équipe', { ...DK_NEW.widget('trend'), scale: 1.2 }),
     page('Ce qui s’est compliqué', { ...DK_NEW.widget('journeys'), w: 430, scale: 0.75 }, { ...DK_NEW.widget('unfinished'), x: 490, w: 430, scale: 0.75 }),
     page('Impediments et actions en cours', { ...DK_NEW.widget('impediments'), w: 430, scale: 0.75 }, { ...DK_NEW.widget('lastActions'), x: 490, w: 430, scale: 0.75 }),

@@ -70,11 +70,72 @@ test('débit : tickets terminés par semaine, rythme habituel des semaines compl
   assert.equal(KB.throughput(null, p, '2026-12-09'), null);
 });
 
+test('débit : commence à la première semaine suivie de l’équipe, sans rythme habituel avant une semaine complète', () => {
+  const p = KB.periodAt(CFG, '2026-12-09');
+  const done = [{ key: 'A', closedAt: '2026-11-20' }, { key: 'B', closedAt: '2026-11-25' }, { key: 'C', closedAt: '2026-12-08' }];
+  const neuve = KB.throughput(done, p, '2026-12-09', '2026-12-07');
+  assert.deepEqual(neuve.weeks.map(w => w.start), ['2026-12-07'], 'équipe démarrée le 7 déc. : une seule barre');
+  assert.deepEqual([neuve.avg, neuve.low, neuve.high, neuve.sample, neuve.expected], [null, null, null, 0, null]);
+  assert.equal(neuve.periodDone, 1, 'seul C tombe dans la période (depuis le 30 nov.)');
+  const t = KB.throughput(done, p, '2026-12-09', '2026-11-25');
+  assert.deepEqual(t.weeks.map(w => w.start), ['2026-11-23', '2026-11-30', '2026-12-07']);
+  assert.deepEqual([t.avg, t.sample], [0.5, 2]);
+});
+
 test('débit de l’équipe : seulement pour une période Kanban dont les tickets terminés ont été lus', () => {
   const p = KB.periodAt(CFG, '2026-12-09');
   assert.equal(L.teamThroughput({ sprint: p }, '2026-12-09'), null, 'pas encore synchronisée');
   assert.equal(L.teamThroughput({ sprint: { id: 10, start: '2026-12-01', end: '2026-12-11' }, throughputDone: [] }, '2026-12-09'), null, 'sprint Scrum');
   assert.equal(L.teamThroughput({ sprint: p, throughputDone: [] }, '2026-12-09').avg, 0);
+});
+
+test('travail en cours et âge des tickets : équipe Kanban seulement, depuis le passage « en cours »', () => {
+  const p = KB.periodAt(CFG, '2026-12-09');
+  const tk = (key, cat, since, extra = {}) => ({ id: key, jiraKey: key, title: key, status: 'actif', jiraType: 'Story', jiraStatus: cat === 'indeterminate' ? 'En cours' : 'À faire',
+    jiraStatusCategory: cat, jiraStartedAt: since, jiraStatusSince: '2026-12-08', ...extra });
+  const t = { sprint: p, subjects: [tk('K-1', 'indeterminate', '2026-11-25'), tk('K-2', 'indeterminate', '2026-12-09', { jiraStatus: 'Revue' }), tk('K-3', 'new', '2026-11-01'),
+    tk('K-4', 'indeterminate', '2026-12-01', { jiraDone: true }), tk('K-5', 'indeterminate', '2026-12-01', { jiraType: 'Sous-tâche' }), tk('K-6', 'indeterminate', '', { status: 'hors_sprint' })] };
+  const w = L.teamWip(t, '2026-12-09');
+  assert.equal(w.count, 2, 'à faire, terminés, types masqués et tickets sortis non comptés');
+  assert.deepEqual(w.items.map(x => [x.key, x.age]), [['K-1', 11], ['K-2', 1]], 'du plus ancien au plus récent, en jours ouvrés, jour de début compris');
+  assert.deepEqual(w.byStatus, [{ status: 'En cours', count: 1 }, { status: 'Revue', count: 1 }]);
+  assert.deepEqual([w.avgAge, w.maxAge], [6, 11]);
+  assert.deepEqual(w.limit, { days: 12, from: 'avg' }, 'sans cycle time de référence : double de l’âge moyen');
+  assert.equal(w.items.some(x => x.old), false);
+  assert.equal(L.ageDays({ ...tk('K-7', 'indeterminate', ''), jiraStatusSince: '2026-12-08' }, '2026-12-09'), 2, 'repli sur l’entrée dans le statut');
+  assert.equal(L.teamWip({ ...t, sprint: { id: 10, start: '2026-12-01', end: '2026-12-11' } }, '2026-12-09'), null, 'sprint Scrum');
+});
+
+test('début du travail lu dans Jira : premier passage dans un statut « en cours »', () => {
+  const { startedAt } = require('../jira');
+  const cats = { 1: 'new', 3: 'indeterminate', 4: 'indeterminate', 5: 'done', 'n:revue': 'indeterminate' };
+  const h = (created, to, toString = '') => ({ created, items: [{ field: 'status', to, toString }] });
+  const log = { histories: [h('2026-12-03T10:00:00.000+0100', '4'), h('2026-12-01T09:00:00.000+0100', '3'), h('2026-12-04T10:00:00.000+0100', '5')] };
+  assert.equal(startedAt(log, cats, { status: { statusCategory: { key: 'done' } } }), '2026-12-01', 'le plus ancien passage, quel que soit l’ordre du changelog');
+  assert.equal(startedAt({ histories: [h('2026-12-02T09:00:00.000+0100', '99', 'Revue')] }, cats, {}), '2026-12-02', 'statut reconnu par son nom');
+  assert.equal(startedAt({ histories: [] }, cats, { status: { statusCategory: { key: 'indeterminate' } }, statuscategorychangedate: '2026-11-30T09:00:00.000+0100' }), '2026-11-30', 'repli : en cours depuis le changement de catégorie');
+  assert.equal(startedAt({ histories: [h('2026-12-02T09:00:00.000+0100', '5')] }, cats, { status: { statusCategory: { key: 'done' } } }), '', 'terminé sans être passé en cours');
+});
+
+test('cycle time : tickets terminés de la période, référence des semaines précédentes, seuil de vieillissement', () => {
+  const p = KB.periodAt(CFG, '2026-12-09');   // 30 nov. → 11 déc.
+  const done = (key, startedAt, closedAt, extra = {}) => ({ id: key, jiraKey: key, title: key, status: 'termine', jiraType: 'Story', jiraDone: true, jiraStartedAt: startedAt, jiraClosedAt: closedAt, ...extra });
+  const subjects = [
+    done('C-1', '2026-11-30', '2026-12-01'), done('C-2', '2026-12-02', '2026-12-02'), done('C-3', '2026-11-20', '2026-12-04'),
+    done('C-4', '', '2026-12-03'), done('C-5', '2026-12-01', '2026-12-03', { jiraType: 'Sous-tâche' }),
+    ...[2, 3, 3, 4, 6].map((d, i) => done('R-' + i, '2026-11-02', ['2026-11-03', '2026-11-04', '2026-11-04', '2026-11-05', '2026-11-09'][i])),
+    { id: 'W', jiraKey: 'W', title: 'W', status: 'actif', jiraType: 'Story', jiraStatus: 'En cours', jiraStatusCategory: 'indeterminate', jiraStartedAt: '2026-11-26', sprintIds: [] },
+  ];
+  const t = { sprint: p, kanban: { weeks: 2, start: '2026-10-05' }, subjects };   // équipe suivie depuis octobre
+  const c = L.teamCycle(t, '2026-12-09');
+  assert.deepEqual(c.period.items.map(x => [x.key, x.days]), [['C-3', 11], ['C-1', 2], ['C-2', 1]], 'sans les tickets jamais passés en cours ni les sous-tâches');
+  assert.deepEqual(c.period.stats, { count: 3, avg: 4.7, median: 2, p85: 11, min: 1, max: 11 });
+  assert.deepEqual(c.ref, { count: 5, avg: 3.6, median: 3, p85: 6, min: 2, max: 6 }, 'référence : les 8 semaines avant la période');
+  const w = L.teamWip(t, '2026-12-09', c);
+  assert.deepEqual(w.limit, { days: 6, from: 'p85' });
+  assert.deepEqual(w.items.map(x => [x.key, x.age, x.old]), [['W', 10, true]]);
+  assert.equal(L.periodCycle({ ...t, kanban: { weeks: 2, start: '2026-11-30' } }, p, '2026-12-09').ref, null, 'pas de référence avant le début du suivi');
+  assert.equal(L.teamCycle({ ...t, sprint: { id: 10, start: '2026-12-01', end: '2026-12-11' } }, '2026-12-09'), null, 'sprint Scrum');
 });
 
 test('routes : board Kanban suivi par périodes, board sans sprints reconnu, retour aux sprints', async t => {
@@ -104,7 +165,10 @@ test('routes : board Kanban suivi par périodes, board sans sprints reconnu, ret
   assert.deepEqual(keys, ['KAN-1', 'KAN-2', 'KAN-3'], 'backlog compris, terminés anciens écartés');
   assert.equal(st.active.burndown, null);
   assert.equal(st.active.throughput.periodDone, 1, 'débit : KAN-3, terminé cette semaine ; KAN-1 et KAN-2 non terminés');
-  assert.equal(st.active.throughput.weeks.length, KB.HISTORY + 1);
+  assert.equal(st.active.throughput.weeks.length, 1, 'équipe suivie depuis cette semaine : une seule barre de débit');
+  assert.equal(st.active.throughput.avg, null, 'pas encore de rythme habituel');
+  assert.deepEqual(st.active.wip.items.map(x => x.key), ['KAN-1'], 'travail en cours : KAN-1');
+  assert.equal(st.active.subjects.find(s => s.jiraKey === 'KAN-1').ageDays, 1);
   assert.ok(jira.calls.some(x => /^jql:statusCategory = Done AND updated >= /.test(x)), 'tickets terminés lus pour le débit');
   assert.ok(!jira.calls.some(x => /\/board\/2\/sprint/.test(x)), 'aucun sprint demandé pour un board Kanban');
   const periods = await api('GET', '/sprints');

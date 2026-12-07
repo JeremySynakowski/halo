@@ -61,6 +61,7 @@ function start(port = 0) {
       const is = [...Object.values(issues).flat(), ...extra].find(x => x.key === m[1]);
       return is ? send(200, { key: is.key, fields: { summary: is.fields.summary, issuetype: is.fields.issuetype, status: is.fields.status } }) : send(404, {});
     }
+    if (p === '/rest/api/2/status') return send(200, Object.values(cat).map((c, i) => ({ id: String(i + 1), name: c.name, statusCategory: { key: c.key } })));
     if (p === '/rest/api/2/field') return send(200, [{ id: 'customfield_10016', name: 'Story point estimate', custom: true }]);
     if (p === '/rest/agile/1.0/board') return send(200, { isLast: true, values: [{ id: 1, name: 'Équipe Test', type: 'scrum' }, ...ctl.extraBoards] });
     // Board en panne (test d'une équipe dont la synchronisation échoue) : ses sprints répondent 500.
