@@ -1,6 +1,7 @@
 'use strict';
 // Faux Jira local pour les tests de parcours : juste ce que Halo lit (profil, board, sprints, tickets du sprint).
 // Équipe « Équipe Test » (board 1), sprint actif 10 et un sprint terminé 9.
+// ctl.kanban : { idDuBoard: [tickets] } pour des boards sans sprints (leurs sprints répondent 400, comme Jira).
 
 const http = require('node:http');
 
@@ -8,8 +9,8 @@ const pad = n => String(n).padStart(2, '0');
 const day = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const cat = { todo: { key: 'new', name: 'À faire' }, doing: { key: 'indeterminate', name: 'En cours' }, done: { key: 'done', name: 'Terminé' } };
 
-function issue(id, key, type, summary, status, points, assignee) {
-  const now = new Date().toISOString();
+function issue(id, key, type, summary, status, points, assignee, closed) {
+  const now = closed || new Date().toISOString();
   return { id: String(id), key, fields: {
     summary, issuetype: { name: type, subtask: false }, status: { name: cat[status].name, statusCategory: { key: cat[status].key } },
     assignee: assignee ? { displayName: assignee } : null, customfield_10016: points, statuscategorychangedate: now,
@@ -36,7 +37,7 @@ function start(port = 0) {
   };
   const calls = [];
   // Écriture : tickets créés par Halo (hors sprint), corps reçus, refus simulé (403) et projet du board.
-  const extra = [], created = [], ctl = { denyCreate: false, project: 'PAY', extraBoards: [], failBoard: 0 };
+  const extra = [], created = [], ctl = { denyCreate: false, project: 'PAY', extraBoards: [], failBoard: 0, kanban: {} };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     calls.push(url.pathname);
@@ -64,6 +65,11 @@ function start(port = 0) {
     if (p === '/rest/agile/1.0/board') return send(200, { isLast: true, values: [{ id: 1, name: 'Équipe Test', type: 'scrum' }, ...ctl.extraBoards] });
     // Board en panne (test d'une équipe dont la synchronisation échoue) : ses sprints répondent 500.
     if (ctl.failBoard && p === `/rest/agile/1.0/board/${ctl.failBoard}/sprint`) return send(500, {});
+    if ((m = /^\/rest\/agile\/1\.0\/board\/(\d+)\/sprint$/.exec(p)) && ctl.kanban[m[1]]) return send(400, { errorMessages: ['The board does not support sprints'] });
+    if ((m = /^\/rest\/agile\/1\.0\/board\/(\d+)\/issue$/.exec(p)) && ctl.kanban[m[1]] && /statusCategory/.test(url.searchParams.get('jql') || '')) {
+      calls.push('jql:' + url.searchParams.get('jql'));
+      return send(200, { total: ctl.kanban[m[1]].length, issues: ctl.kanban[m[1]] });
+    }
     if ((m = /^\/rest\/agile\/1\.0\/board\/\d+\/sprint$/.exec(p))) {
       const states = (url.searchParams.get('state') || '').split(',');
       return send(200, { isLast: true, values: sprints.filter(s => states.includes(s.state)) });
@@ -83,6 +89,7 @@ function start(port = 0) {
     url: `http://127.0.0.1:${server.address().port}`, calls, created, ctl,
     // Passe un ticket (de Halo ou du sprint) dans l'état voulu : 'todo', 'doing' ou 'done'.
     setStatus: (key, status) => { const is = [...Object.values(issues).flat(), ...extra].find(x => x.key === key); is.fields.status = { name: cat[status].name, statusCategory: { key: cat[status].key } }; },
+    issue,
     close: () => new Promise(r => { server.closeAllConnections(); server.close(r); }),
   })));
 }

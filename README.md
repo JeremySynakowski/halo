@@ -54,7 +54,7 @@ L'outil s'ouvre dans le navigateur par défaut, à l'adresse `http://127.0.0.1:8
    - URL de l'instance Jira, par exemple `https://entreprise.atlassian.net` ;
    - adresse email de votre compte Atlassian ;
    - jeton d'API : à créer sur [id.atlassian.com](https://id.atlassian.com/manage-profile/security/api-tokens) → **Sécurité** → **Créer et gérer les jetons d'API**.
-2. **Choisissez l'équipe** (board Scrum) à suivre, puis ajoutez les membres dans le **Tour de table**.
+2. **Choisissez l'équipe** (board Scrum ou Kanban) à suivre, puis ajoutez les membres dans le **Tour de table**. Une équipe Kanban (ou un projet sans sprints, reconnu tout seul) est suivie par périodes de N semaines, réglables dans les Paramètres : tous les tickets non terminés du board et ceux terminés pendant la période ; pas de burndown ni de vélocité.
 
 ## Au quotidien
 

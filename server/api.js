@@ -24,6 +24,7 @@ const SUP = require('./support');
 const V = require('./live');
 const { LiveControl } = require('./live-control');
 const TEN = require('./tendances');
+const KB = require('./kanban');
 const { SyncError } = require('./synchro');
 const { BackupError } = require('./sauvegarde');
 
@@ -99,6 +100,7 @@ class App {
     r('DELETE', '/api/teams/{id}', this.deleteTeam);
     r('GET', '/api/sprints', this.sprints);
     r('PUT', '/api/sprint', this.selectSprint);
+    r('PUT', '/api/kanban', this.setKanban);
     r('PUT', '/api/settings', this.setSettings);
     r('POST', '/api/todo', this.addTodo);
     r('POST', '/api/todo/auto', this.setTodoAuto);
@@ -358,7 +360,7 @@ class App {
 
   // ---------- état ----------
 
-  summarizeTeam(t) { return { id: t.id, boardId: t.boardId, boardName: t.boardName, selectedSprintId: t.selectedSprintId || 0 }; }
+  summarizeTeam(t) { return { id: t.id, boardId: t.boardId, boardName: t.boardName, selectedSprintId: t.selectedSprintId || 0, kanban: KB.clean(t.kanban) }; }
 
   summarize(c) {
     return { id: c.id, name: c.name, jiraUrl: c.jiraUrl, email: c.email, tokenHint: c.tokenHint || '', tokenExpiry: c.tokenExpiry || '',
@@ -516,6 +518,8 @@ class App {
     if (!t) {
       t = { id: L.newID(), boardId, boardName: trim(body.boardName), selectedSprintId: 0, issueTypes: [], sprint: null,
         lastSync: null, lastSyncError: '', subjects: [], members: [], daily: {}, photos: [] };
+      // Board Kanban : suivi par périodes de 2 semaines (réglables dans les Paramètres).
+      if (body.boardType === 'kanban') t.kanban = KB.defaults(L.dateStr(new Date()));
       L.rollover(t);
       c.teams.push(t);
     }
@@ -542,14 +546,32 @@ class App {
     return { ok: true };
   }
 
+  // Sprints du board, ou périodes d'une équipe Kanban (en cours puis précédentes).
   async sprints() {
     const { c, t } = this.ctx();
+    if (KB.clean(t.kanban)) return KB.periods(t.kanban, L.dateStr(new Date()));
     try { return await this.credentials(c.id).sprints(t.boardId); } catch (e) { throw e instanceof HttpError ? e : bad(e.message); }
   }
 
   selectSprint({ body }) {
     const { t } = this.ctx();
     t.selectedSprintId = Number(body.sprintId) || 0;
+    this.save();
+    return this.summarizeTeam(t);
+  }
+
+  // Suivi Kanban de l'équipe active : { weeks, start } pour l'activer ou changer la cadence, { off: true } pour revenir aux sprints.
+  setKanban({ body }) {
+    const { t } = this.ctx();
+    if (body.off) {
+      delete t.kanban;
+    } else {
+      const cur = KB.clean(t.kanban) || KB.defaults(L.dateStr(new Date()));
+      const cfg = KB.clean({ weeks: body.weeks !== undefined ? body.weeks : cur.weeks, start: body.start !== undefined ? trim(body.start) : cur.start });
+      if (!cfg) throw bad(`Cadence invalide : durée de ${KB.WEEKS.join(', ')} semaine(s) et date de début au format AAAA-MM-JJ.`);
+      t.kanban = cfg;
+    }
+    t.selectedSprintId = 0;   // la période ou le sprint choisi n'a plus de sens avec un autre découpage
     this.save();
     return this.summarizeTeam(t);
   }
@@ -663,20 +685,37 @@ class App {
     if (!c.userName) {
       try { c.userName = jiraName(await j.myself(signal)); if (c.userName) this.save(); } catch (e) { /* sans nom, la salutation reste simple */ }
     }
+    // Équipe Kanban : la période choisie (ou en cours) et les tickets du board. Un board sans sprints découvert à la
+    // synchronisation (projet géré par l'équipe) passe de lui-même en suivi Kanban.
+    const today0 = L.dateStr(new Date());
+    let kanban = KB.clean(t.kanban), kanbanFound = false;
     try {
-      sprint = t.selectedSprintId ? await j.sprint(t.selectedSprintId, signal) : await j.activeSprint(t.boardId, signal);
-      if (sprint) issues = await j.sprintIssues(sprint.id, signal);
+      if (!kanban) {
+        try {
+          sprint = t.selectedSprintId ? await j.sprint(t.selectedSprintId, signal) : await j.activeSprint(t.boardId, signal);
+          if (sprint) issues = await j.sprintIssues(sprint.id, signal);
+        } catch (e) {
+          if (!e.noSprints || t.selectedSprintId) throw e;
+          kanban = KB.defaults(today0); kanbanFound = true;
+        }
+      }
+      if (kanban) {
+        sprint = KB.selected(kanban, kanbanFound ? 0 : t.selectedSprintId, today0);
+        issues = await j.boardIssues(t.boardId, sprint.start, sprint.state === 'closed' ? sprint.end : '', signal);
+      }
     } catch (e) { err = e; }
     // Avancement des epics du sprint : facultatif, un échec ne fait pas échouer la synchronisation.
     const epicProgress = {};
     const epicKeys = err ? [] : [...new Set(issues.map(i => i.epic && i.epic.key).filter(Boolean))];
     let closedSprints = [];
-    if (!err) {
+    // Kanban : les 3 périodes précédentes servent de sprints terminés pour le rythme des epics (pas de vélocité).
+    if (!err && kanban) closedSprints = KB.periods(kanban, sprint.start).filter(x => x.state === 'closed').slice(0, 3);
+    if (!err && !kanban) {
       try { closedSprints = (await j.sprints(t.boardId, signal)).filter(s => s.state === 'closed'); } catch (e) { console.error('sprints terminés indisponibles :', e.message); }
     }
     // Vélocité : story points terminés par les 3 derniers sprints terminés (facultatif, repli sur le rythme en tickets).
     let velocity = null;
-    if (!err) {
+    if (!err && !kanban) {
       try {
         const samples = [];
         // 3 derniers sprints terminés, hors « Sprint 0 » ; un sprint à 0 point terminé compte (il pèse sur la vélocité).
@@ -688,7 +727,7 @@ class App {
     }
     // Vélocité par sprint (comparaison de la rétro) : points terminés des sprints photographiés ; un sprint terminé n'est calculé qu'une fois.
     const sprintPoints = {};
-    if (!err) {
+    if (!err && !kanban) {
       const known = (team(this.st.client(cid), tid) || {}).sprintVelocities || {};
       const ids = new Set((team(this.st.client(cid), tid) || {}).photos?.map(ph => ph.sprintId).filter(Boolean) || []);
       if (sprint) ids.add(sprint.id);
@@ -730,6 +769,8 @@ class App {
       this.save();
       throw bad(err.message);
     }
+    if (kanbanFound && !KB.clean(t2.kanban)) { t2.kanban = kanban; t2.selectedSprintId = 0; console.info(`Board ${t2.boardId} sans sprints : équipe suivie en Kanban.`); }
+    if (kanban) t2.velocity = null;
     const before = new Set((t2.subjects || []).filter(s => s.status === 'hors_sprint').map(s => s.jiraKey));
     const missing = L.applySync(t2, this.st.client(cid).jiraUrl, sprint, issues);
     const today2 = L.dateStr(new Date());

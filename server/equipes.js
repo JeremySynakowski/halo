@@ -20,7 +20,7 @@ function overview(t, now = new Date()) {
   if (t.sprint) {
     const tickets = subjects.filter(s => s.jiraKey), bd = L.burndown((t.subjects || []).filter(s => L.inSprint(s, t)), t.sprint, today);
     sprint = {
-      name: t.sprint.name, end: t.sprint.end || '', daysLeft: t.sprint.end && today <= t.sprint.end ? L.daysLeft(now, t.sprint.end) : 0, over: !!t.sprint.end && today > t.sprint.end,
+      name: t.sprint.name, kanban: !!t.sprint.kanban, end: t.sprint.end || '', daysLeft: t.sprint.end && today <= t.sprint.end ? L.daysLeft(now, t.sprint.end) : 0, over: !!t.sprint.end && today > t.sprint.end,
       ticketsDone: tickets.filter(L.isDone).length, tickets: tickets.length,
       points: bd ? { total: bd.total, remaining: bd.remaining } : null,
     };

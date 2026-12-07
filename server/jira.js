@@ -80,7 +80,9 @@ async function readError(resp) {
   } catch (e) { /* corps absent ou illisible */ }
   // Formulations anglaise et française (« La tableau ne prend pas les sprints en charge »), selon la langue de l'instance.
   if (/sprint/i.test(detail) && /support|en charge/i.test(detail)) {
-    return new JiraError("Ce board n'utilise pas les sprints (board Kanban ou projet géré par l'équipe sans sprints) : Halo suit les sprints d'un board Scrum.", resp.status);
+    const e = new JiraError("Ce board n'utilise pas les sprints (board Kanban ou projet géré par l'équipe sans sprints).", resp.status);
+    e.noSprints = true; // la synchronisation passe alors l'équipe en suivi Kanban
+    return e;
   }
   return new JiraError(`Erreur Jira (HTTP ${resp.status})${detail ? ` : ${detail}` : ''}.`, resp.status);
 }
@@ -182,14 +184,14 @@ class JiraClient {
     return me.displayName || me.name || this.email;
   }
 
-  // Boards Scrum : type « scrum » (projet géré par l'entreprise) ou « simple » (projet géré par l'équipe,
-  // dont l'API ne distingue pas Scrum et Kanban) ; seuls les boards Kanban sont écartés.
+  // Boards du compte : type « scrum », « kanban » ou « simple » (projet géré par l'équipe, dont l'API ne distingue
+  // pas Scrum et Kanban : un board « simple » sans sprints est reconnu à la première synchronisation).
   async boards(signal) {
     const all = [];
     for (let start = 0; start < 1000;) {
       const page = await this.get(`/rest/agile/1.0/board?maxResults=50&startAt=${start}`, signal);
       const values = page.values || [];
-      all.push(...values.filter(b => b.type !== 'kanban').map(b => ({ id: b.id, name: b.name })));
+      all.push(...values.map(b => ({ id: b.id, name: b.name, type: b.type || '' })));
       if (page.isLast || values.length === 0) break;
       start += values.length;
     }
@@ -323,15 +325,32 @@ class JiraClient {
     return open.concat(closed);
   }
 
-  async sprintIssues(sprint, signal) {
+  sprintIssues(sprint, signal) {
+    return this.issuesOf(`/rest/agile/1.0/sprint/${sprint}/issue`, 'ORDER BY Rank ASC', signal);
+  }
+
+  // Tickets d'un board Kanban pour une période (AAAA-MM-JJ, bornes incluses) : tous ceux qui ne sont pas terminés,
+  // backlog compris, et ceux terminés pendant la période. Le filtre « updated » allège la requête ; la date de
+  // clôture exacte est vérifiée ensuite (Jira Data Center n'a pas de critère JQL sur le changement de catégorie).
+  async boardIssues(board, from, to, signal) {
+    const all = await this.issuesOf(`/rest/agile/1.0/board/${board}/issue`, `statusCategory != Done OR updated >= "${from}" ORDER BY Rank ASC`, signal);
+    const keep = is => !is.done || (is.closedAt >= from && (!to || is.closedAt <= to));
+    const isSub = is => /sous[- ]?t[âa]che|sub[- ]?task/i.test(is.type || '');
+    const kept = new Set(all.filter(is => !isSub(is) && keep(is)).map(is => is.key));
+    const listed = new Set(all.map(is => is.key));
+    // Une sous-tâche suit son parent : affichée si son parent l'est (ou, parent absent du board, selon son propre état).
+    return all.filter(is => (isSub(is) ? (listed.has(is.parent) ? kept.has(is.parent) : keep(is)) : kept.has(is.key)));
+  }
+
+  async issuesOf(path, jql, signal) {
     const out = [];
     const pf = await this.pointsField(signal);
     const fieldList = ISSUE_FIELDS + (pf ? ',' + pf : '');
     const subtaskKeys = new Map(); // clé du parent → clés de ses sous-tâches
     for (let start = 0; start < 2000;) {
       // Ordre du board (Rank) : c'est l'ordre de priorité des sujets dans Jira.
-      const q = new URLSearchParams({ jql: 'ORDER BY Rank ASC', fields: fieldList + ',subtasks', expand: 'changelog', maxResults: '100', startAt: String(start) });
-      const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
+      const q = new URLSearchParams({ jql, fields: fieldList + ',subtasks', expand: 'changelog', maxResults: '100', startAt: String(start) });
+      const page = await this.get(`${path}?${q}`, signal);
       const issues = page.issues || [];
       for (const is of issues) {
         out.push(toIssue(is, pf));
