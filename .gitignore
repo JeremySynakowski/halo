@@ -12,3 +12,7 @@ meteo-equipe-donnees/
 
 # Brainstorming (maquettes temporaires)
 .superpowers/
+
+# Python
+__pycache__/
+*.pyc

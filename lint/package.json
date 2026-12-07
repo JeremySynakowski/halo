@@ -1,0 +1,7 @@
+{
+  "name": "halo-lint",
+  "private": true,
+  "description": "Analyse statique du code (hors paquet livré : Halo lui-même n'a aucune dépendance).",
+  "scripts": { "lint": "cd .. && eslint --config lint/eslint.config.js --max-warnings 0 ." },
+  "devDependencies": { "eslint": "10.16.0", "@eslint/js": "10.0.1", "globals": "17.15.0" }
+}
