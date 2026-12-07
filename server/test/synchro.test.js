@@ -398,3 +398,78 @@ test('fichier écrit par une version plus récente de Halo : ni repris ni écras
   assert.match(a.sy.msg, /plus récente de Halo/);
   assert.equal(readFile(folder).version, 99, 'rien n’est écrasé');
 });
+
+/* ----------------------------- journal ----------------------------- */
+
+const kinds = p => p.sy.journal(500).events.map(e => `${e.device}:${e.kind}`).reverse();
+
+test('journal : un fichier par poste, envoi / reprise / fusion consignés, lisibles depuis chaque poste', () => {
+  const { folder, a, b } = trio();
+  team(a).members.push({ id: 'm2', name: 'Sam', active: true });
+  subj(b, 'PAY-1').weather = 'orage';
+  a.sy.check();
+  b.sy.check();   // fusion puis envoi
+  a.sy.check();   // reprise
+  const files = fs.readdirSync(path.join(folder, SY.JOURNAL_DIR)).sort();
+  assert.equal(files.length, 2, 'un fichier par poste : ' + files);
+  const j = a.sy.journal(500);
+  assert.equal(j.enabled, true);
+  const ks = kinds(a);
+  assert.ok(ks.includes('B:fusion') && ks.includes('A:reprise'), ks.join(' '));
+  const fusion = j.events.find(e => e.kind === 'fusion');
+  assert.equal(fusion.peer, 'A');
+  assert.ok(fusion.detail.some(x => /membre/.test(x)), 'résumé : ' + fusion.detail);
+  assert.deepEqual(kinds(b), ks, 'même journal vu depuis chaque poste');
+  assert.equal(j.events[0].at >= j.events.at(-1).at, true, 'du plus récent au plus ancien');
+});
+
+test('journal : envois rapprochés regroupés en une ligne, résumé depuis le début de la série', () => {
+  const folder = mk('halo-dossier-');
+  const a = poste('A'); seed(a, 'AAA'); a.sy.cfg.folder = folder; a.sy.check();
+  subj(a, 'PAY-1').weather = 'orage'; a.sy.check();
+  team(a).members.push({ id: 'm2', name: 'Sam', active: true }); a.sy.check();
+  const sends = a.sy.journal(500).events.filter(e => e.kind === 'envoi');
+  assert.equal(sends.length, 2, 'le premier envoi, puis une seule ligne pour la série');
+  assert.ok(sends[0].detail.some(x => /sujet/.test(x)) && sends[0].detail.some(x => /membre/.test(x)), 'résumé cumulé : ' + sends[0].detail);
+  a.sy.jSend.at -= 20 * 60000;   // plus de 15 minutes après : nouvelle ligne
+  subj(a, 'PAY-2').weather = 'nuage'; a.sy.check();
+  assert.equal(a.sy.journal(500).events.filter(e => e.kind === 'envoi').length, 3);
+});
+
+test('journal : conflit et résolution consignés, sans donnée nominative', () => {
+  const folder = mk('halo-dossier-');
+  const a = poste('A'); seed(a, 'AAA'); a.sy.cfg.folder = folder; a.sy.check();
+  const b = poste('B'); seed(b, 'BBB'); b.sy.cfg.folder = folder; b.sy.check();
+  subj(a, 'PAY-1').weather = 'orage'; a.sy.check();
+  subj(b, 'PAY-1').weather = 'nuage'; b.sy.check();
+  b.sy.check();   // contrôle répété pendant le conflit : une seule ligne
+  b.sy.resolve('mine');
+  const ks = kinds(b).filter(k => k.startsWith('B:'));
+  assert.equal(ks.filter(k => k === 'B:conflit').length, 1);
+  assert.ok(ks.includes('B:resolution') && ks.at(-1) === 'B:envoi', ks.join(' '));
+  const raw = fs.readdirSync(path.join(folder, SY.JOURNAL_DIR)).map(n => fs.readFileSync(path.join(folder, SY.JOURNAL_DIR, n), 'utf8')).join('');
+  for (const secret of ['Léa', 'orage', 'nuage', 'AAA', 'BBB']) assert.ok(!raw.includes(secret), secret);
+});
+
+test('journal : purge à 30 jours, fichier illisible ignoré, synchronisation désactivée', () => {
+  const folder = mk('halo-dossier-');
+  const a = poste('A'); seed(a, 'AAA'); a.sy.cfg.folder = folder;
+  const old = new Date(Date.now() - 40 * 86400000).toISOString();
+  fs.mkdirSync(path.join(folder, SY.JOURNAL_DIR), { recursive: true });
+  fs.writeFileSync(a.sy.journalFile(), JSON.stringify({ app: 'halo', kind: 'journal', device: a.sy.device(), events: [{ at: old, kind: 'envoi', detail: [] }] }));
+  fs.writeFileSync(path.join(folder, SY.JOURNAL_DIR, 'abime.json'), '{pas du json');
+  a.sy.check();
+  const j = a.sy.journal(500);
+  assert.equal(j.events.length, 1);
+  assert.ok(j.events[0].at > old, 'l’événement de plus de 30 jours est purgé');
+  assert.deepEqual(poste('C').sy.journal(), { enabled: false, events: [] });
+});
+
+test('journal : une erreur d’écriture n’interrompt pas la synchronisation', () => {
+  const folder = mk('halo-dossier-');
+  const a = poste('A'); seed(a, 'AAA'); a.sy.cfg.folder = folder;
+  fs.writeFileSync(path.join(folder, SY.JOURNAL_DIR), 'un fichier à la place du dossier');
+  a.sy.check();
+  assert.equal(a.sy.state, 'ok');
+  assert.ok(fs.existsSync(path.join(folder, SY.FILE_NAME)));
+});

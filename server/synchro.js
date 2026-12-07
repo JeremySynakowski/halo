@@ -25,6 +25,10 @@ const L = require('./logic');
 const FILE_NAME = 'halo-synchro.json';
 const FILE_VERSION = 1;   // format du fichier ; un fichier plus récent n'est ni lu ni écrasé par un Halo plus ancien
 const CONFLICT_DIR = 'conflits';
+// Journal : un fichier par poste dans ce sous-dossier (chaque poste n'écrit que le sien, tous les lisent : pas de conflit OneDrive).
+const JOURNAL_DIR = 'journal';
+const JOURNAL_DAYS = 30, JOURNAL_MAX = 500, JOURNAL_GROUP_MS = 15 * 60000;
+const JOURNAL_KINDS = ['envoi', 'reprise', 'fusion', 'conflit', 'resolution', 'restauration'];
 const CONFIG_NAME = 'synchro.json';   // dans le dossier de données : propre à ce poste, jamais synchronisé
 const BASE_NAME = 'synchro-base.json';   // dernière version commune (données partagées), pour fusionner
 const MAX_BYTES = 64 << 20;
@@ -208,6 +212,18 @@ function parseFile(text) {
   if (!f || f.app !== 'halo' || f.kind !== 'synchro' || !/^[A-Za-z0-9-]{1,64}$/.test(String(f.rev)) || !f.state || typeof f.state !== 'object' || Array.isArray(f.state)) return null;
   return f;
 }
+// Fichier de journal valide (événements de types connus seulement), ou null.
+function parseJournal(text) {
+  let f;
+  try { f = JSON.parse(String(text).replace(/^\uFEFF/, '')); } catch (e) { return null; }
+  if (!f || f.app !== 'halo' || f.kind !== 'journal' || !f.device || typeof f.device !== 'object' || !Array.isArray(f.events)) return null;
+  const events = f.events.filter(e => e && typeof e.at === 'string' && JOURNAL_KINDS.includes(e.kind))
+    .map(e => ({ at: e.at, kind: e.kind, ...(e.peer ? { peer: String(e.peer) } : {}), detail: Array.isArray(e.detail) ? e.detail.map(String) : [] }));
+  return { device: { id: String(f.device.id || ''), name: String(f.device.name || '') }, events };
+}
+// Résumé des différences, sans jamais faire échouer l'opération qui le demande.
+function safeDiff(a, b) { try { return diffSummary(a, b); } catch (e) { return []; } }
+
 const sleepSync = ms => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch (e) { /* tant pis */ } };
 // Écriture atomique : fichier temporaire dans le même dossier puis remplacement, pour que OneDrive n'envoie jamais un fichier
 // à moitié écrit. Quelques essais si OneDrive tient le fichier.
@@ -254,6 +270,8 @@ class Synchro {
     this.conflict = null;
     this.timer = null;
     this.tick = null;
+    this.jEvents = null;   // événements de ce poste (lus au premier besoin)
+    this.jSend = null;     // série d'envois en cours : { start (données partagées au début), at }
   }
 
   get on() { return !!this.cfg.folder; }
@@ -400,7 +418,9 @@ class Synchro {
     const now = this.readRemote();
     if (now && !now.corrupt && now.file.rev !== expect) return this.diverged(now);
     if (now && now.corrupt) this.copyAside('illisible', now.text);   // fichier abîmé : mis de côté avant d'être remplacé
+    const before = this.baseState();
     writeAtomic(this.file(), text);
+    this.journalSend(before, part);
     this.setBase(file.rev, hash, part);
     this.at = Date.now();
     this.set('ok');
@@ -408,6 +428,7 @@ class Synchro {
 
   // Reprise d'une version : ce qui est propre à ce poste est conservé.
   apply(file) {
+    this.record('reprise', safeDiff(sharedPart(this.st.d), file.state), file.device);
     this.st.d = mergeRemote(this.st.d, file.state);
     this.st.migrate();
     this.setBase(file.rev, hashOf(sharedPart(this.st.d)), sharedPart(file.state));
@@ -430,6 +451,7 @@ class Synchro {
   // Données fusionnées : la version commune devient celle de l'autre poste ; ce qui vient de ce poste reste à envoyer
   // (la prochaine vérification l'écrit, puisque les données diffèrent désormais de la version commune).
   adoptMerge(remote, merged, theirs) {
+    this.record('fusion', safeDiff(sharedPart(this.st.d), merged), remote.file.device);
     this.st.d = mergeRemote(this.st.d, merged);
     this.st.migrate();
     this.setBase(remote.file.rev, hashOf(theirs), theirs);
@@ -452,6 +474,7 @@ class Synchro {
       return this.set('ok');
     }
     const who = (remote.file.device && remote.file.device.name) || 'inconnu';
+    if (!this.conflict || this.conflict.file.rev !== remote.file.rev) this.record('conflit', diff, remote.file.device);
     this.conflict = { file: remote.file, text: remote.text, diff, who };
     clearTimeout(this.timer); this.timer = null;
     this.set('conflict', `Modifications sur ce poste et sur ${who}`);
@@ -467,6 +490,7 @@ class Synchro {
     if (side === 'mine') copy = this.copyAside(c.who, c.text);
     else copy = this.copyAside(this.device().name, JSON.stringify(buildFile(part, base ? base.rev : null, this.device())));
     this.conflict = null;
+    this.record('resolution', [side === 'mine' ? 'Version de ce poste gardée' : `Version de ${c.who} reprise`, `Autre version copiée dans « ${CONFLICT_DIR}/${copy} »`], c.file.device);
     if (side === 'mine') this.push(part, hashOf(part), c.file.rev);
     else this.apply(c.file);
     return { ...this.status(), copy };
@@ -504,11 +528,72 @@ class Synchro {
     try { f = parseFile(fs.readFileSync(file, 'utf8')); } catch (e) { throw fail('Fichier introuvable.'); }
     if (!f) throw fail('Fichier de synchronisation illisible.');
     const before = this.copyAside(`avant-reprise`, JSON.stringify(buildFile(sharedPart(this.st.d), this.cfg.base && this.cfg.base.rev, this.device())));
+    this.record('restauration', [`Version écartée reprise : ${name}`, ...safeDiff(sharedPart(this.st.d), f.state)], f.device);
     this.st.d = mergeRemote(this.st.d, f.state);
     this.st.migrate();
     this.st.save();
     this.onApplied(f);
     return { ...this.status(), before };
+  }
+
+  /* ----- journal ----- */
+
+  journalFile(id = this.device().id) { return path.join(this.cfg.folder, JOURNAL_DIR, `${safeName(id)}.json`); }
+
+  // Événements de ce poste : ceux du fichier du dossier (relus une fois), puis tenus en mémoire.
+  ownEvents() {
+    if (this.jEvents) return this.jEvents;
+    let f = null;
+    try { f = parseJournal(fs.readFileSync(this.journalFile(), 'utf8')); } catch (e) { /* pas encore de journal */ }
+    this.jEvents = f ? f.events : [];
+    return this.jEvents;
+  }
+
+  // Ajoute un événement au journal de ce poste. Une erreur ici n'interrompt jamais la synchronisation.
+  record(kind, detail, peer, replaceLast = false) {
+    if (!this.on) return;
+    try {
+      const ev = { at: new Date().toISOString(), kind, detail: (detail || []).slice(0, 20).map(String) };
+      if (peer && peer.name) ev.peer = String(peer.name).slice(0, 60);
+      const list = this.ownEvents();
+      if (replaceLast && list.length) list[list.length - 1] = ev; else list.push(ev);
+      const keep = new Date(Date.now() - JOURNAL_DAYS * 86400000).toISOString();
+      this.jEvents = list.filter(x => x.at >= keep).slice(-JOURNAL_MAX);
+      fs.mkdirSync(path.join(this.cfg.folder, JOURNAL_DIR), { recursive: true });
+      writeAtomic(this.journalFile(), JSON.stringify({ app: 'halo', kind: 'journal', version: 1, device: this.device(), events: this.jEvents }));
+    } catch (e) {
+      this.log('journal de synchronisation :', e.message);
+    }
+  }
+
+  // Envoi : les envois rapprochés (moins de 15 minutes) forment une seule ligne, résumée depuis le début de la série.
+  journalSend(before, part) {
+    const list = this.ownEvents(), last = list[list.length - 1], now = Date.now();
+    const group = !!(this.jSend && this.jSend.start && last && last.kind === 'envoi' && now - this.jSend.at < JOURNAL_GROUP_MS);   // le tout premier envoi reste à part
+    if (!group) this.jSend = { start: before, at: now };
+    else this.jSend.at = now;
+    const detail = this.jSend.start ? safeDiff(this.jSend.start, part) : ['Premier envoi des données de ce poste'];
+    this.record('envoi', detail.length ? detail : ['Modifications mineures'], null, group);
+  }
+
+  // Journal de tous les postes, du plus récent au plus ancien.
+  journal(limit = 50) {
+    if (!this.on) return { enabled: false, events: [] };
+    const n = Math.max(1, Math.min(500, Number(limit) || 50));
+    const dir = path.join(this.cfg.folder, JOURNAL_DIR);
+    let names = [];
+    try { names = fs.readdirSync(dir).filter(x => /^[A-Za-z0-9-]+\.json$/.test(x)); } catch (e) { /* aucun journal */ }
+    const me = this.device(), all = [];
+    for (const name of names) {
+      let f = null;
+      try { f = parseJournal(fs.readFileSync(path.join(dir, name), 'utf8')); } catch (e) { /* ignoré */ }
+      if (!f) continue;
+      const mine = f.device.id === me.id;
+      f.events.forEach((ev, i) => all.push({ ...ev, device: mine ? me.name : f.device.name || 'inconnu', mine, i }));
+    }
+    // À la même milliseconde, l'ordre d'écriture du poste départage.
+    all.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.i - a.i));
+    return { enabled: true, total: all.length, events: all.slice(0, n).map(({ i, ...ev }) => ev) };
   }
 
   /* ----- état ----- */
@@ -522,4 +607,4 @@ class Synchro {
   }
 }
 
-module.exports = { Synchro, SyncError, sharedPart, comparable, mergeRemote, merge3, diffSummary, hashOf, canon, parseFile, buildFile, FILE_NAME, CONFLICT_DIR };
+module.exports = { JOURNAL_DIR, Synchro, SyncError, sharedPart, comparable, mergeRemote, merge3, diffSummary, hashOf, canon, parseFile, buildFile, FILE_NAME, CONFLICT_DIR };
