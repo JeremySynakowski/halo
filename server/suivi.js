@@ -3,6 +3,7 @@
 // Stockés par équipe (t.actions, t.impediments) ; ce module ne contient que les règles, sans accès disque.
 //
 //  - Action de rétro : { id, text, owner, due, status: 'open' | 'done' | 'dropped', sprintId, sprintName, createdAt, closedAt, note }
+//    + facultatif, si elle est rattachée à un ticket Jira : { key, ticketSummary, ticketType, ticketStatus, ticketDone, closedByJira, ignoreDone }
 //    Elle naît pendant la rétrospective d'un sprint et reste ouverte, sprint après sprint, jusqu'à être faite ou abandonnée.
 //  - Impediment : { id, text, owner, key, openedAt, resolvedAt, resolution, sprintId, sprintName, createdAt }
 //    Un obstacle signalé au daily ; son âge se compte en jours ouvrés tant qu'il n'est pas levé.
@@ -33,7 +34,7 @@ function createAction(body, today, now = L.nowISO()) {
 // Met à jour une action (champs présents dans body seulement). Fermer une action date la clôture ; la rouvrir l'efface.
 function updateAction(a, body, today) {
   // Une action close est figée : seule sa réouverture est permise.
-  if (a.status !== 'open' && body.status !== 'open' && ['text', 'owner', 'due', 'note'].some(k => body[k] !== undefined)) {
+  if (a.status !== 'open' && body.status !== 'open' && ['text', 'owner', 'due', 'note', 'key'].some(k => body[k] !== undefined)) {
     throw bad('Cette action est close : rouvrez-la pour la modifier.');
   }
   if (body.text !== undefined) {
@@ -46,12 +47,70 @@ function updateAction(a, body, today) {
     if (trim(body.due) && !validDate(trim(body.due))) throw bad("La date d'échéance n'est pas valide.");
     a.due = trim(body.due);
   }
+  if (body.key !== undefined) {
+    const key = trim(body.key).toUpperCase();
+    if (key && !KEY_RE.test(key)) throw bad('Ticket Jira : indiquez une clé comme PAY-12, ou laissez vide.');
+    if (key !== (a.key || '')) detachTicket(a);
+    if (key) a.key = key;
+  }
   if (body.status !== undefined) {
     if (!ACTION_STATUS.includes(body.status)) throw bad("Statut d'action inconnu.");
     if (body.status !== a.status) a.closedAt = body.status === 'open' ? '' : today;
+    // Rouverte à la main alors que son ticket est encore terminé : Jira ne la referme pas tant que le ticket n'a pas rouvert.
+    if (body.status === 'open' && a.status !== 'open' && a.key && a.ticketDone) a.ignoreDone = true;
+    if (body.status === 'open') a.closedByJira = false;
     a.status = body.status;
   }
   return a;
+}
+
+/* ----------------------------- Actions et tickets Jira ----------------------------- */
+
+function detachTicket(a) {
+  for (const k of ['key', 'ticketSummary', 'ticketType', 'ticketStatus', 'ticketDone', 'closedByJira', 'ignoreDone']) delete a[k];
+}
+
+// Contenu du ticket à créer pour une action : résumé sur une ligne (255 caractères au plus), description, échéance, étiquettes.
+function ticketRequest(a, ctx = {}) {
+  const summary = trim(a.text).replace(/\s+/g, ' ').slice(0, 255);
+  const lines = [`Action décidée en rétrospective${a.sprintName ? ` du ${a.sprintName}` : ''}.`];
+  if (ctx.teamName) lines.push(`Équipe : ${ctx.teamName}`);
+  if (a.owner) lines.push(`Responsable : ${a.owner}`);
+  if (a.due) lines.push(`Échéance : ${a.due}`);
+  lines.push('', 'Ticket créé depuis Halo.');
+  return { summary, description: lines.join('\n'), dueDate: validDate(a.due) ? a.due : '', labels: ['halo', 'retro'] };
+}
+
+// Rattache à l'action le ticket qu'on vient de créer.
+function linkTicket(a, key, state = {}) {
+  a.key = key;
+  a.ticketSummary = state.summary || ticketRequest(a).summary;
+  a.ticketType = state.type || '';
+  a.ticketStatus = state.status || '';
+  a.ticketDone = !!state.done;
+  a.closedByJira = false;
+  delete a.ignoreDone;
+  return a;
+}
+
+// Applique l'état lu dans Jira. Ticket terminé → l'action ouverte devient « Faite » (sauf si on l'a rouverte à la main).
+// Renvoie true si l'action a changé.
+function applyTicketState(a, st, today) {
+  if (!a.key || !st) return false;
+  const before = JSON.stringify([a.ticketSummary, a.ticketType, a.ticketStatus, a.ticketDone, a.status]);
+  a.ticketSummary = st.summary || a.ticketSummary || '';
+  a.ticketType = st.type || a.ticketType || '';
+  a.ticketStatus = st.status || '';
+  a.ticketDone = !!st.done;
+  if (!st.done) delete a.ignoreDone;
+  else if (a.status === 'open' && !a.ignoreDone) {
+    a.status = 'done';
+    a.closedAt = today;
+    a.closedByJira = true;
+    const note = `Terminée dans Jira (${a.key})`;
+    a.note = a.note ? `${a.note} · ${note}` : note;
+  }
+  return before !== JSON.stringify([a.ticketSummary, a.ticketType, a.ticketStatus, a.ticketDone, a.status]);
 }
 
 const isOpenAction = a => a.status === 'open';
@@ -106,6 +165,6 @@ function sortImpediments(list) {
 
 module.exports = {
   InvalidInput, STALE_DAYS, ACTION_STATUS,
-  createAction, updateAction, isOpenAction, isLateAction,
+  createAction, updateAction, isOpenAction, isLateAction, ticketRequest, linkTicket, applyTicketState,
   createImpediment, updateImpediment, isOpenImpediment, impedimentAge, isStaleImpediment, sortImpediments,
 };

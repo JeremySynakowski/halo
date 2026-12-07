@@ -502,6 +502,7 @@ a.btn.primary { color: var(--on-accent); }
 .act:first-child { border-top: none; }
 .act.closed .act-main textarea { text-decoration: line-through; color: var(--muted); }
 .act-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.act-ticket { display: inline-flex; gap: 4px; align-items: center; }
 .act-btns { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
 @media (max-width: 900px) { .act { grid-template-columns: minmax(0, 1fr); } }
 .frozen-text { white-space: pre-wrap; overflow-wrap: anywhere; padding: 4px 0; }

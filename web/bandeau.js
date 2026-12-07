@@ -56,6 +56,12 @@ const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 const bdRem = (rule, occ, o) => Object.assign({ id: `${rule}|${occ}`, sub: '', due: '', done: '', go: null }, o);
 const bdGo = (act, label) => ({ act, label });
 const bdKeys = (list, f) => list.slice(0, 3).map(x => esc(f(x))).join(', ') + (list.length > 3 ? '…' : '');
+// Condensé court et stable d'un ensemble d'éléments : l'identifiant d'un rappel change quand l'ensemble change.
+function bdOcc(sprintId, list) {
+  let h = 5381;
+  for (const ch of list.map(x => x.id).sort().join(',')) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  return `${sprintId}:${h.toString(36)}`;
+}
 const BD_RULES = [
   // Photo du jour : à prendre à la fin du daily, du lundi au vendredi
   { id: 'photo', test: c => {
@@ -101,6 +107,39 @@ const BD_RULES = [
     const dues = open.filter(x => x.due).map(x => x.due).sort(), late = open.filter(x => x.due && x.due < c.t).length;
     return bdRem('actions', c.sprintId, { text: `${plural(open.length, 'action')} de rétrospective à suivre${late ? `, dont ${late} en retard` : ''}`,
       sub: dues.length ? `Prochaine échéance : ${bdShort(dues[0])}.` : 'Aucune échéance fixée.', due: dues[0] || '', go: bdGo('retro', 'Voir') });
+  } },
+  // Signaux faibles tirés de l'historique des photos du jour (calculés par le serveur, seuils réglables par équipe).
+  // L'occurrence contient un condensé de l'ensemble concerné : « C'est fait » ou « Plus tard » ne masque pas un nouveau cas.
+  { id: 'sigmeteo', test: c => {
+    const list = (c.a.signals || {}).meteo || [];
+    if (!list.length) return null;
+    const top = list[0];
+    return bdRem('sigmeteo', bdOcc(c.sprintId, list), { text: `${plural(list.length, 'sujet')} en brouillard ou en orage depuis plusieurs jours`,
+      sub: `${bdKeys(list, x => `${x.label} (${x.days} jours)`)} : à évoquer au daily${top.days >= 5 ? ', avant que cela ne s’installe' : ''}.`, go: bdGo('board', 'Voir') });
+  } },
+  { id: 'sigmembre', test: c => {
+    const list = (c.a.signals || {}).membre || [];
+    if (!list.length) return null;
+    return bdRem('sigmembre', bdOcc(c.sprintId, list), { text: `${plural(list.length, 'membre')} en orage depuis plusieurs jours`,
+      sub: `${bdKeys(list, x => `${x.label} (${x.days} jours)`)} : un point individuel peut aider. Visible de vous seul.`, go: bdGo('team', 'Voir') });
+  } },
+  { id: 'sigobjjour', test: c => {
+    const list = (c.a.signals || {}).objectifJour || [];
+    if (!list.length) return null;
+    return bdRem('sigobjjour', bdOcc(c.sprintId, list), { text: `${plural(list.length, 'sujet')} avec le même objectif du jour depuis plusieurs jours`,
+      sub: `${bdKeys(list, x => `${x.label} (${x.days} jours)`)} : l’objectif n’avance pas, ou n’est plus mis à jour.`, go: bdGo('board', 'Voir') });
+  } },
+  { id: 'sigobjechu', test: c => {
+    const list = (c.a.signals || {}).objectifsEchus || [];
+    if (!list.length) return null;
+    return bdRem('sigobjechu', bdOcc(c.sprintId, list), { text: `${plural(list.length, 'objectif')} échu${list.length > 1 ? 's' : ''} sans être atteint${list.length > 1 ? 's' : ''} ni marqué${list.length > 1 ? 's' : ''} manqué${list.length > 1 ? 's' : ''}`,
+      sub: `${bdKeys(list, x => x.label)} : à clore ou à replanifier.`, due: list[0].dueDate, go: bdGo('objectives', 'Voir') });
+  } },
+  { id: 'sigderive', test: c => {
+    const d = (c.a.signals || {}).derive;
+    if (!d) return null;
+    return bdRem('sigderive', c.sprintId, { text: `Le sprint dérive : ${d.remaining} point${d.remaining > 1 ? 's' : ''} restant${d.remaining > 1 ? 's' : ''} pour ${d.ideal} attendus`,
+      sub: `${d.pct} % du total du sprint (${d.total} points) au-dessus de la trajectoire idéale.`, go: bdGo('board', 'Voir') });
   } },
   // Préparer la rétrospective : de 3 jours ouvrés avant la rétro (dernier jour du sprint) jusqu'à la rétro
   { id: 'retro', test: c => {
@@ -235,6 +274,8 @@ async function bdReload(a, msg, focus) {
 function bdGoto(act) {
   if (act === 'photo') { if (!$('#photoBtn')) { S.view = S.lastDaily; render(); } return $('#photoBtn').click(); } // le bouton vit dans le sous-menu du Daily
   if (act === 'team') { S.view = 'team'; return render(); }
+  if (act === 'board') { S.view = 'board'; return render(); }
+  if (act === 'objectives') { S.view = 'objectives'; return render(); }
   if (act === 'impediments') { S.view = 'impediments'; return render(); }
   if (act === 'retro') { S.view = 'retro'; return render(); }
   if (act === 'alerts') { S.view = 'board'; S.filter = 'alerte'; return render(); }
