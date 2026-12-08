@@ -40,3 +40,26 @@ jobs:
         with:
           node-version: '24'
       - run: npm run lint
+
+  e2e:
+    # Job isolé : un échec ici ne masque ni les tests Node ni le lint. Reproduire en local : cd e2e && npm ci && npm test
+    name: Parcours e2e (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      # Playwright est installé dans e2e/ seulement (le produit reste sans dépendance) ; le Chrome d'ubuntu-latest sert de navigateur.
+      - run: npm ci
+        working-directory: e2e
+      - run: npm test
+        working-directory: e2e
+      - name: Captures des échecs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-captures
+          path: /tmp/halo-e2e-echec-*.png
+          if-no-files-found: ignore
