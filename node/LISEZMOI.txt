@@ -1,3 +1,4 @@
-Node.js v24.21.0 pour Windows x64, binaire officiel signé par l'OpenJS Foundation,
-extrait de https://nodejs.org/dist/v24.21.0/node-v24.21.0-win-x64.zip (empreinte de l'archive vérifiée).
-Utilisé par « Lancer Halo.bat ». Licence : https://github.com/nodejs/node/blob/main/LICENSE
+Ce dossier est vide dans le dépôt : node.exe (Node.js pour Windows x64, binaire officiel signé par
+l'OpenJS Foundation) n'est plus versionné. Il est ajouté au paquet Halo.zip publié dans les « Releases » GitHub,
+après vérification de son empreinte SHA-256 (voir scripts/package.sh ; version dans scripts/node-version.txt).
+Pour travailler sur le code, installez Node.js 22.15 ou plus récent. Licence de Node : https://github.com/nodejs/node/blob/main/LICENSE

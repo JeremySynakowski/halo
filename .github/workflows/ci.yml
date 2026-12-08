@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 22.15 : version minimale (package.json) ; 24 : version de node.exe livrée avec Halo.
+        # 22.15 : version minimale (package.json) ; 24 : version majeure de node.exe livrée avec Halo (scripts/node-version.txt).
         node: ['22.15', '24']
     steps:
       - uses: actions/checkout@v4

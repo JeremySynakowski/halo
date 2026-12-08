@@ -16,7 +16,7 @@ Choisissez le cas qui correspond à ce que vous avez récupéré.
 
 ### Cas 1 — Vous avez reçu le fichier `Halo.zip` (recommandé)
 
-Le zip contient tout, y compris `node.exe`.
+Le zip contient tout, y compris `node.exe`. Il se télécharge sur la page **Releases** du dépôt GitHub (fichier `Halo.zip` de la dernière version).
 
 1. **Débloquez le zip avant de l'extraire** (s'il vient d'un email, de Teams ou d'Internet) : clic droit sur `Halo.zip` → **Propriétés** → cochez **Débloquer** en bas de l'onglet Général → **OK**. Sans cela, Windows peut afficher une alerte à chaque lancement.
 2. Clic droit sur le zip → **Extraire tout…** → choisissez un dossier à vous, par exemple `Documents\Halo`.
@@ -27,14 +27,14 @@ Si Windows affiche « Windows a protégé votre ordinateur », cliquez sur **Inf
 
 ### Cas 2 — Vous récupérez le projet depuis GitHub
 
-Le dépôt contient tout, y compris `node\node.exe`, le moteur Node.js officiel pour Windows.
+Le dépôt ne contient **pas** `node.exe` (il est dans le zip du cas 1) : il faut un Node.js installé sur le poste, version 22.15 ou plus récente.
 
 1. Récupérez le projet (le dépôt est privé : il faut y avoir été invité par son propriétaire) :
    - **sans Git** : sur la page GitHub du projet, bouton vert **Code** → **Download ZIP**, puis débloquez et extrayez le zip comme au cas 1 (étapes 1 et 2) ;
    - **avec Git** : `git clone https://github.com/JeremySynakowski/halo.git`
 2. Double-cliquez sur **`Lancer Halo.bat`**.
 
-Le lanceur utilise `node\node.exe` ; à défaut, il utilise le Node.js installé sur le poste (version 22.15 ou plus récente).
+Le lanceur utilise `node\node.exe` s'il est présent (cas du zip) ; sinon le Node.js installé sur le poste, et affiche un message clair si aucun Node n'est trouvé.
 
 ### Cas 3 — Linux, macOS ou WSL
 
@@ -225,7 +225,7 @@ Prérequis : Node.js 22.15+ (aucune dépendance npm).
 - `npm test` : tests unitaires des règles métier, plus un parcours complet sur un vrai serveur Halo et un faux Jira local (`server/test/parcours.test.js`).
 - `npm run e2e` : même parcours dans un vrai navigateur (profil client, météo, photo du jour et exports PDF/PNG, tendances, sauvegardes). Installe Playwright dans `e2e/` (hors du paquet livré) et utilise Edge ou Chrome du poste ; sinon `HALO_E2E_BROWSER=chemin\vers\navigateur.exe`. `HALO_E2E_SHOW=1` affiche la fenêtre.
 - `npm run lint` : analyse statique avec ESLint (erreurs probables seulement, pas le style). Installe ESLint dans `lint/` (hors du paquet livré).
-- `npm run package` : construit `dist/Halo/` et **`dist/Halo.zip`**, le paquet à distribuer (télécharge `node.exe` officiel pour Windows et vérifie son empreinte SHA-256 ; nécessite bash, curl et python3, par exemple sous WSL).
+- `npm run package` : construit `dist/Halo/` et **`dist/Halo.zip`**, le paquet à distribuer (télécharge `node.exe` officiel pour Windows, dans la version de `scripts/node-version.txt`, et vérifie son empreinte SHA-256 ; le paquet est publié automatiquement dans les Releases GitHub à chaque étiquette `vX.Y.Z` ; nécessite bash, curl et python3, par exemple sous WSL).
 
 Variables utiles : `METEO_DATA_DIR` (dossier de données), `METEO_NO_BROWSER=1` (ne pas ouvrir le navigateur).
 

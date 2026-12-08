@@ -9,6 +9,14 @@ if not "%~1"=="reduit" (
 title Halo - fermer cette fenetre arrete l'outil
 set "NODE=%~dp0node\node.exe"
 if not exist "%NODE%" set "NODE=node"
+if "%NODE%"=="node" (
+  where node >nul 2>&1 || (
+    echo Node.js est introuvable. Telechargez le paquet Halo.zip dans les Releases GitHub du projet,
+    echo ou installez Node.js 22.15 ou plus recent.
+    pause
+    exit /b 1
+  )
+)
 "%NODE%" --use-system-ca "%~dp0server\main.js"
 if errorlevel 1 (
   echo.

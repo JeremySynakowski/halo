@@ -6,7 +6,7 @@ L'outil s'ouvre dans votre navigateur. Une fenetre "Halo" reste
 reduite dans la barre des taches : la fermer arrete l'outil (comme le
 bouton "Quitter").
 
-Rien a installer : le dossier "node" contient node.exe, le moteur Node.js
+Rien a installer (paquet Halo.zip) : le dossier "node" contient node.exe, le moteur Node.js
 officiel, signe par son editeur (OpenJS Foundation).
 
 Vos donnees sont dans le dossier "meteo-equipe-donnees" (cree au premier
