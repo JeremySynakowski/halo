@@ -4,7 +4,8 @@
 # l'application et le lanceur « Lancer Halo.bat ». Aucune installation ni signature nécessaire.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-NODE_VERSION="${NODE_VERSION:-24.21.0}"
+# Version de Node livrée : une seule source, scripts/node-version.txt (une montée de version = une ligne à changer).
+NODE_VERSION="${NODE_VERSION:-$(tr -d '[:space:]' < scripts/node-version.txt)}"
 OUT=dist/Halo
 CACHE=dist/.cache
 mkdir -p "$CACHE"
