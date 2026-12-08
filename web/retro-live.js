@@ -2,7 +2,7 @@
 // Animation de rétrospective ouverte aux participants : côté Scrum Master.
 // Le Scrum Master reste seul à piloter : il ouvre la séance, change d'étape, révèle les post-its, ouvre le vote, rattache un prénom.
 // Les participants (page web/participant/) suivent son étape et ajoutent leurs réponses ; ce module les relit toutes les 2 secondes.
-// S'appuie sur retro.js (RS, rsApi, rsRender…) et app.js (api, modal, toast, run, esc, $, $$) au moment des appels.
+// S'appuie sur retro.js (RS, rsApi, rsRender…), le socle (modal, toast, run, esc, $, $$) et app.js (api) au moment des appels.
 
 const RL = { info: null, timer: null, sig: '', modal: null, hidden: new Set() };
 
