@@ -1,7 +1,8 @@
 'use strict';
 
 // Fonctions pures du tableau : catégorie et rang des sujets, statuts, filtres, tri et imbrication des sous-tâches.
-// Sans DOM ni rendu : testables via server/test/front-*.test.js. Lit l'état `S` (app.js) et GRAV (socle) au moment des appels seulement.
+// Sans DOM ni rendu : testables via server/test/front-*.test.js. Lit l'état `S` (app.js), `GRAV` et `ticketKind` (socle) au moment des appels seulement.
+// Ses fonctions (isDone, isIgnored, closedInJira…) servent aussi à accueil.js, synthese.js et bilan.js : à garder chargé avant tous les écrans.
 
 // Catégorie de ticket : 'us', 'bug', ou 'autre' (types ajoutés à la main, sujets manuels).
 function kind(s) { const k = ticketKind(s.jiraType); return k === 'us' || k === 'bug' ? k : 'autre'; }

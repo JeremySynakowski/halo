@@ -8,8 +8,6 @@ function doneChip(status) { return isIgnored(status) ? '<span class="chip ignore
 const OUT_TAG = '<span class="done-tag out" title="Ticket retiré du sprint dans Jira">↪ Sorti du sprint</span>';
 function doneTag(status) { return isIgnored(status) ? '<span class="done-tag ignored">⊘ Ignoré</span>' : '<span class="done-tag">✓ Terminé</span>'; }
 
-
-
 function countsHTML(counts) {
   return `<div class="counts">${ORDER.map(w => `<span class="count" title="${W[w].l}">${W[w].i}<span class="n">${counts[w] || 0}</span><span class="muted small">${W[w].l}</span></span>`).join('')}</div>`;
 }

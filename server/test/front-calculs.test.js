@@ -129,6 +129,11 @@ test('tableau : statuts ordonnés par catégorie puis par nom', () => {
 test('tableau : tri par météo (orage d’abord, terminés en fin) et filtre météo', () => {
   const l = [sj('s', { weather: 'soleil' }), sj('o', { weather: 'orage' }), sj('t', { weather: 'orage', status: 'termine' })];
   assert.deepEqual(plat(tb.sortSubjects([...l])).map(s => s.id), ['o', 's', 't']);
-  tb.S.showClosed = true; tb.S.filter = 'orage'; tb.S.sort = 'meteo';
-  assert.deepEqual(plat(tb.filterSubjects({ subjects: l })).map(s => s.id), ['o', 't']);
+  Object.assign(tb.S, { showClosed: true, filter: 'orage', sort: 'meteo' });
+  try {
+    assert.deepEqual(plat(tb.filterSubjects({ subjects: l })).map(s => s.id), ['o', 't']);
+  } finally {
+    for (const k of ['filter', 'sort']) delete tb.S[k];
+    tb.S.showClosed = false;
+  }
 });
