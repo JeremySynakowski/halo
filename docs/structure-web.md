@@ -26,3 +26,7 @@ Titres et personnes venus de Jira, noms de clients, d'équipes et de membres, po
 - Les URL de lien viennent du profil client, dont `https://` est exigé à la saisie.
 
 **Test de non-régression** : `e2e/injection-html.js` (`cd e2e && npm run injection`, étape du job e2e de la CI) remplit Jira (faux), les membres, objectifs, impediments, actions, tâches, post-its, séances, supports et la page participant avec la charge de `server/test/helpers/donnees-piegees.js`, parcourt les écrans et échoue si un élément `<img data-piege>` apparaît dans le DOM, si un script s'exécute ou si une boîte de dialogue s'ouvre. Toute nouvelle saisie affichée quelque part doit être ajoutée à ce jeu de données.
+
+## Tests unitaires du front
+
+`server/test/front-*.test.js` (lancés par `npm test`, donc par la CI sur Node 22.15 et 24) chargent des fichiers de `web/` dans un contexte `vm` sans DOM (`server/test/helpers/front.js` : `chargerFront([...]).expose('nom', …)`) et testent les fonctions pures (météo, dates, tickets, bilan, tendances). `front-ordre.test.js` vérifie l'ordre de `index.html` (socle d'abord, `app.js` en dernier avec `boot()`). Une fonction pure à tester doit être déclarée au premier niveau d'un fichier sans toucher au DOM au chargement ; les tableaux venant du contexte se comparent via `plat()`.
