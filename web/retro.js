@@ -4,7 +4,7 @@
 //  - Déroulés : formats prédéfinis + modèles de l'équipe, réutilisables d'un sprint à l'autre.
 //  - Séance : copie du déroulé pour un sprint ; ses post-its sont saisis en direct par le Scrum Master.
 // Les règles (validation, votes, colonnes) sont côté serveur (server/retro.js) ; ici, affichage et saisies.
-// Utilise les fonctions de app.js (api, run, modal, confirmBox, ico, esc…) et de suivi.js (NO_PDF) au moment des appels.
+// Utilise le socle (run, modal, confirmBox, ico, esc…), app.js (api…) et suivi.js (NO_PDF) au moment des appels.
 
 const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Icebreaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)', group: 'Regroupement par thèmes', vote: 'Vote sur les post-its' };
 const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', ...Object.fromEntries(Object.entries(RS_SCENES_EXT).filter(([, v]) => v.name).map(([k, v]) => [k, v.name])), custom: 'Mon image' };

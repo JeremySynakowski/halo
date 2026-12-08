@@ -2,7 +2,7 @@
 // Météo du matin ouverte aux participants : côté Scrum Master, dans Daily → Météo équipe.
 // Chaque membre saisit sa propre météo depuis son poste (page web/participant/) et ne voit jamais celle des autres ;
 // le Scrum Master voit les réponses arriver dans le tour de table. Le lien se ferme avec la photo du jour (côté serveur).
-// S'appuie sur app.js (api, modal, toast, run, esc, $, $$, S, renderKeepScroll) et retro-live.js (rlCopy, rlLinkRow) au moment des appels.
+// S'appuie sur le socle (socle-base.js, socle-ui.js : modal, toast, run, esc, $, $$), sur app.js (api, S, renderKeepScroll) et sur retro-live.js (rlCopy, rlLinkRow) au moment des appels.
 
 const ML = { info: null, timer: null, rev: '', modal: null };
 const mlOpen = () => !!(ML.info && ML.info.open);
