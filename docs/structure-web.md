@@ -6,7 +6,7 @@ Référence appelée depuis `CLAUDE.md`. L'interface est en JavaScript natif, sa
 
 1. `socle-base.js` : référentiel météo (`W`, `ORDER`, `GRAV`), préférences (`pref`, `savePref`), thème, icônes (`ico`), utilitaires de dates, de texte et de tickets (`$`, `$$`, `esc`, `fmtDate`, `keyBadge`…). Ne dépend ni de `S` ni de `api`, seulement du DOM.
 2. `socle-ui.js` : `subtabsHTML`, `toast`, `run`, `modal`, `confirmBox`, `promptBox`. Dépend de `socle-base.js`.
-3. Les écrans (`bandeau.js`, `suivi.js`, `retro*.js` (dans l’ordre `retro-scenes.js`, `retro-decor.js`, `retro.js`, `retro-live.js` : `retro-decor.js` porte le décor, thèmes et image de fond, avec ses constantes `RS_THEMES`, `RS_SWATCH`), `support.js`, `tableau.js`, `objectifs.js`, `membres.js`, `synthese.js`, `historique.js`, `bilan.js`, `authentification.js`, `premier-lancement.js`, `parametres.js`…), puis `app.js` en dernier : il se limite à l’état `S`, `api`, au démarrage (`boot`, `load`) et à l’orchestration du rendu (`render`).
+3. Les écrans (`bandeau.js`, `suivi.js`, `retro*.js` (dans l’ordre `retro-scenes.js`, `retro-decor.js`, `retro.js`, `retro-live.js` : `retro-decor.js` porte le décor, thèmes et image de fond, avec ses constantes `RS_THEMES`, `RS_SWATCH`), `support.js`, `tableau-filtres.js` (fonctions pures du tableau : catégorie, rang, statuts, filtres, tri, imbrication des sous-tâches ; chargé avant les écrans : `isDone`, `isIgnored`, `closedInJira` servent aussi à d’autres écrans), `tableau.js`, `objectifs.js`, `membres.js`, `synthese.js`, `historique.js`, `bilan.js`, `authentification.js`, `premier-lancement.js`, `parametres.js`…), puis `app.js` en dernier : il se limite à l’état `S`, `api`, au démarrage (`boot`, `load`) et à l’orchestration du rendu (`render`).
 
 ## Convention
 

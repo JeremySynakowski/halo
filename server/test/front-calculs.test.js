@@ -99,3 +99,41 @@ test('export PDF : coupes de pages sans traverser un bloc déplaçable', () => {
   // Un bloc qui commence trop haut dans la page (< 40 %) n'est pas déplacé.
   assert.deepEqual(plat(f.pageCuts(1500, 1000, [{ top: 300, bottom: 1100 }])), [0, 1000, 1500]);
 });
+
+// ---------- Tableau : filtres, tri, imbrication (tableau-filtres.js) ----------
+const tb = chargerFront(['socle-base.js', 'tableau-filtres.js'], { S: { showClosed: false, showOut: false } })
+  .expose('S', 'kind', 'isDone', 'statusList', 'nestChildren', 'sortSubjects', 'filterSubjects', 'boardSubjects');
+const sj = (id, extra = {}) => ({ id, title: id, status: 'actif', weather: 'soleil', ...extra });
+
+test('tableau : catégorie d’un ticket (us, bug, autre)', () => {
+  assert.equal(tb.kind({ jiraType: 'Bug' }), 'bug');
+  assert.equal(tb.kind({}), 'autre');
+});
+
+test('tableau : terminé dans l’outil ou dans Jira', () => {
+  assert.equal(tb.isDone({ status: 'termine' }), true);
+  assert.equal(tb.isDone({ jiraDone: true }), true);
+  assert.equal(tb.isDone({ status: 'actif' }), false);
+});
+
+test('tableau : les sous-tâches se placent sous leur parent', () => {
+  const l = [sj('A', { jiraKey: 'X-1' }), sj('B', { jiraKey: 'X-2' }), sj('a1', { jiraKey: 'X-3', jiraParent: 'X-1' })];
+  assert.deepEqual(plat(tb.nestChildren(l)).map(s => s.id), ['A', 'a1', 'B']);
+});
+
+test('tableau : statuts ordonnés par catégorie puis par nom', () => {
+  const l = [sj('1', { jiraStatus: 'Fini', jiraStatusCategory: 'done' }), sj('2', { jiraStatus: 'À faire', jiraStatusCategory: 'new' }), sj('3', { jiraStatus: 'À faire', jiraStatusCategory: 'new' })];
+  assert.deepEqual(plat(tb.statusList(l)).map(e => [e.name, e.count]), [['À faire', 2], ['Fini', 1]]);
+});
+
+test('tableau : tri par météo (orage d’abord, terminés en fin) et filtre météo', () => {
+  const l = [sj('s', { weather: 'soleil' }), sj('o', { weather: 'orage' }), sj('t', { weather: 'orage', status: 'termine' })];
+  assert.deepEqual(plat(tb.sortSubjects([...l])).map(s => s.id), ['o', 's', 't']);
+  Object.assign(tb.S, { showClosed: true, filter: 'orage', sort: 'meteo' });
+  try {
+    assert.deepEqual(plat(tb.filterSubjects({ subjects: l })).map(s => s.id), ['o', 't']);
+  } finally {
+    for (const k of ['filter', 'sort']) delete tb.S[k];
+    tb.S.showClosed = false;
+  }
+});

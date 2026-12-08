@@ -8,11 +8,12 @@ const vm = require('node:vm');
 
 const WEB = path.resolve(__dirname, '..', '..', '..', 'web');
 
-function chargerFront(fichiers) {
+function chargerFront(fichiers, globaux = {}) {
   const ctx = vm.createContext({
     // Juste ce que le socle touche au chargement (applyTheme) ; aucun rendu n'est testé ici.
     document: { documentElement: { dataset: {} } },
     localStorage: { getItem: () => null, setItem: () => {} },
+    ...globaux, // état fourni par app.js (ex. `S`), absent des fichiers chargés
   });
   for (const f of fichiers) vm.runInContext(fs.readFileSync(path.join(WEB, f), 'utf8'), ctx, { filename: f });
   return {
