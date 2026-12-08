@@ -20,3 +20,13 @@ Outil local du Scrum Master : Node ≥ 22.15, zéro dépendance npm, serveur HTT
 
 - Tests : `npm test` (ciblés d'abord : `node --test server/test/<fichier>.test.js`).
 - Lint : `npm run lint`.
+
+## Agent skills
+
+### Issue tracker
+
+Les tickets et spécifications vivent dans GitHub Issues (`JeremySynakowski/halo`, via `gh`). Voir `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Un seul contexte : `GLOSSARY.md` et `docs/adr/` à la racine, créés au fil de l'eau. Voir `docs/agents/domain.md`.
