@@ -34,7 +34,7 @@ const MAX_BYTES = 64 << 20;
 const SOON_MS = 3000, TICK_MS = 30000;
 
 const LOCAL = {
-  top: ['passwordEnabled', 'passwordHash', 'passwordSalt', 'activeClient'],
+  top: ['passwordEnabled', 'passwordHash', 'passwordSalt', 'activeClient', 'schemaVersion'],   // schemaVersion : propre à ce poste (voir docs/format-donnees.md)
   client: ['tokenEnc', 'tokenHint', 'tokenExpiry', 'activeTeam'],
   team: ['selectedSprintId', 'sprint', 'lastSync', 'lastSyncError', 'velocity', 'sprintVelocities', 'epicProgress', 'throughputDone'],
 };

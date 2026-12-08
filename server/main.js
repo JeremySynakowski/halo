@@ -85,21 +85,24 @@ async function main() {
     store = new Store(dataFile);
     store.recovery = { code: e.code, message: e.message };
   }
-  // Une séance ouverte aux participants ne survit pas à un redémarrage (plus d'écouteur ni de tunnel) : on la ferme, son état est gardé.
-  if (closeAllLive(store)) store.save();
   const first = backups.atStart();
   if (first) log(`sauvegarde ${first}`);
   store.onBackup = () => { const n = backups.afterSave(); if (n) log(`sauvegarde ${n}`); };
-  // Sous Windows, les jetons simplement encodés (données venues de WSL) sont rechiffrés avec DPAPI.
-  if (isWindows && !store.locked) {
-    let changed = false;
-    for (const c of store.d.clients) {
-      if (c.tokenEnc && c.tokenEnc.startsWith('b64:')) {
-        try { c.tokenEnc = protect(Buffer.from(c.tokenEnc.slice(4), 'base64').toString('utf8')); changed = true; } catch (e) { log('rechiffrement du jeton impossible :', e.message); }
+  // Préparation des données, une fois qu'elles sont utilisables (au lancement, ou après une restauration en mode récupération).
+  const prepare = () => {
+    // Une séance ouverte aux participants ne survit pas à un redémarrage (plus d'écouteur ni de tunnel) : on la ferme, son état est gardé.
+    if (closeAllLive(store)) store.save();
+    // Sous Windows, les jetons simplement encodés (données venues de WSL) sont rechiffrés avec DPAPI.
+    if (isWindows && !store.locked) {
+      let changed = false;
+      for (const c of store.d.clients) {
+        if (c.tokenEnc && c.tokenEnc.startsWith('b64:')) {
+          try { c.tokenEnc = protect(Buffer.from(c.tokenEnc.slice(4), 'base64').toString('utf8')); changed = true; } catch (e) { log('rechiffrement du jeton impossible :', e.message); }
+        }
       }
+      if (changed) store.save();
     }
-    if (changed) store.save();
-  }
+  };
 
   let app;
   const synchro = new Synchro(store, DATA_DIR, ROOT, { log, onApplied: () => app && app.afterRemoteApplied() });
@@ -117,7 +120,7 @@ async function main() {
   app = new App(store, port, quit, synchro, backups);
   // La synchronisation entre postes et l'actualisation Jira ne démarrent que sur des données utilisables.
   let started = false;
-  app.afterRecovery = () => { if (started || store.locked) return; started = true; synchro.start(); app.startAutoSync(); };
+  app.afterRecovery = () => { if (started || store.locked) return; started = true; prepare(); synchro.start(); app.startAutoSync(); };
   fs.writeFileSync(instanceFile, JSON.stringify({ port, pid: process.pid }), { mode: 0o600 });
   app.afterRecovery();
   log(`Halo démarré sur ${url} (données : ${DATA_DIR})`);

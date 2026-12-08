@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const { SCHEMA_VERSION, MIGRATIONS, migrate: migrateData, validate, versionOf } = require('./schema');
 
-const emptyData = () => ({ passwordEnabled: false, passwordHash: '', passwordSalt: '', activeClient: '', syncMinutes: 15, stallDays: 3, todo: { items: [], auto: {} }, clients: [] });
+const emptyData = () => ({ schemaVersion: SCHEMA_VERSION, passwordEnabled: false, passwordHash: '', passwordSalt: '', activeClient: '', syncMinutes: 15, stallDays: 3, todo: { items: [], auto: {} }, clients: [] });
 
 class DataError extends Error {
   // code : 'unreadable' (JSON illisible), 'invalid' (schéma faux), 'migration' (une migration a échoué).
@@ -23,10 +23,14 @@ class Store {
   // Lit, valide puis migre le fichier. Ne l'écrit jamais : l'appelant décide (voir main.js).
   //  - beforeMigrate(texte) : appelée avec le contenu d'origine avant toute migration qui change la version ;
   //  - migrations : liste de remplacement, pour les tests.
-  static load(path, { beforeMigrate, migrations } = {}) {
+  static load(path, opts) {
+    if (!fs.existsSync(path)) return new Store(path);
+    return Store.parse(fs.readFileSync(path, 'utf8'), path, opts);
+  }
+
+  // Valide puis migre un contenu de fichier, sans rien écrire (sert aussi à vérifier une sauvegarde avant de la restaurer).
+  static parse(text, path, { beforeMigrate, migrations } = {}) {
     const st = new Store(path);
-    if (!fs.existsSync(path)) return st;
-    const text = fs.readFileSync(path, 'utf8');
     let d;
     try { d = JSON.parse(text); } catch (e) { throw new DataError('unreadable', `Le fichier de données est illisible (${e.message}).`, e); }
     const { errors, warnings } = validate(d);

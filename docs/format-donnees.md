@@ -6,7 +6,7 @@ Référence appelée depuis `CLAUDE.md`. Toutes les données de Halo vivent dans
 
 - Le champ `schemaVersion` porte la version du format. **Absent = 0** (installations d'avant le numéro).
 - `MIGRATIONS` (`server/schema.js`) liste les migrations numérotées : la migration N fait passer de N-1 à N. Elles s'appliquent dans l'ordre, seulement celles qui manquent, et **chacune doit pouvoir être rejouée sans effet** (les données venues d'un autre poste ou d'une sauvegarde rejouent toutes les migrations).
-- **Faire évoluer le format** : ajouter `{ version: N+1, up(d) { … } }` à la fin de `MIGRATIONS` ; `SCHEMA_VERSION` suit seul. Un format qui change = au minimum une version mineure (voir `docs/versionnage.md`).
+- **Faire évoluer le format** : ajouter `{ version: N+1, up(d) { … } }` à la fin de `MIGRATIONS` ; `SCHEMA_VERSION` suit seul. Un format qui change = au minimum une version mineure (voir `docs/versionnage.md`). `schemaVersion` est propre à chaque poste (il ne se synchronise pas) : si la migration change la forme des données **partagées** entre postes, incrémenter aussi `FILE_VERSION` dans `server/synchro.js`, pour qu'un poste plus ancien refuse le dossier plus récent au lieu de le mélanger.
 - Avant toute migration qui change la version, `main.js` prend une copie `donnees-…-avant-migration.json` ; le fichier n'est réécrit qu'une fois la migration réussie. Une migration qui échoue laisse le fichier d'origine intact.
 
 ## Validation au chargement
@@ -21,7 +21,9 @@ Référence appelée depuis `CLAUDE.md`. Toutes les données de Halo vivent dans
 | Situation | Comportement |
 |---|---|
 | Fichier valide | Démarrage normal. |
-| Fichier illisible, de forme invalide, ou migration en échec | **Récupération** : `/api/status` renvoie `recovery`, l'interface affiche l'écran de restauration, aucune écriture, seules les routes `/api/sauvegardes*` répondent. Restaurer renomme le fichier abîmé en `donnees.corrompu-….json` (jamais écrasé) et reprend le fonctionnement normal sans redémarrage. |
+| Fichier illisible, de forme invalide, ou migration en échec | **Récupération** : `/api/status` renvoie `recovery`, l'interface affiche l'écran de restauration, aucune écriture, seules les routes `/api/sauvegardes*` répondent. Restaurer vérifie d'abord la sauvegarde (forme, migrations, format pas plus récent que Halo), puis renomme le fichier abîmé en `donnees.corrompu-….json` (jamais écrasé) et reprend le fonctionnement normal sans redémarrage. |
 | `schemaVersion` supérieure à `SCHEMA_VERSION` | **Lecture seule** : `/api/status` renvoie `readOnly`, tout ce qui n'est pas une lecture est refusé (409) et `Store.save()` n'écrit rien. |
 
 Tests : `server/test/donnees-schema.test.js` (chargement, migrations, récupération et lecture seule sur un vrai serveur).
+
+**Limite connue** : en mode récupération le mot de passe n'est pas demandé (il vivait dans le fichier inutilisable). L'accès reste limité à l'adresse locale (127.0.0.1) et la restauration ne détruit jamais le fichier abîmé.

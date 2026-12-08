@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JiraClient } = require('./jira');
 const { unprotect } = require('./secret');
-const { team } = require('./store');
+const { team, DataError } = require('./store');
 const L = require('./logic');
 const SUI = require('./suivi');
 const SIG = require('./signaux');
@@ -104,7 +104,7 @@ class App {
     } catch (e) {
       if (e instanceof HttpError) return this.json(res, e.status, { error: e.message });
       if (e instanceof V.LiveError) return this.json(res, e.status, { error: e.message });
-      if (e instanceof SUI.InvalidInput || e instanceof SIG.InvalidInput || e instanceof SyncError || e instanceof BackupError) return this.json(res, 400, { error: e.message });
+      if (e instanceof SUI.InvalidInput || e instanceof SIG.InvalidInput || e instanceof SyncError || e instanceof BackupError || e instanceof DataError) return this.json(res, 400, { error: e.message });
       console.error(e);
       this.json(res, 500, { error: 'Erreur interne : ' + e.message });
     }

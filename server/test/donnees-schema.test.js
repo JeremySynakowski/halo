@@ -127,3 +127,38 @@ test('version future sur un vrai serveur : lecture seule avec message explicite'
   await assert.rejects(api('POST', '/clients', { name: 'x' }), /plus récente|lecture seule/i);
   assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).schemaVersion, SCHEMA_VERSION + 3);
 });
+
+test('récupération : une sauvegarde de format plus récent est refusée sans rien toucher', async t => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'sauvegardes'));
+  const futur = JSON.stringify({ clients: [], schemaVersion: SCHEMA_VERSION + 1 });
+  fs.writeFileSync(path.join(dir, 'sauvegardes', 'donnees-20261201-090000.json'), futur);
+  const abime = '{coupé';
+  put(dir, abime);
+  const halo = await startHalo({ dataDir: dir });
+  t.after(async () => { await halo.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const api = client(halo.url);
+  await assert.rejects(api('POST', '/sauvegardes/restore', { name: 'donnees-20261201-090000.json' }), /plus récente/);
+  assert.equal(fs.readFileSync(path.join(dir, 'donnees.json'), 'utf8'), abime);
+  assert.equal(fs.readdirSync(dir).filter(n => /corrompu/.test(n)).length, 0);
+  assert.ok((await api('GET', '/status')).recovery, 'toujours en récupération');
+});
+
+test('lecture seule : restaurer une sauvegarde plus ancienne écrit vraiment le fichier', async t => {
+  const dir = tmp();
+  fs.mkdirSync(path.join(dir, 'sauvegardes'));
+  fs.writeFileSync(path.join(dir, 'sauvegardes', 'donnees-20261201-090000.json'), JSON.stringify({ clients: [{ id: 'ancien', name: 'Ancien', teams: [] }], schemaVersion: SCHEMA_VERSION }));
+  put(dir, { clients: [], schemaVersion: SCHEMA_VERSION + 1 });
+  const halo = await startHalo({ dataDir: dir });
+  t.after(async () => { await halo.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const api = client(halo.url);
+  await api('POST', '/sauvegardes/restore', { name: 'donnees-20261201-090000.json' });
+  assert.equal((await api('GET', '/status')).readOnly, null);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'donnees.json'), 'utf8')).clients[0].id, 'ancien');
+});
+
+test('installation neuve : le premier fichier écrit porte déjà le numéro de schéma', () => {
+  const f = path.join(tmp(), 'donnees.json');
+  Store.load(f).save();
+  assert.equal(JSON.parse(fs.readFileSync(f, 'utf8')).schemaVersion, SCHEMA_VERSION);
+});
