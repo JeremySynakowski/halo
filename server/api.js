@@ -33,6 +33,11 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
 
+// Routes ouvertes quand les données sont verrouillées : en récupération (fichier inutilisable) seulement l'état et les
+// sauvegardes ; en lecture seule (données d'une version plus récente), tout ce qui lit, plus connexion et sauvegardes.
+const RECOVERY_OK = new Set(['/api/ping', '/api/status', '/api/sauvegardes', '/api/sauvegardes/restore']);
+const READONLY_OK = new Set(['/api/login', '/api/logout', '/api/sauvegardes', '/api/sauvegardes/restore']);
+
 class App {
   // synchro : service de synchronisation entre postes (voir synchro.js)
   constructor(store, port, quit, synchro, backups) {
@@ -85,6 +90,8 @@ class App {
     const m = rt.re.exec(url.pathname);
     const params = Object.fromEntries(rt.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
     try {
+      if (this.st.recovery && !RECOVERY_OK.has(url.pathname)) throw new HttpError(503, 'Le fichier de données est inutilisable : restaurez une sauvegarde pour reprendre (mode récupération).');
+      if (this.st.readOnly && req.method !== 'GET' && !READONLY_OK.has(url.pathname)) throw new HttpError(409, `Vos données viennent d'une version de Halo plus récente (format ${this.st.readOnly.version}, cette version lit jusqu'au ${this.st.readOnly.supported}) : Halo est en lecture seule. Installez la dernière version de Halo.`);
       if (rt.auth && this.authRequired() && !this.validSession(req)) throw new HttpError(401, 'Session expirée : reconnectez-vous.');
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') {

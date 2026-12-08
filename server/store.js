@@ -2,24 +2,50 @@
 // Persistance : un fichier JSON unique dans le dossier de données, écrit de façon atomique.
 
 const fs = require('node:fs');
-const { newID } = require('./logic');
+const { SCHEMA_VERSION, MIGRATIONS, migrate: migrateData, validate, versionOf } = require('./schema');
+
+const emptyData = () => ({ passwordEnabled: false, passwordHash: '', passwordSalt: '', activeClient: '', syncMinutes: 15, stallDays: 3, todo: { items: [], auto: {} }, clients: [] });
+
+class DataError extends Error {
+  // code : 'unreadable' (JSON illisible), 'invalid' (schéma faux), 'migration' (une migration a échoué).
+  constructor(code, message, cause) { super(message, cause ? { cause } : undefined); this.code = code; }
+}
 
 class Store {
   constructor(path) {
     this.path = path;
-    this.d = { passwordEnabled: false, passwordHash: '', passwordSalt: '', activeClient: '', syncMinutes: 15, stallDays: 3, todo: { items: [], auto: {} }, clients: [] };
+    this.d = emptyData();
+    this.readOnly = null;      // { version, supported } : données d'une version de Halo plus récente, jamais réécrites
+    this.recovery = null;      // { code, message } : fichier inutilisable, en attente d'une restauration choisie par l'utilisateur
+    this.warnings = [];        // champs invalides non bloquants repérés au chargement
   }
 
-  static load(path) {
+  // Lit, valide puis migre le fichier. Ne l'écrit jamais : l'appelant décide (voir main.js).
+  //  - beforeMigrate(texte) : appelée avec le contenu d'origine avant toute migration qui change la version ;
+  //  - migrations : liste de remplacement, pour les tests.
+  static load(path, { beforeMigrate, migrations } = {}) {
     const st = new Store(path);
-    if (fs.existsSync(path)) {
-      st.d = JSON.parse(fs.readFileSync(path, 'utf8'));
-      st.migrate();
-    }
+    if (!fs.existsSync(path)) return st;
+    const text = fs.readFileSync(path, 'utf8');
+    let d;
+    try { d = JSON.parse(text); } catch (e) { throw new DataError('unreadable', `Le fichier de données est illisible (${e.message}).`, e); }
+    const { errors, warnings } = validate(d);
+    if (errors.length) throw new DataError('invalid', `Le fichier de données est abîmé : ${errors.slice(0, 3).join(' ; ')}.`);
+    st.warnings = warnings;
+    st.d = d;
+    const latest = (migrations || MIGRATIONS).slice(-1)[0];
+    const was = versionOf(d);
+    if (latest && was < latest.version && beforeMigrate) beforeMigrate(text);
+    try { st.migrate(migrations); } catch (e) { throw new DataError('migration', `La mise à jour du format des données a échoué (${e.message}). Le fichier d'origine n'a pas été modifié.`, e); }
+    st.migrated = versionOf(st.d) > was;   // le format a changé : l'appelant écrit le fichier converti
     return st;
   }
 
+  // Verrouillé : aucune écriture (données d'une version plus récente, ou en attente de restauration).
+  get locked() { return !!(this.readOnly || this.recovery); }
+
   save() {
+    if (this.locked) return;
     const tmp = this.path + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify(this.d, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, this.path);
@@ -27,30 +53,16 @@ class Store {
     if (this.onSave) this.onSave();   // synchronisation entre postes (voir synchro.js)
   }
 
-  migrate() {
+  // Au chargement : seules les migrations manquantes. Appelée sans argument sur des données qui viennent d'ailleurs
+  // (autre poste, sauvegarde restaurée) : toutes les migrations sont rejouées, elles sont idempotentes.
+  migrate(migrations) {
     const d = this.d;
-    // Les installations antérieures, qui avaient toutes un mot de passe, le conservent.
-    if (d.passwordEnabled === undefined) d.passwordEnabled = !!d.passwordHash;
-    if (!d.syncMinutes && d.syncMinutes !== 0) d.syncMinutes = 15;
-    if (d.stallDays === undefined) d.stallDays = 3;
     d.clients = d.clients || [];
-    d.todo = cleanTodo(d.todo);
-    for (const c of d.clients) {
-      // Version 0.1 : un seul board par client, champs portés directement par le client.
-      const hasLegacy = c.boardId || (c.subjects || []).length || (c.members || []).length;
-      if ((!c.teams || c.teams.length === 0) && hasLegacy) {
-        const t = { id: newID(), boardId: c.boardId || 0, boardName: c.boardName || '', selectedSprintId: 0, issueTypes: [],
-          sprint: c.sprint || null, lastSync: null, lastSyncError: '', subjects: c.subjects || [], members: c.members || [],
-          daily: c.daily || {}, photos: c.photos || [] };
-        for (const s of t.subjects) {
-          if (t.sprint && s.jiraKey && !(s.sprintIds || []).length) s.sprintIds = [t.sprint.id];
-        }
-        c.teams = [t];
-        c.activeTeam = t.id;
-      }
-      for (const k of ['boardId', 'boardName', 'sprint', 'subjects', 'members', 'daily', 'photos', 'lastSync', 'lastSyncError']) delete c[k];
-      c.teams = c.teams || [];
-    }
+    migrateData(d, migrations, { replay: !migrations && this.loaded });
+    const v = versionOf(d);
+    this.readOnly = v > SCHEMA_VERSION ? { version: v, supported: SCHEMA_VERSION } : null;
+    if (!this.readOnly) d.todo = cleanTodo(d.todo);
+    this.loaded = true;
   }
 
   client(id) { return this.d.clients.find(c => c.id === id) || null; }
@@ -74,4 +86,4 @@ function cleanTodo(todo, now = new Date()) {
 
 const team = (c, id) => (c && (c.teams || []).find(t => t.id === id)) || null;
 
-module.exports = { Store, team, cleanTodo };
+module.exports = { Store, DataError, team, cleanTodo };
