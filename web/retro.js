@@ -9,14 +9,8 @@
 const RS_KINDS = { text: 'Texte', summary: 'Résumé de clôture', checkin: 'Check-in météo', roti: 'ROTI (utilité de la rétro)', icebreaker: 'Icebreaker (question du pool)', data: 'Données du sprint', postits: 'Collecte de post-its', actions: 'Décision des actions', draw: 'Tirage au sort', board: 'Tableau libre (post-its sur un décor)', group: 'Regroupement par thèmes', vote: 'Vote sur les post-its' };
 const RS_SCENES = { route: 'La route du sprint', voilier: 'Voilier sur la mer', montagne: 'La montagne', ...Object.fromEntries(Object.entries(RS_SCENES_EXT).filter(([, v]) => v.name).map(([k, v]) => [k, v.name])), custom: 'Mon image' };
 const RS_COLOR_NAMES = { '': 'Auto', yellow: '🟨 Jaune', pink: '🩷 Rose', blue: '🟦 Bleu', green: '🟩 Vert', orange: '🟧 Orange', purple: '🟪 Violet', red: '🟥 Rouge', teal: '🩵 Turquoise' };
-const RS_THEMES = { sobre: 'Sobre (suit le mode clair ou sombre)', graphite: 'Graphite', papier: 'Papier (clair)', blueprint: 'Plan technique', zen: 'Zen', ocean: 'Océan', espace: 'Espace', aurore: 'Aurore boréale', jungle: 'Forêt', montagne: 'Montagnes', dunes: 'Dunes', sunset: 'Coucher de soleil', ville: 'Ville de nuit', volcan: 'Volcan', cinema: 'Cinéma' };
-// Couleurs d'aperçu (fond, accent) de chaque décor, pour la pastille à côté de la liste ; mêmes valeurs que les .rs.th-* de style.css.
-const RS_SWATCH = { sobre: ['#0f1219', '#6c8cff'], graphite: ['#16181b', '#a5b4fc'], papier: ['#f6f1e6', '#b45309'], blueprint: ['#0a2a4a', '#7dd3fc'], zen: ['#14161a', '#f87171'], ocean: ['#06202e', '#38bdf8'], espace: ['#0a0a1f', '#a78bfa'], aurore: ['#050f1a', '#4ade80'], jungle: ['#06190f', '#34d399'], montagne: ['#0a1220', '#60a5fa'], dunes: ['#1c130b', '#fbbf24'], sunset: ['#1a0f2e', '#fb923c'], ville: ['#0b0f1d', '#22d3ee'], volcan: ['#140808', '#f97316'], cinema: ['#120d0a', '#f59e0b'] };
-const rsSwatchStyle = k => (RS_SWATCH[k] ? `--sw:linear-gradient(135deg,${RS_SWATCH[k][0]} 55%,${RS_SWATCH[k][1]})` : '');
-function rsUpdateSwatch(root) { const sel = $('#rsTheme', root), sw = $('#rsSwatch', root); if (sel && sw) sw.setAttribute('style', rsSwatchStyle(sel.value)); }
 const RS_COLORS = ['yellow', 'pink', 'blue', 'green', 'orange', 'purple', 'red', 'teal'];   // même ordre que server/retro.js
 const RS_REACTS = ['👍', '🔥', '👏', '💡'];
-const rsTheme = v => (v in RS_THEMES ? v : 'sobre');
 const RS_SLIDES = {
   goal: 'Objectif du sprint', stats: 'Le sprint en chiffres', trend: 'Météo de l’équipe, jour après jour', journeys: 'Sujets passés par le brouillard ou l’orage',
   unfinished: 'Tickets non terminés', impediments: 'Impediments', lastActions: 'Actions des rétros précédentes',
@@ -51,44 +45,6 @@ const rsColsHTML = s => `<div class="rs-colrows"><span class="small muted">Colon
     <button class="btn link" data-do="coldel" ${s.columns.length <= 1 ? 'disabled' : ''} aria-label="Supprimer la colonne" title="Supprimer la colonne">${ico('x')}</button></div>`).join('')}
   <button class="btn small" data-do="coladd" ${s.columns.length >= 6 ? 'disabled' : ''}>${ico('plus')}Ajouter une colonne</button></div>
   <div class="row"><label class="row small" style="gap:4px">Votes par personne (à l’étape de vote) <input type="number" data-f="votes" min="1" max="10" value="${s.votes || 3}" style="width:64px"></label></div>`;
-
-/* ----------------------------- Décor : thème et image de fond ----------------------------- */
-
-const rsLookHTML = (theme, img) => `<div class="rs-look"><label class="field" style="margin:0"><span>Décor de l’animation</span>
-    <span class="rs-theme-pick"><select id="rsTheme">${Object.entries(RS_THEMES).map(([k, l]) => `<option value="${k}" ${rsTheme(theme) === k ? 'selected' : ''}>${l}</option>`).join('')}</select><span class="rs-swatch" id="rsSwatch" style="${rsSwatchStyle(rsTheme(theme))}" aria-hidden="true"></span></span></label>
-  <div class="rs-img"><span class="rs-img-prev" id="rsImgPrev" ${img ? `style="background-image:url('${esc(img)}')"` : 'hidden'}></span>
-    <label class="btn small">${ico('plus')}Image de fond<input type="file" id="rsImgFile" accept="image/png,image/jpeg,image/webp" hidden></label>
-    <button type="button" class="btn link small" id="rsImgDel" ${img ? '' : 'hidden'}>Retirer l’image</button></div></div>`;
-
-// Image choisie : réduite (1280 px au plus) et recompressée en JPEG avant envoi, pour rester légère dans les données.
-function rsReadImage(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file), im = new Image();
-    im.onload = () => {
-      const k = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement('canvas');
-      c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      let q = 0.75, out = c.toDataURL('image/jpeg', q);
-      while (out.length > 800000 && q > 0.3) { q -= 0.15; out = c.toDataURL('image/jpeg', q); }
-      out.length > 800000 ? reject(new Error('Image trop lourde : choisissez-en une plus petite.')) : resolve(out);
-    };
-    im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Image illisible.')); };
-    im.src = url;
-  });
-}
-// Branche les deux contrôles du décor ; `look` ({ theme, bgImage }) est mis à jour au fil des choix.
-function rsBindLook(root, look) {
-  $('#rsTheme', root).addEventListener('change', e => { look.theme = e.target.value; rsUpdateSwatch(root); });
-  $('#rsImgFile', root).addEventListener('change', e => run(async () => {
-    const f = e.target.files[0];
-    if (!f) return;
-    look.bgImage = await rsReadImage(f);
-    const pv = $('#rsImgPrev', root);
-    pv.hidden = false; pv.style.backgroundImage = `url("${look.bgImage}")`; $('#rsImgDel', root).hidden = false;
-  }));
-  $('#rsImgDel', root).addEventListener('click', () => { look.bgImage = ''; $('#rsImgPrev', root).hidden = true; $('#rsImgDel', root).hidden = true; });
-}
 
 /* ----------------------------- Carte « Animer la rétrospective » (page Rétrospective) ----------------------------- */
 
