@@ -14,3 +14,15 @@ Référence appelée depuis `CLAUDE.md`. L'interface est en JavaScript natif, sa
 - Le socle ne lit jamais l'état de l'application (`S`) ni ne rend d'écran : un fichier qui a besoin de `S` ou de `api` n'est pas du socle.
 - État partagé : l'objet `S` (dans `app.js`) pour l'état de l'application, `pref`/`savePref` pour ce qui est mémorisé dans le navigateur. Pas de nouvelle variable globale modifiable dans le socle.
 - Un nouveau fichier se déclare dans `web/index.html` à la bonne place de l'ordre ci-dessus ; les appels entre fichiers se font au moment de l'exécution, pas au chargement (sauf pour le socle, chargé en premier).
+
+## Données non fiables et HTML dynamique
+
+Titres et personnes venus de Jira, noms de clients, d'équipes et de membres, post-its et prénoms des participants, commentaires, libellés saisis : **toute donnée qui n'est pas une constante du code est non fiable**.
+
+- Dans un gabarit (`innerHTML = \`…\``), chaque valeur dynamique passe par `esc()` (`socle-base.js`), dans le texte comme dans les attributs. Les rares morceaux de HTML déjà construits (`sub` des rappels de `bandeau.js`, `html` de `modal`) ne contiennent que des valeurs déjà passées par `esc()` à leur fabrication.
+- `toast()` et `textContent` n'ont pas besoin d'`esc()` ; `confirmBox(titre, texte)` échappe le titre mais **pas** le texte (HTML) : y échapper chaque donnée.
+- Pas de gestionnaire `onclick=…` ni de `<script>` en ligne : la politique de contenu (CSP, `server/api.js`, `script-src 'self'`) les bloque. Utiliser `addEventListener` ou un écouteur délégué (exemple : classe `sel-focus` dans `socle-ui.js`). La page participant a sa propre CSP (`server/participants.js`).
+- Pas d'`insertAdjacentHTML`, de `document.write`, d'`eval` ni d'URL `javascript:` (vérifié par `server/test/web-securite.test.js`).
+- Les URL de lien viennent du profil client, dont `https://` est exigé à la saisie.
+
+**Test de non-régression** : `e2e/injection-html.js` (`cd e2e && npm run injection`, étape du job e2e de la CI) remplit Jira (faux), les membres, objectifs, impediments, actions, tâches, post-its, séances, supports et la page participant avec la charge de `server/test/helpers/donnees-piegees.js`, parcourt les écrans et échoue si un élément `<img data-piege>` apparaît dans le DOM, si un script s'exécute ou si une boîte de dialogue s'ouvre. Toute nouvelle saisie affichée quelque part doit être ajoutée à ce jeu de données.

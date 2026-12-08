@@ -26,6 +26,10 @@ const SESSION_IDLE_MS = 8 * 3600 * 1000;
 const MAX_FAILS = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const WEB_DIR = path.join(__dirname, '..', 'web');
+// Politique de contenu de l'interface : aucun script hors des fichiers de web/ (ni balise <script> en ligne, ni gestionnaire onclick=…),
+// donc une injection HTML qui échapperait à l'échappement ne pourrait pas s'exécuter. Les `style` en ligne servent aux couleurs.
+// img-src data: blob: : images importées dans les supports et exports PDF/PNG (canvas). Aucune ressource externe.
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
 
@@ -70,6 +74,8 @@ class App {
       return res.end('hôte refusé');
     }
     res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', CSP);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     const url = new URL(req.url, `http://${host}`);
     if (!url.pathname.startsWith('/api/')) return this.serveStatic(url.pathname, res);

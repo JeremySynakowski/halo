@@ -37,7 +37,7 @@ function start(port = 0) {
   };
   const calls = [];
   // Écriture : tickets créés par Halo (hors sprint), corps reçus, refus simulé (403) et projet du board.
-  const extra = [], created = [], ctl = { denyCreate: false, project: 'PAY', extraBoards: [], failBoard: 0, kanban: {} };
+  const extra = [], created = [], ctl = { denyCreate: false, boardName: '', project: 'PAY', extraBoards: [], failBoard: 0, kanban: {} };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     calls.push(url.pathname);
@@ -63,7 +63,7 @@ function start(port = 0) {
     }
     if (p === '/rest/api/2/status') return send(200, Object.values(cat).map((c, i) => ({ id: String(i + 1), name: c.name, statusCategory: { key: c.key } })));
     if (p === '/rest/api/2/field') return send(200, [{ id: 'customfield_10016', name: 'Story point estimate', custom: true }]);
-    if (p === '/rest/agile/1.0/board') return send(200, { isLast: true, values: [{ id: 1, name: 'Équipe Test', type: 'scrum' }, ...ctl.extraBoards] });
+    if (p === '/rest/agile/1.0/board') return send(200, { isLast: true, values: [{ id: 1, name: ctl.boardName || 'Équipe Test', type: 'scrum' }, ...ctl.extraBoards] });
     // Board en panne (test d'une équipe dont la synchronisation échoue) : ses sprints répondent 500.
     if (ctl.failBoard && p === `/rest/agile/1.0/board/${ctl.failBoard}/sprint`) return send(500, {});
     if ((m = /^\/rest\/agile\/1\.0\/board\/(\d+)\/sprint$/.exec(p)) && ctl.kanban[m[1]]) return send(400, { errorMessages: ['The board does not support sprints'] });
@@ -87,7 +87,7 @@ function start(port = 0) {
     send(404, { error: p });
   });
   return new Promise(resolve => server.listen(port, '127.0.0.1', () => resolve({
-    url: `http://127.0.0.1:${server.address().port}`, calls, created, ctl,
+    url: `http://127.0.0.1:${server.address().port}`, calls, created, ctl, sprints, issues,
     // Passe un ticket (de Halo ou du sprint) dans l'état voulu : 'todo', 'doing' ou 'done'.
     setStatus: (key, status) => { const is = [...Object.values(issues).flat(), ...extra].find(x => x.key === key); is.fields.status = { name: cat[status].name, statusCategory: { key: cat[status].key } }; },
     issue,
