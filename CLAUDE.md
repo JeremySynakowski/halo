@@ -8,6 +8,7 @@ Outil local du Scrum Master : Node ≥ 22.15, zéro dépendance npm, serveur HTT
 |---|---|
 | Préparer une fusion dans `main`, choisir la version, poser l'étiquette | `docs/versionnage.md` |
 | Découper ou ajouter un fichier de `web/` (ordre de chargement, où va quoi) | `docs/structure-web.md` |
+| Vocabulaire du domaine, décisions d'architecture (ADR) | `GLOSSARY.md`, `docs/adr/` (modèle : `docs/adr/MODELE.md`) |
 | Fonctionnement et usage de Halo | `README.md`, `docs/LISEZMOI.txt` |
 | Spécifications et plans de fonctions | `docs/specs/`, `docs/superpowers/` |
 
