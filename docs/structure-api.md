@@ -36,5 +36,8 @@ Ajouter `require('./routes/<domaine>')` à la liste `ROUTERS` en haut de `server
 
 - `configuration.js` : connexion et mot de passe, état, clients, paramètres, Jira, synchronisation, postes, export/import, arrêt.
 - `suivi.js` : sujets, todo, impediments, objectifs, actions, membres, équipes, photos, signaux, sprints, météo du matin en direct.
+- `retro.js` : toute la rétrospective (`/api/retro/…`) : séances, étapes, post-its, thèmes, vote, pilotage en direct, ateliers, questions, supports.
 - `tendances.js`, `sauvegardes.js`.
+
+Les assistants propres à un domaine (par exemple `retroSession`, `objectivesView`) restent pour l'instant des méthodes de l'`App`, que les gestionnaires appellent par `this` ; les déplacer vers leur routeur est un prochain pas.
 - Éléments communs au noyau et aux routeurs (erreurs HTTP, petits utilitaires) : `server/api-commun.js`.
