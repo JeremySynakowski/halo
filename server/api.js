@@ -23,10 +23,12 @@ const RG = require('./retro-groupes');
 const SUP = require('./support');
 const V = require('./live');
 const { LiveControl } = require('./live-control');
-const TEN = require('./tendances');
 const KB = require('./kanban');
 const { SyncError } = require('./synchro');
 const { BackupError } = require('./sauvegarde');
+
+// Routeurs par domaine, dans l'ordre d'enregistrement (la première route qui correspond gagne : voir docs/structure-api.md).
+const ROUTERS = [require('./routes/tendances'), require('./routes/sauvegardes')];
 
 const APP_SIGNATURE = 'meteo-equipe';
 const SESSION_COOKIE = 'meteo_session';
@@ -135,9 +137,6 @@ class App {
     r('GET', '/api/postes/copies', () => this.synchro.listCopies());
     r('GET', '/api/postes/journal', ({ query }) => this.synchro.journal(query.limit));
     r('POST', '/api/postes/restore', ({ body }) => this.synchro.restore(body.name));
-    r('GET', '/api/sauvegardes', () => this.backups.list());
-    r('POST', '/api/sauvegardes', () => ({ name: this.backups.snapshot('manuelle') }));
-    r('POST', '/api/sauvegardes/restore', this.restoreBackup);
     r('POST', '/api/actions', this.createAction);
     r('PUT', '/api/actions/{id}', this.updateAction);
     r('POST', '/api/actions/{id}/ticket', this.createActionTicket);
@@ -198,9 +197,10 @@ class App {
     r('POST', '/api/photo', this.takePhoto);
     r('GET', '/api/photos', this.photos);
     r('GET', '/api/sprint-subjects', this.sprintSubjects);
-    r('GET', '/api/tendances', this.tendances);
     r('GET', '/api/export.json', this.exportJSON);
     r('GET', '/api/export.csv', this.exportCSV);
+    // Routeurs par domaine (server/routes/) : même forme `[méthode, motif, gestionnaire, auth]`, gestionnaire appelé avec this = l'App.
+    for (const router of ROUTERS) for (const [m, p, h, auth] of router.routes) r(m, p, h, auth);
   }
 
   async handle(req, res) {
@@ -651,21 +651,6 @@ class App {
   }
 
   // ---------- sauvegardes ----------
-
-  // Remplace les données par une ancienne sauvegarde. La version actuelle est d'abord copiée (« avant-restauration »).
-  // Le mot de passe actuel est conservé : restaurer ne doit ni l'enlever ni enfermer dehors.
-  restoreBackup({ body }) {
-    const text = this.backups.read(body.name);
-    const before = this.backups.snapshot('avant-restauration');
-    const keep = ['passwordEnabled', 'passwordHash', 'passwordSalt'].map(k => [k, this.st.d[k]]);
-    this.st.d = JSON.parse(text);
-    for (const [k, v] of keep) this.st.d[k] = v;
-    this.st.migrate();
-    this.tokens.clear();
-    this.needJiraRefresh = true;
-    this.st.save();
-    return { ok: true, before };
-  }
 
   // ---------- synchronisation Jira ----------
 
@@ -1680,12 +1665,6 @@ class App {
   }
 
   // Tendances sur les derniers sprints photographiés (météo, terminés, vélocité, brouillard/orage, impediments, ROTI).
-  tendances({ query }) {
-    const { t } = this.ctx();
-    const n = Number(query.get('limit'));
-    return TEN.trends(t, Number.isInteger(n) && n > 0 ? Math.min(n, 30) : 10);
-  }
-
   // Tickets enregistrés pour un sprint donné (rétrospective d'un sprint sans photo) : ceux que la synchronisation a
   // rattachés à ce sprint, avec leur état à la dernière synchronisation, et sa vélocité si elle est connue.
   sprintSubjects({ query }) {
