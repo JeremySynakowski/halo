@@ -2,6 +2,7 @@
   "name": "halo-e2e",
   "private": true,
   "description": "Test de parcours dans un vrai navigateur (hors paquet livré : Halo lui-même n'a aucune dépendance).",
-  "scripts": { "test": "node parcours-ui.js" },
+  "scripts": { "test": "node parcours-ui.js",
+    "injection": "node injection-html.js" },
   "devDependencies": { "playwright-core": "1.57.0" }
 }

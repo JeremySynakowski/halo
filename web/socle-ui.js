@@ -53,3 +53,6 @@ function promptBox(title, label, value = '', okLabel = 'Valider') {
     $('form', m.el).addEventListener('submit', e => { e.preventDefault(); done = true; m.close(); resolve(e.target.v.value); });
   });
 }
+
+// Champ à sélectionner d'un clic (lien à copier) : écouteur global, car la politique de contenu interdit les attributs onfocus=…
+document.addEventListener('focusin', e => { if (e.target.classList && e.target.classList.contains('sel-focus')) e.target.select(); });

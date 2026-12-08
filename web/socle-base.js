@@ -55,7 +55,7 @@ const ICONS = {
   dice: '<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M5.5 5.5v.1M10.5 5.5v.1M8 8v.1M5.5 10.5v.1M10.5 10.5v.1"/>',
   target: '<circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.6"/><path d="M8 8v.1"/>',
 };
-const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'} focusable="false">${ICONS[n] || ''}</svg>`;
+const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'} focusable="false">${ICONS[n] || ''}</svg>`;
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];

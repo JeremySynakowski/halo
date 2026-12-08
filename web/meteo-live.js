@@ -39,10 +39,9 @@ function mlDrawSlot() {
   const slot = $('#mlSlot');
   if (!slot) return;
   const i = ML.info;
-  slot.innerHTML = mlOpen()
+  slot.innerHTML = (mlOpen()
     ? `<button class="btn primary" id="mlOpen" title="Lien ouvert : cliquez pour le copier ou le fermer">🟢 Ouvert · ${i.answered}/${i.total} ont répondu</button>`
-    : `<button class="btn" id="mlOpen" title="Chaque membre donne sa météo depuis son poste, sans voir celle des autres">Ouvrir aux participants</button>`;
-  slot.insertAdjacentHTML('beforeend', ' <button class="btn help-q" id="mlHelp" aria-label="Aide : télécharger et installer cloudflared" title="Comment installer cloudflared (le tunnel gratuit) ?">?</button>');
+    : `<button class="btn" id="mlOpen" title="Chaque membre donne sa météo depuis son poste, sans voir celle des autres">Ouvrir aux participants</button>`) + ' <button class="btn help-q" id="mlHelp" aria-label="Aide : télécharger et installer cloudflared" title="Comment installer cloudflared (le tunnel gratuit) ?">?</button>';
   $('#mlOpen', slot).addEventListener('click', mlModal);
   $('#mlHelp', slot).addEventListener('click', mlHelpModal);
 }

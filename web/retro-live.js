@@ -67,7 +67,7 @@ function rlModal() {
 }
 
 function rlLinkRow(label, url, id) {
-  return `<div class="field"><span>${esc(label)}</span><div class="row" style="gap:8px"><input type="text" readonly value="${esc(url)}" ${id ? `id="${id}"` : ''} aria-label="${esc(label)}" style="flex:1" onfocus="this.select()"><button class="btn" data-rl-copy="${esc(url)}">Copier</button></div></div>`;
+  return `<div class="field"><span>${esc(label)}</span><div class="row" style="gap:8px"><input type="text" class="sel-focus" readonly value="${esc(url)}" ${id ? `id="${id}"` : ''} aria-label="${esc(label)}" style="flex:1"><button class="btn" data-rl-copy="${esc(url)}">Copier</button></div></div>`;
 }
 
 function rlDraw(m) {
