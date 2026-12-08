@@ -6,6 +6,7 @@
 //   /p/{code}/api/{meta|join|state|daily}                              (météo du matin)
 
 const crypto = require('node:crypto');
+const net = require('node:net');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -17,7 +18,9 @@ const MAX_BODY = 16 * 1024;
 const RATE_MAX = 30, RATE_MS = 10000;
 // Délais et plafond de connexions de l'écouteur (réglables pour les tests). Une connexion lente ou inactive est coupée ; au-delà du plafond, node refuse les nouvelles connexions sans toucher aux existantes.
 const DEFAULT_LIMITS = { headersTimeout: 10000, requestTimeout: 15000, inactivityMs: 30000, maxConnections: 200, checkIntervalMs: 2000 };
-const RATE_ANON_MAX = 300;   // requêtes sans identité valide (page, meta, join) : un seul compteur partagé, car derrière un tunnel toutes viennent de 127.0.0.1
+const RATE_ANON_MAX = 60;      // requêtes sans identité valide (page, meta, join), par client ; le compteur est propre à chaque client (adresse d'origine), pas partagé
+const RATE_OVERFLOW_MAX = 300; // compteur commun aux clients qui arrivent quand la table est pleine
+const MAX_KEYS = 1000;         // taille maximale de la table des compteurs
 const FILES = { 'index.html': 'text/html; charset=utf-8', 'participant.js': 'text/javascript; charset=utf-8', 'participant.css': 'text/css; charset=utf-8' };
 // En-têtes de sécurité de toutes les réponses. Le code de la séance est dans l'URL : pas de Referer. Les `style` en ligne servent à la couleur des post-its.
 const SECURITY = {
@@ -59,11 +62,24 @@ class ParticipantServer {
   }
   notFound(res) { this.send(res, 404, 'introuvable', 'text/plain; charset=utf-8'); }
 
-  // Un compteur par participant valide ; tout le reste (jeton absent ou inventé) partage le compteur « anonyme » : changer d'en-tête ne le remet pas à zéro.
+  // Identité de limitation d'un client sans jeton valide : son adresse d'origine. Derrière le tunnel, toutes les connexions viennent de la boucle locale
+  // et l'adresse réelle est dans `Cf-Connecting-Ip` (posé par le tunnel) : on ne la lit que pour une connexion venue de la boucle locale, jamais d'un client direct.
+  // Sans en-tête valable, repli sur l'adresse de la connexion (un seul compteur pour tout le tunnel : moins équitable, mais sûr).
+  clientKey(req) {
+    const addr = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '');
+    const loopback = addr === '127.0.0.1' || addr === '::1';
+    const fwd = loopback ? String(req.headers['cf-connecting-ip'] || '').trim() : '';
+    return 'a:' + (net.isIP(fwd) ? fwd : addr);
+  }
+
+  // Un compteur par participant valide et un par client anonyme (adresse d'origine). La table est bornée : quand elle est pleine, les nouveaux clients
+  // partagent un compteur « débordement », donc la mémoire ne croît pas sur une longue séance.
   limited(key, max) {
-    const now = Date.now(), list = (this.hits.get(key) || []).filter(t => now - t < RATE_MS);
+    const now = Date.now();
+    if (this.hits.size >= MAX_KEYS / 2) for (const [k, v] of this.hits) if (!v.some(t => now - t < RATE_MS)) this.hits.delete(k);
+    if (!this.hits.has(key) && this.hits.size >= MAX_KEYS) { key = 'overflow'; max = RATE_OVERFLOW_MAX; }
+    const list = (this.hits.get(key) || []).filter(t => now - t < RATE_MS);
     list.push(now); this.hits.set(key, list);
-    if (this.hits.size > 500) for (const [k, v] of this.hits) if (!v.some(t => now - t < RATE_MS)) this.hits.delete(k);
     return list.length > max;
   }
 
@@ -101,7 +117,7 @@ class ParticipantServer {
 
     const token = String(req.headers['x-participant'] || '');
     const known = V.isParticipant(V.ensureLive(cur.s), token);
-    if (known ? this.limited('p:' + token, RATE_MAX) : this.limited('anon', RATE_ANON_MAX)) return this.send(res, 429, { error: 'Trop de requêtes, patientez un instant.' });
+    if (known ? this.limited('p:' + token, RATE_MAX) : this.limited(this.clientKey(req), RATE_ANON_MAX)) return this.send(res, 429, { error: 'Trop de requêtes, patientez un instant.' });
     const { s, team } = cur;
     let body = {};
     if (method !== 'GET' && method !== 'DELETE') {
