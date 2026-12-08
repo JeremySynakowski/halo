@@ -35,5 +35,6 @@ Ajouter `require('./routes/<domaine>')` à la liste `ROUTERS` en haut de `server
 ## Routeurs en place
 
 - `configuration.js` : connexion et mot de passe, état, clients, paramètres, Jira, synchronisation, postes, export/import, arrêt.
+- `suivi.js` : sujets, todo, impediments, objectifs, actions, membres, équipes, photos, signaux, sprints, météo du matin en direct.
 - `tendances.js`, `sauvegardes.js`.
 - Éléments communs au noyau et aux routeurs (erreurs HTTP, petits utilitaires) : `server/api-commun.js`.
