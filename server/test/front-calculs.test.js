@@ -1,0 +1,101 @@
+'use strict';
+// Calculs et formatages purs des écrans du front : bilan de sprint, tendances, âge des impediments, découpe PDF.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { chargerFront, plat } = require('./helpers/front');
+
+const f = chargerFront(['socle-base.js', 'suivi.js', 'tendances.js', 'synthese.js', 'bilan.js'])
+  .expose('sprintStats', 'subjectJourneys', 'mergeRetroSprints', 'ageLabel', 'trShort', 'trNum', 'trReadable', 'trMeasures', 'pageCuts');
+
+const sujet = (id, extra = {}) => ({ id, weather: 'soleil', done: false, ...extra });
+
+test('âge d’un impediment : aujourd’hui, singulier, pluriel', () => {
+  assert.equal(f.ageLabel(0), 'aujourd’hui');
+  assert.equal(f.ageLabel(1), '1 jour ouvré');
+  assert.equal(f.ageLabel(3), '3 jours ouvrés');
+});
+
+test('bilan : indicateurs d’un sprint à partir de ses photos', () => {
+  const ps = [
+    { date: '2026-12-01', team: { avg: 3 }, subjects: [sujet('A'), sujet('B', { openAlerts: ['retard'] })] },
+    { date: '2026-12-02', team: { avg: 2 }, subjects: [sujet('A', { done: true }), sujet('B', { openAlerts: ['retard'] }), sujet('C', { revisionCount: 1, initialTargetDate: '2026-12-05', targetDate: '2026-12-08' })] },
+  ];
+  const s = f.sprintStats(ps);
+  assert.equal(s.photos, 2);
+  assert.equal(s.tracked, 3);
+  assert.equal(s.done, 1);
+  assert.equal(s.added, 1);
+  assert.equal(s.revised, 1);
+  assert.equal(s.shift, 3);
+  assert.equal(s.alerts, 1);
+  assert.equal(s.mean, 2.5);
+  assert.deepEqual(plat(s.avgs.map(a => a.avg)), [3, 2]);
+});
+
+test('bilan : sans photo exploitable, pas de moyenne et rien d’ajouté', () => {
+  const s = f.sprintStats([{ date: '2026-12-01', subjects: [sujet('A')] }]);
+  assert.equal(s.mean, null);
+  assert.equal(s.added, 0);
+  assert.equal(f.sprintStats([]).tracked, 0);
+});
+
+test('bilan : les sujets du sprint en cours priment pour le décompte', () => {
+  const ps = [{ date: '2026-12-01', subjects: [sujet('A')] }];
+  const s = f.sprintStats(ps, [sujet('A', { done: true }), sujet('B', { done: true })]);
+  assert.equal(s.tracked, 2);
+  assert.equal(s.done, 2);
+});
+
+test('bilan : parcours météo, les sujets passés par l’orage d’abord', () => {
+  const ps = [
+    { subjects: [sujet('A', { weather: 'soleil' }), sujet('B', { weather: 'soleil' }), sujet('C', { weather: 'nuage' })] },
+    { subjects: [sujet('A', { weather: 'brouillard' }), sujet('B', { weather: 'orage' }), sujet('C', { weather: 'nuage' })] },
+    { subjects: [sujet('A', { weather: 'orage' }), sujet('B', { weather: 'orage' }), sujet('C', { weather: 'nuage' })] },
+  ];
+  const j = f.subjectJourneys(ps);
+  assert.deepEqual(plat(j.map(x => x.s.id)), ['A', 'B']);
+  assert.deepEqual(plat(j[0].path), ['soleil', 'brouillard', 'orage']);
+  assert.equal(j[0].bad, 2);
+  assert.ok(!j.some(x => x.s.id === 'C'));
+});
+
+test('bilan : un sujet terminé n’ajoute plus de météo à son parcours', () => {
+  const ps = [{ subjects: [sujet('A', { weather: 'orage' })] }, { subjects: [sujet('A', { weather: 'soleil', done: true })] }];
+  const [j] = f.subjectJourneys(ps);
+  assert.equal(j.done, true);
+  assert.deepEqual(plat(j.path), ['orage']);
+});
+
+test('bilan : fusion des sprints avec photos et sprints Jira, du plus récent au plus ancien', () => {
+  const photos = [{ k: '10|S10', id: 10, name: 'S10' }];
+  const jira = [{ id: 10, name: 'S10' }, { id: 12, name: 'S12' }, { id: 8, name: 'S8' }];
+  const m = f.mergeRetroSprints(photos, jira);
+  assert.deepEqual(plat(m.map(s => s.id)), [12, 10, 8]);
+  assert.equal(m.find(s => s.id === 10).jira, undefined);
+  assert.equal(m.find(s => s.id === 12).k, '12|S12');
+});
+
+test('tendances : libellé court et nombre à la française', () => {
+  assert.equal(f.trShort('Sprint 12'), 'S12');
+  assert.equal(f.trShort('Alpha-release-long'), 'Alpha-re');
+  assert.equal(f.trShort(null), '');
+  assert.equal(f.trNum(2.345), '2,3');
+  assert.equal(f.trNum(3), '3');
+});
+
+test('tendances : une courbe exige 3 mesures dont deux consécutives', () => {
+  const rows = v => v.map(x => ({ m: x }));
+  assert.equal(f.trMeasures(rows([1, null, 2]), 'm'), 2);
+  assert.equal(f.trReadable(rows([1, 2]), 'm'), false);
+  assert.equal(f.trReadable(rows([1, null, 2, null, 3]), 'm'), false);
+  assert.equal(f.trReadable(rows([1, 2, null, 3]), 'm'), true);
+});
+
+test('export PDF : coupes de pages sans traverser un bloc déplaçable', () => {
+  assert.deepEqual(plat(f.pageCuts(500, 1000, [])), [0, 500]);
+  assert.deepEqual(plat(f.pageCuts(2500, 1000, [])), [0, 1000, 2000, 2500]);
+  // Le bloc 900-1100 traverse la coupe à 1000 : on coupe juste avant lui.
+  assert.deepEqual(plat(f.pageCuts(2500, 1000, [{ top: 900, bottom: 1100 }])), [0, 900, 1900, 2500]);
+  // Un bloc qui commence trop haut dans la page (< 40 %) n'est pas déplacé.
+  assert.deepEqual(plat(f.pageCuts(1500, 1000, [{ top: 300, bottom: 1100 }])), [0, 1000, 1500]);
+});
