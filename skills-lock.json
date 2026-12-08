@@ -28,6 +28,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "implement": {
+      "commit": "9169c92c5e536f285f006f878095963b4afc675e",
+      "computedHash": "317f803d6c930c75f90f332c17fa841f6484b1b4e7b533c3a18bb04e4ce488bc",
+      "skillPath": "skills/engineering/implement/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "improve-codebase-architecture": {
       "commit": "b2fb44151ea2afdfc7a15b5928eff495285e2dc4",
       "computedHash": "5d69191136d3a0d622ff3a4a07dfa96ec286326380946b8a5e335d5cb6f6b8bc",
