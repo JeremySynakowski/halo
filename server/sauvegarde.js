@@ -4,11 +4,13 @@
 //  - une copie après une modification, au plus toutes les 30 minutes ;
 //  - une copie « avant restauration » juste avant de remplacer les données par une ancienne version ;
 //  - rotation : les 10 plus récentes, plus la dernière de chacun des 14 derniers jours.
-// Si donnees.json est illisible au lancement, la dernière sauvegarde valide est reprise (voir recover).
+//  - une copie « avant migration » juste avant que les données soient converties au nouveau format ;
+// Si donnees.json est inutilisable au lancement, Halo démarre en mode récupération : l'utilisateur choisit la copie à restaurer (voir restoreOver).
 
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { validate } = require('./schema');
 
 const DIR_NAME = 'sauvegardes';
 const MIN_GAP_MS = 30 * 60 * 1000;
@@ -35,7 +37,7 @@ const dayKey = ms => { const d = new Date(ms); return `${d.getFullYear()}-${pad(
 function summarize(text) {
   let d;
   try { d = JSON.parse(text); } catch (e) { return null; }
-  if (!d || typeof d !== 'object' || !Array.isArray(d.clients)) return null;
+  if (validate(d).errors.length) return null;
   let teams = 0, photos = 0;
   for (const c of d.clients) for (const t of c.teams || []) { teams++; photos += (t.photos || []).filter(p => !p.replaced).length; }
   return { clients: d.clients.length, teams, photos };
@@ -112,7 +114,7 @@ class Backups {
       let size = 0, sum = null;
       try { size = fs.statSync(full).size; sum = summarize(fs.readFileSync(full, 'utf8')); } catch (e) { /* illisible */ }
       const kind = (NAME_RE.exec(name) || [])[3] || '';
-      return { name, at: new Date(nameTime(name)).toISOString(), size, kind: kind === 'manuelle' ? 'manual' : kind === 'avant-restauration' ? 'before' : 'auto', ...(sum || { clients: 0, teams: 0, photos: 0 }), valid: !!sum };
+      return { name, at: new Date(nameTime(name)).toISOString(), size, kind: kind === 'manuelle' ? 'manual' : kind === 'avant-restauration' ? 'before' : kind === 'avant-migration' ? 'migration' : 'auto', ...(sum || { clients: 0, teams: 0, photos: 0 }), valid: !!sum };
     });
   }
 
@@ -124,17 +126,21 @@ class Backups {
     return text;
   }
 
-  // Reprise automatique : donnees.json est illisible → la dernière sauvegarde valide le remplace.
-  // L'ancien fichier est gardé à côté (donnees.corrompu-…json). Renvoie le nom repris, ou null.
-  recover() {
-    for (const name of this.names()) {
-      let text;
-      try { text = this.read(name); } catch (e) { continue; }
-      try { fs.renameSync(this.file, path.join(path.dirname(this.file), `donnees.corrompu-${stamp(new Date(this.now()))}.json`)); } catch (e) { /* fichier absent */ }
-      fs.writeFileSync(this.file, text, { mode: 0o600 });
-      return name;
+  // Remplace donnees.json par une sauvegarde valide. Un fichier existant n'est jamais écrasé : il est renommé
+  // donnees.corrompu-…json à côté. Renvoie le nom du fichier gardé, ou null s'il n'y en avait pas.
+  restoreOver(name) {
+    const text = this.read(name);
+    let kept = null;
+    if (fs.existsSync(this.file)) {
+      kept = `donnees.corrompu-${stamp(new Date(this.now()))}.json`;
+      let n = 1;
+      while (fs.existsSync(path.join(path.dirname(this.file), kept))) kept = `donnees.corrompu-${stamp(new Date(this.now()))}-${++n}.json`;
+      fs.renameSync(this.file, path.join(path.dirname(this.file), kept));
     }
-    return null;
+    const tmp = this.file + '.tmp';
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    fs.renameSync(tmp, this.file);
+    return kept;
   }
 }
 

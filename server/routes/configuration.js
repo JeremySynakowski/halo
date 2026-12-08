@@ -15,7 +15,7 @@ try { APP_VERSION = require('../../package.json').version || ''; } catch (e) { /
 
 function status({ req }) {
   const required = this.authRequired();
-  return { passwordEnabled: required, authenticated: !required || this.validSession(req) };
+  return { passwordEnabled: required, authenticated: !required || this.validSession(req), recovery: this.st.recovery || null, readOnly: this.st.readOnly || null, warnings: this.st.warnings || [] };
 }
 
 function login({ res, body }) {

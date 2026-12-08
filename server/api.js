@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { JiraClient } = require('./jira');
 const { unprotect } = require('./secret');
-const { team } = require('./store');
+const { team, DataError } = require('./store');
 const L = require('./logic');
 const SUI = require('./suivi');
 const SIG = require('./signaux');
@@ -32,6 +32,11 @@ const WEB_DIR = path.join(__dirname, '..', 'web');
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+
+// Routes ouvertes quand les données sont verrouillées : en récupération (fichier inutilisable) seulement l'état et les
+// sauvegardes ; en lecture seule (données d'une version plus récente), tout ce qui lit, plus connexion et sauvegardes.
+const RECOVERY_OK = new Set(['/api/ping', '/api/status', '/api/sauvegardes', '/api/sauvegardes/restore']);
+const READONLY_OK = new Set(['/api/login', '/api/logout', '/api/sauvegardes', '/api/sauvegardes/restore']);
 
 class App {
   // synchro : service de synchronisation entre postes (voir synchro.js)
@@ -85,6 +90,8 @@ class App {
     const m = rt.re.exec(url.pathname);
     const params = Object.fromEntries(rt.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])]));
     try {
+      if (this.st.recovery && !RECOVERY_OK.has(url.pathname)) throw new HttpError(503, 'Le fichier de données est inutilisable : restaurez une sauvegarde pour reprendre (mode récupération).');
+      if (this.st.readOnly && req.method !== 'GET' && !READONLY_OK.has(url.pathname)) throw new HttpError(409, `Vos données viennent d'une version de Halo plus récente (format ${this.st.readOnly.version}, cette version lit jusqu'au ${this.st.readOnly.supported}) : Halo est en lecture seule. Installez la dernière version de Halo.`);
       if (rt.auth && this.authRequired() && !this.validSession(req)) throw new HttpError(401, 'Session expirée : reconnectez-vous.');
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') {
@@ -97,7 +104,7 @@ class App {
     } catch (e) {
       if (e instanceof HttpError) return this.json(res, e.status, { error: e.message });
       if (e instanceof V.LiveError) return this.json(res, e.status, { error: e.message });
-      if (e instanceof SUI.InvalidInput || e instanceof SIG.InvalidInput || e instanceof SyncError || e instanceof BackupError) return this.json(res, 400, { error: e.message });
+      if (e instanceof SUI.InvalidInput || e instanceof SIG.InvalidInput || e instanceof SyncError || e instanceof BackupError || e instanceof DataError) return this.json(res, 400, { error: e.message });
       console.error(e);
       this.json(res, 500, { error: 'Erreur interne : ' + e.message });
     }

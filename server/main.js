@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { Store } = require('./store');
+const { Store, DataError } = require('./store');
 const { App, APP_SIGNATURE } = require('./api');
 const { Synchro } = require('./synchro');
 const { Backups } = require('./sauvegarde');
@@ -73,29 +73,36 @@ async function main() {
   const dataFile = path.join(DATA_DIR, 'donnees.json');
   const backups = new Backups(DATA_DIR, dataFile, { log });
   let store;
-  try { store = Store.load(dataFile); } catch (e) {
-    // donnees.json illisible : reprise de la dernière sauvegarde valide (l'ancien fichier est gardé à côté).
-    log('ERREUR donnees.json illisible :', e.message);
-    const name = backups.recover();
-    if (!name) throw new Error(`donnees.json est illisible (${e.message}) et aucune sauvegarde valide n'existe dans « sauvegardes ».`, { cause: e });
-    log(`données reprises depuis la sauvegarde ${name} ; le fichier illisible est gardé sous le nom donnees.corrompu-…json`);
-    store = Store.load(dataFile);
+  try {
+    store = Store.load(dataFile, { beforeMigrate: text => { const n = backups.write(text, 'avant-migration'); log(`sauvegarde ${n} avant la mise à jour du format des données`); } });
+    if (store.migrated) { store.save(); log(`format des données mis à jour (version ${store.d.schemaVersion})`); }
+    for (const w of store.warnings) log('AVERTISSEMENT données :', w);
+    if (store.readOnly) log(`AVERTISSEMENT les données viennent d'une version de Halo plus récente (format ${store.readOnly.version}) : lecture seule`);
+  } catch (e) {
+    if (!(e instanceof DataError)) throw e;
+    // Fichier inutilisable : rien n'est écrasé, Halo démarre en mode récupération et l'interface propose les sauvegardes.
+    log('ERREUR donnees.json inutilisable :', e.message);
+    store = new Store(dataFile);
+    store.recovery = { code: e.code, message: e.message };
   }
-  // Une séance ouverte aux participants ne survit pas à un redémarrage (plus d'écouteur ni de tunnel) : on la ferme, son état est gardé.
-  if (closeAllLive(store)) store.save();
   const first = backups.atStart();
   if (first) log(`sauvegarde ${first}`);
   store.onBackup = () => { const n = backups.afterSave(); if (n) log(`sauvegarde ${n}`); };
-  // Sous Windows, les jetons simplement encodés (données venues de WSL) sont rechiffrés avec DPAPI.
-  if (isWindows) {
-    let changed = false;
-    for (const c of store.d.clients) {
-      if (c.tokenEnc && c.tokenEnc.startsWith('b64:')) {
-        try { c.tokenEnc = protect(Buffer.from(c.tokenEnc.slice(4), 'base64').toString('utf8')); changed = true; } catch (e) { log('rechiffrement du jeton impossible :', e.message); }
+  // Préparation des données, une fois qu'elles sont utilisables (au lancement, ou après une restauration en mode récupération).
+  const prepare = () => {
+    // Une séance ouverte aux participants ne survit pas à un redémarrage (plus d'écouteur ni de tunnel) : on la ferme, son état est gardé.
+    if (closeAllLive(store)) store.save();
+    // Sous Windows, les jetons simplement encodés (données venues de WSL) sont rechiffrés avec DPAPI.
+    if (isWindows && !store.locked) {
+      let changed = false;
+      for (const c of store.d.clients) {
+        if (c.tokenEnc && c.tokenEnc.startsWith('b64:')) {
+          try { c.tokenEnc = protect(Buffer.from(c.tokenEnc.slice(4), 'base64').toString('utf8')); changed = true; } catch (e) { log('rechiffrement du jeton impossible :', e.message); }
+        }
       }
+      if (changed) store.save();
     }
-    if (changed) store.save();
-  }
+  };
 
   let app;
   const synchro = new Synchro(store, DATA_DIR, ROOT, { log, onApplied: () => app && app.afterRemoteApplied() });
@@ -111,9 +118,11 @@ async function main() {
     logFile.end(() => process.exit(0));
   };
   app = new App(store, port, quit, synchro, backups);
-  synchro.start();
+  // La synchronisation entre postes et l'actualisation Jira ne démarrent que sur des données utilisables.
+  let started = false;
+  app.afterRecovery = () => { if (started || store.locked) return; started = true; prepare(); synchro.start(); app.startAutoSync(); };
   fs.writeFileSync(instanceFile, JSON.stringify({ port, pid: process.pid }), { mode: 0o600 });
-  app.startAutoSync();
+  app.afterRecovery();
   log(`Halo démarré sur ${url} (données : ${DATA_DIR})`);
   console.log('\nGardez cette fenêtre ouverte (elle peut rester réduite) : la fermer arrête Halo.\n');
   setTimeout(() => openBrowser(url), 300);

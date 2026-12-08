@@ -1,6 +1,6 @@
 'use strict';
 // Parcours complet sur un vrai serveur Halo (server/main.js, dossier de données temporaire) et un faux Jira :
-// profil client → équipe → synchronisation → météo du daily → photo du jour → sauvegarde et restauration → reprise après corruption.
+// profil client → équipe → synchronisation → météo du daily → photo du jour → sauvegarde et restauration → récupération guidée après corruption.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -83,15 +83,17 @@ test('parcours du Scrum Master : de la création du profil à la restauration d\
     assert.ok((await api('GET', '/sauvegardes')).some(b => b.kind === 'before'));
   });
 
-  await t.test('reprise : donnees.json corrompu, la dernière sauvegarde valide est reprise au lancement', async () => {
+  await t.test('reprise : donnees.json corrompu, Halo propose les sauvegardes et restaure celle qu\'on choisit', async () => {
     const dir = halo.dir;
     await halo.stop();
     fs.writeFileSync(path.join(dir, 'donnees.json'), '{"clients": [ coupé en plein milieu');
     halo = await startHalo({ dataDir: dir });
     api = client(halo.url);
+    assert.equal((await api('GET', '/status')).recovery.code, 'unreadable');
+    const choix = (await api('GET', '/sauvegardes')).find(b => b.valid);
+    await api('POST', '/sauvegardes/restore', { name: choix.name });
     const st = await api('GET', '/state');
     assert.equal(st.clients.length, 1, 'le profil client est revenu');
     assert.ok(fs.readdirSync(dir).some(n => /^donnees\.corrompu-.*\.json$/.test(n)), 'le fichier illisible est gardé');
-    assert.match(halo.output(), /données reprises depuis la sauvegarde/);
   });
 });

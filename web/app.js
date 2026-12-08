@@ -45,6 +45,8 @@ function aboutModal() {
 // ---------- Démarrage et authentification ----------
 async function boot() {
   const st = await api('GET', '/status');
+  if (st.recovery) return renderRecovery(st.recovery);
+  showReadOnlyBanner(st.readOnly);
   if (!st.authenticated) return renderAuth();
   await load();
 }

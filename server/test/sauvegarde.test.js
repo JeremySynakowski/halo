@@ -90,22 +90,20 @@ test('lecture : nom invalide, introuvable ou illisible refusés', () => {
   assert.throws(() => b.read('donnees-20250101-000000.json'), /illisible/);
 });
 
-test('reprise : fichier corrompu remplacé par la dernière sauvegarde valide, l\'ancien est gardé', () => {
+test('restoreOver : le fichier abîmé est renommé à côté, la sauvegarde choisie le remplace', () => {
   const s = setup(data(1));
-  s.b.snapshot();
-  s.state.t += 5000;
-  s.put(data(2)); s.b.snapshot();
-  s.state.t += 5000;
-  fs.writeFileSync(path.join(s.dir, 'sauvegardes', 'donnees-20261111-000000.json'), '{cassée');   // la plus récente est illisible
+  const name = s.b.snapshot();
   s.put('{corrompu');
-  const name = s.b.recover();
-  assert.ok(name);
-  assert.equal(JSON.parse(fs.readFileSync(s.file, 'utf8')).clients[0].id, 'c2');
-  assert.ok(fs.readdirSync(s.dir).some(n => /^donnees\.corrompu-.*\.json$/.test(n)));
+  const kept = s.b.restoreOver(name);
+  assert.match(kept, /^donnees\.corrompu-.*\.json$/);
+  assert.equal(fs.readFileSync(path.join(s.dir, kept), 'utf8'), '{corrompu');
+  assert.equal(JSON.parse(fs.readFileSync(s.file, 'utf8')).clients[0].id, 'c1');
 });
 
-test('reprise : sans sauvegarde valide, rien n\'est touché', () => {
+test('restoreOver : une sauvegarde illisible est refusée et rien n\'est touché', () => {
   const s = setup('{corrompu');
-  assert.equal(s.b.recover(), null);
+  fs.mkdirSync(path.join(s.dir, 'sauvegardes'));
+  fs.writeFileSync(path.join(s.dir, 'sauvegardes', 'donnees-20261111-000000.json'), '{cassée');
+  assert.throws(() => s.b.restoreOver('donnees-20261111-000000.json'), BackupError);
   assert.equal(fs.readFileSync(s.file, 'utf8'), '{corrompu');
 });
