@@ -34,12 +34,14 @@ test('météo : formatage de la moyenne et des libellés', () => {
   assert.equal(f.prettyChange('autre texte'), 'autre texte');
 });
 
+const icuFr = new Date(2026, 11, 8).toLocaleDateString('fr-FR', { month: 'long' }) === 'décembre';
+
 test('dates : formats courts, longs et écarts en jours', () => {
   assert.equal(f.fmtDate('2026-12-08'), '08/12/2026');
   assert.equal(f.fmtDate(''), '—');
   assert.equal(f.fmtShort('2026-12-08'), '08/12');
   assert.equal(f.fmtShort(null), '');
-  assert.equal(f.fmtLong('2026-12-08'), 'Mardi 8 décembre 2026');
+  if (icuFr) assert.equal(f.fmtLong('2026-12-08'), 'Mardi 8 décembre 2026');   // nécessite l’ICU complet de Node
   assert.equal(f.daysBetween('2026-12-01', '2026-12-08'), 7);
   assert.equal(f.daysBetween('2026-12-08', '2026-12-01'), -7);
   assert.equal(f.daysBetween('2026-12-08', '2026-12-08'), 0);

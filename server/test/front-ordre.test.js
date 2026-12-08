@@ -26,12 +26,14 @@ test('l’ordre respecte la doc : bibliothèques, socle-base, socle-ui, écrans,
   for (const v of scripts.filter(s => s.startsWith('vendor/'))) assert.ok(idx(v) < idx('socle-base.js'), `${v} avant le socle`);
 });
 
-test('boot() n’est appelé qu’une fois, tout à la fin de app.js', () => {
+test('l’appel de démarrage boot() (premier niveau) n’existe qu’une fois, à la fin de app.js', () => {
+  const sansCommentaires = src => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+  // Les appels dans des fonctions (ex. après une restauration) sont normaux ; seul l'appel au chargement compte.
+  const auPremierNiveau = f => (sansCommentaires(fs.readFileSync(path.join(WEB, f), 'utf8')).match(/^boot\s*\(/gm) || []).length;
+  assert.deepEqual(locaux.filter(f => f !== 'app.js' && auPremierNiveau(f)), [], 'boot() ne doit démarrer que depuis app.js');
+  assert.equal(auPremierNiveau('app.js'), 1);
   const app = fs.readFileSync(path.join(WEB, 'app.js'), 'utf8').trimEnd();
   assert.match(app.split('\n').pop(), /^boot\(\)/, 'le dernier statement de app.js doit être l’appel boot()');
-  for (const f of locaux.filter(x => x !== 'app.js')) {
-    assert.doesNotMatch(fs.readFileSync(path.join(WEB, f), 'utf8'), /^boot\(\)/m, `${f} ne doit pas appeler boot()`);
-  }
 });
 
 test('docs/structure-web.md décrit le même ordre de socle', () => {
