@@ -10,7 +10,7 @@ const { startTunnel, lanUrls } = require('./tunnel');
 class LiveControl {
   constructor({ store, webDir, save, tunnel = startTunnel, makeServer = o => new ParticipantServer(o) }) {
     this.st = store; this.webDir = webDir; this.save = save; this.tunnel = tunnel; this.makeServer = makeServer;
-    this.ref = null; this.server = null; this.port = 0; this.tun = null; this.tunnelError = '';
+    this.ref = null; this.server = null; this.port = 0; this.tun = null; this.tunnelError = ''; this.lan = false;
   }
 
   // Séance ouverte courante : { kind, s, team, code } ou null (séance supprimée, fermée, journée terminée…).
@@ -35,7 +35,7 @@ class LiveControl {
     const cur = this.resolve();
     if (!cur) return { open: false, kind: '', localUrl: '', lanUrls: [], publicUrl: null, tunnelError: '' };
     const base = `http://127.0.0.1:${this.port}/p/${cur.code}/`;
-    return { open: true, kind: cur.kind, localUrl: base, lanUrls: lanUrls(this.port, cur.code), publicUrl: this.tun ? `${this.tun.url}/p/${cur.code}/` : null, tunnelError: this.tunnelError };
+    return { open: true, kind: cur.kind, localUrl: base, lanUrls: this.lan ? lanUrls(this.port, cur.code) : [], publicUrl: this.tun ? `${this.tun.url}/p/${cur.code}/` : null, tunnelError: this.tunnelError };
   }
 
   async open(clientId, team, s, { tunnel = true } = {}) {
@@ -61,22 +61,33 @@ class LiveControl {
     await this.shutdown();
     V.openLive(s);
     this.ref = ref;
-    try {
-      this.server = this.makeServer({ resolve: () => this.resolve(), save: this.save, webDir: this.webDir });
-      this.port = await this.server.start();
-    } catch (e) { V.closeLive(s); this.ref = null; this.server = null; throw e; }
+    // Avec le tunnel, l'écouteur reste sur la boucle locale (le tunnel s'y connecte) ; toutes les interfaces seulement pour partager l'adresse du réseau local.
+    const wantTunnel = !!tunnel && process.env.HALO_TUNNEL !== 'off';
+    try { await this.listen(wantTunnel ? '127.0.0.1' : '0.0.0.0'); } catch (e) { V.closeLive(s); this.ref = null; this.server = null; this.port = 0; throw e; }
     this.tunnelError = '';
-    if (tunnel && process.env.HALO_TUNNEL !== 'off') {
+    if (wantTunnel) {
       try {
         this.tun = await this.tunnel({ port: this.port, onExit: () => {   // le tunnel meurt en cours de séance : le SM doit le voir
-          this.tun = null; this.tunnelError = 'Tunnel indisponible : le tunnel s’est arrêté. Rouvrez la séance pour en créer un nouveau, ou partagez l’adresse du réseau local.';
+          this.tun = null; this.tunnelError = 'Tunnel indisponible : le tunnel s’est arrêté. Rouvrez la séance pour en créer un nouveau, ou rouvrez-la sans tunnel pour partager l’adresse du réseau local.';
         } });
-      } catch (e) { this.tun = null; this.tunnelError = e.message; }
+      } catch (e) {
+        this.tun = null; this.tunnelError = e.message;
+        // Pas de tunnel : l'adresse du réseau local est le seul moyen de rejoindre, donc on écoute sur le réseau (nouveau port).
+        try { await this.listen('0.0.0.0'); } catch (err) { V.closeLive(s); await this.shutdown(); throw err; }
+      }
     }
     this.timer = setInterval(() => { this.sweep().catch(() => {}); }, 60000);
     this.timer.unref();
     this.save();
     return this.info();
+  }
+
+  // (Ré)ouvre l'écouteur des participants sur l'interface demandée ; remplace l'écouteur précédent s'il y en a un.
+  async listen(host) {
+    if (this.server) { const old = this.server; this.server = null; await old.stop(); }
+    this.server = this.makeServer({ resolve: () => this.resolve(), save: this.save, webDir: this.webDir, host });
+    this.port = await this.server.start();
+    this.lan = host !== '127.0.0.1';
   }
 
   // Ferme la séance ouverte (état conservé, code invalidé) et arrête l'écouteur et le tunnel.
@@ -97,7 +108,7 @@ class LiveControl {
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     if (this.tun) { this.tun.stop(); this.tun = null; }
     if (this.server) { const s = this.server; this.server = null; await s.stop(); }
-    this.ref = null; this.port = 0; this.tunnelError = '';
+    this.ref = null; this.port = 0; this.tunnelError = ''; this.lan = false;
   }
 }
 

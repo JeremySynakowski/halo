@@ -15,6 +15,8 @@ const { InvalidInput } = require('./suivi');
 
 const MAX_BODY = 16 * 1024;
 const RATE_MAX = 30, RATE_MS = 10000;
+// Délais et plafond de connexions de l'écouteur (réglables pour les tests). Une connexion lente ou inactive est coupée ; au-delà du plafond, node refuse les nouvelles connexions sans toucher aux existantes.
+const DEFAULT_LIMITS = { headersTimeout: 10000, requestTimeout: 15000, inactivityMs: 30000, maxConnections: 200, checkIntervalMs: 2000 };
 const RATE_ANON_MAX = 300;   // requêtes sans identité valide (page, meta, join) : un seul compteur partagé, car derrière un tunnel toutes viennent de 127.0.0.1
 const FILES = { 'index.html': 'text/html; charset=utf-8', 'participant.js': 'text/javascript; charset=utf-8', 'participant.css': 'text/css; charset=utf-8' };
 // En-têtes de sécurité de toutes les réponses. Le code de la séance est dans l'URL : pas de Referer. Les `style` en ligne servent à la couleur des post-its.
@@ -28,16 +30,22 @@ const sha = v => crypto.createHash('sha256').update(String(v)).digest();
 
 class ParticipantServer {
   // resolve() : { kind: 'retro'|'daily', s, team, code } de la séance ouverte, ou null. save() : enregistre les données après une écriture.
-  constructor({ resolve, save, webDir }) {
-    this.resolve = resolve; this.save = save; this.webDir = webDir;
+  // host : interface d'écoute. Boucle locale par défaut (le tunnel s'y connecte) ; '0.0.0.0' seulement pour partager l'adresse du réseau local.
+  constructor({ resolve, save, webDir, host = '127.0.0.1', limits = {} }) {
+    this.resolve = resolve; this.save = save; this.webDir = webDir; this.host = host;
     this.hits = new Map();
-    this.server = http.createServer((req, res) => this.handle(req, res).catch(e => { console.error(e); this.send(res, 500, { error: 'Erreur interne.' }); }));
+    const L = { ...DEFAULT_LIMITS, ...limits };
+    this.server = http.createServer({ connectionsCheckingInterval: L.checkIntervalMs }, (req, res) => this.handle(req, res).catch(e => { console.error(e); this.send(res, 500, { error: 'Erreur interne.' }); }));
+    this.server.headersTimeout = L.headersTimeout; this.server.requestTimeout = L.requestTimeout;
+    this.server.timeout = L.inactivityMs;   // sans activité sur la connexion : coupée (aucun écouteur « timeout » : node la détruit)
+    this.server.keepAliveTimeout = Math.min(5000, L.inactivityMs);
+    this.server.maxConnections = L.maxConnections;
   }
 
   start() {
     return new Promise((ok, fail) => {
       this.server.once('error', fail);
-      this.server.listen(0, '0.0.0.0', () => { this.server.removeListener('error', fail); ok(this.server.address().port); });
+      this.server.listen(0, this.host, () => { this.server.removeListener('error', fail); ok(this.server.address().port); });
     });
   }
 
