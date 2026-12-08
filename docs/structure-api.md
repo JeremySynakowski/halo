@@ -31,3 +31,9 @@ Ajouter `require('./routes/<domaine>')` à la liste `ROUTERS` en haut de `server
 - Un domaine = un fichier ; les URL et les réponses ne changent pas en déplaçant une route.
 - La logique métier reste dans les modules de domaine existants (`server/suivi.js`, `server/retro.js`…) ; le routeur ne fait que lire la requête, appeler et répondre.
 - Un test existant ne se modifie pas pour accompagner un déplacement : s'il casse, c'est que le comportement a changé.
+
+## Routeurs en place
+
+- `configuration.js` : connexion et mot de passe, état, clients, paramètres, Jira, synchronisation, postes, export/import, arrêt.
+- `tendances.js`, `sauvegardes.js`.
+- Éléments communs au noyau et aux routeurs (erreurs HTTP, petits utilitaires) : `server/api-commun.js`.
