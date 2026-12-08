@@ -2,7 +2,7 @@
 // Parcours dans un vrai navigateur : un Scrum Master découvre Halo, importe un sprint (faux Jira local), renseigne la météo,
 // prend la photo du jour, puis sauvegarde et restaure ses données. Échoue aussi si la page produit une erreur JavaScript.
 //
-// Lancer : cd e2e && npm install && npm test
+// Lancer : cd e2e && npm ci && npm test   (en CI : job « Parcours e2e », voir .github/workflows/ci.yml)
 // Navigateur : Edge ou Chrome du poste ; à défaut un Chromium de Playwright déjà téléchargé ;
 // ou HALO_E2E_BROWSER=chemin\vers\navigateur.exe. HALO_E2E_SHOW=1 affiche la fenêtre.
 
@@ -258,33 +258,34 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.locator('.overlay [data-close]').click();
       await page.locator('.rs-gpick .rs-chip', { hasText: /^Onboarding$/ }).waitFor();
       if (await page.locator('.rs-gpick .rs-chip', { hasText: /^Outils$/ }).count()) throw new Error('un thème masqué ne doit plus être proposé');
-      await page.locator('[data-gmode=voter]').click();
+      await page.locator('#rsPrev').click();   // le vote est une étape à part : on l'ajoute depuis la collecte (« Passer au vote »), elle s'ouvre juste après le regroupement
+      await page.locator('#rsVoteAdd').click();
+      await expectText(page.locator('.rs-h1'), /Vote/, 'étape Vote');
       const reu = page.locator('.rs-gvgroup', { hasText: 'Réunions' });
       await reu.locator('.rs-note', { hasText: 'Trop de réunions' }).locator('[data-do=vote]').click();
       await expectText(reu.locator('.rs-gtotal'), /^1 vote$/, 'total des votes du thème Réunions');
       const titres = await page.locator('.rs-gvgroup h3').allInnerTexts();
       if (titres.join('|') !== 'Réunions|Performance|Sans thème') throw new Error('thèmes affichés : ' + titres);
-      await page.locator('#rsPrev').click();   // la collecte ne propose plus le vote : il se fait à l'étape Regrouper
+      await page.locator('#rsPrev').click(); await page.locator('#rsPrev').click();   // retour à la collecte : elle ne propose plus le vote, il se fait à l'étape Vote
       await expectText(page.locator('.rs-tools'), /le vote se fait à l’étape/, 'vote délégué');
       if (await page.locator('.rs-note [data-do=vote]').count()) throw new Error('la collecte ne doit plus proposer le vote');
-      await page.locator('#rsNext').click(); await page.locator('#rsNext').click();
+      await page.locator('#rsNext').click(); await page.locator('#rsNext').click(); await page.locator('#rsNext').click();
       await page.locator('.rs-ideas .chip', { hasText: 'Réunions' }).first().waitFor();   // l'écran des actions mentionne le thème
       await page.locator('#rsExit').click();
       await expectText(page.locator('#retroReport'), /Réunions/, 'le bilan de la séance mentionne le thème');
     });
 
-    await step('Rétro : cas limites (collecte vidée en mode Voter, éditeur qui déplace une étape Regrouper)', async () => {
+    await step('Rétro : cas limites (collecte vidée à l\'étape Regrouper, éditeur qui déplace une étape Regrouper)', async () => {
       const api = client(halo.url);
       const sprintId = (await api('GET', '/state')).active.sprint.id;
       const mk = (name, steps) => api('POST', '/retro/sessions', { name, sprintId, sprintName: 'Sprint 10', steps });
-      // collecte vidée en mode Voter : plus d'erreur
+      // collecte vidée à l'étape Regrouper : plus d'erreur
       const v = await mk('Rétro vide', [{ id: 'cv', kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'Bien' }] }, { kind: 'group', title: 'Regrouper', minutes: 5, source: 'cv' }]);
       await api('POST', `/retro/sessions/${v.id}/notes`, { stepId: v.steps[0].id, text: 'Seul post-it' });
       await nav('Rétrospective'); await page.click('nav.subtabs button:has-text("Atelier")');
       await page.locator('li.rs-session', { hasText: 'Rétro vide' }).locator('[data-do=play]').click();
+      await page.locator('.rs-note [data-do=del]').click();   // on vide la collecte, puis on passe à l'étape Regrouper
       await page.locator('#rsNext').click();
-      await page.locator('[data-gmode=voter]').click();
-      await page.locator('.rs-note [data-do=del]').click();
       await expectText(page.locator('.rs-empty'), /Aucun post-it à regrouper/, 'collecte vide');
       await page.waitForTimeout(300);
       if (/Cannot read|null/.test(await page.locator('#toasts').innerText())) throw new Error('erreur affichée : ' + await page.locator('#toasts').innerText());
@@ -307,9 +308,10 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       for (const n of ['Alice', 'Bruno']) await api('POST', '/members', { name: n }).catch(() => {});
       const s = await api('POST', '/retro/sessions', { name: 'Rétro équipe', sprintId, sprintName: 'Sprint 10', steps: [
         { kind: 'checkin', title: 'Météo', minutes: 2 },
-        { kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'Bien' }] },
+        { id: 'cm', kind: 'postits', title: 'Collecte', minutes: 5, votes: 3, columns: [{ label: 'Bien' }] },
+        { kind: 'vote', title: 'Vote', minutes: 5, source: 'cm' },   // le vote se joue dans une étape « Vote » à part
         { kind: 'text', title: 'Merci', minutes: 1, text: 'Bravo à tous' }] });
-      const [check, coll, thanks] = s.steps.map(x => x.id);
+      const [check, coll, voteStep, thanks] = s.steps.map(x => x.id);
       const opened = await api('POST', `/retro/sessions/${s.id}/live/open`, { tunnel: false });
       const mk = async name => {
         const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } });
@@ -328,11 +330,11 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await A.click('button[data-w=soleil]');
       await expectText(B.locator('.who'), /Alice ☀️/, 'météo d\'Alice vue par Bruno');
       await live('', 'PUT', { stepId: coll });
-      await A.locator('#draft').waitFor({ timeout: 5000 });
-      await A.fill('#draft', 'Idée secrète du matin');
-      await A.click('button[data-act=addnote]');
+      await A.locator('[data-col-input]').waitFor({ timeout: 5000 });
+      await A.fill('[data-col-input]', 'Idée secrète du matin');
+      await A.click('form.add button');
       await expectText(A.locator('.note'), /Idée secrète/, 'post-it d\'Alice');
-      await B.locator('#draft').waitFor();
+      await B.locator('[data-col-input]').waitFor();
       await B.waitForTimeout(2500);
       if (/Idée secrète/.test(await B.locator('body').innerText())) throw new Error('Bruno voit le post-it avant la révélation');
       const smView = (await api('GET', '/retro/sessions')).find(x => x.id === s.id);
@@ -340,6 +342,7 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await live('/reveal', 'POST', { stepId: coll, revealed: true });
       await expectText(B.locator('.note'), /Idée secrète/, 'post-it révélé');
       if (/Alice/.test(await B.locator('.note').first().innerText())) throw new Error('le post-it révélé doit être anonyme');
+      await live('', 'PUT', { stepId: voteStep });
       await live('/vote', 'POST', { stepId: coll, open: true });
       const plus = B.locator('button[data-act=vote][data-d="1"]');
       await plus.waitFor({ timeout: 5000 });
@@ -357,7 +360,8 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       const api = client(halo.url);
       const sprintId = (await api('GET', '/state')).active.sprint.id;
       await api('POST', '/retro/sessions', { name: 'Rétro pilotée', sprintId, sprintName: 'Sprint 10', steps: [
-        { kind: 'postits', title: 'Collecte', minutes: 5, vote: true, votes: 3, columns: [{ label: 'Bien' }] },
+        { id: 'cp', kind: 'postits', title: 'Collecte', minutes: 5, votes: 3, columns: [{ label: 'Bien' }] },
+        { kind: 'vote', title: 'Vote', minutes: 5, source: 'cp' },
         { kind: 'text', title: 'Merci', minutes: 1, text: 'Merci à tous' }] });
       await nav('Historique'); await nav('Rétrospective'); await page.click('nav.subtabs button:has-text("Atelier")');
       await page.locator('li.rs-session', { hasText: 'Rétro pilotée' }).locator('[data-do=play]').click();
@@ -372,13 +376,16 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await P.goto(url);
       await P.selectOption('#who', 'Alice');
       await P.click('button[data-act=enter]');
-      await P.locator('#draft').waitFor({ timeout: 5000 });      // le participant suit l'étape du SM
-      await P.fill('#draft', 'Idée de la salle');
-      await P.click('button[data-act=addnote]');
-      await expectText(page.locator('.rs-note'), /Idée de la salle/, 'post-it du participant chez le SM, sans recharger');
+      await P.locator('[data-col-input]').waitFor({ timeout: 5000 });      // le participant suit l'étape du SM
+      await P.fill('[data-col-input]', 'Idée de la salle');
+      await P.click('form.add button');
+      await expectText(page.locator('.rs-note'), /Post-it caché/, 'post-it du participant chez le SM, sans recharger (masqué tant qu\'il n\'est pas révélé)');
       await page.click('#rlReveal');
+      await expectText(page.locator('.rs-note'), /Idée de la salle/, 'post-it révélé chez le SM');
       await expectText(P.locator('.note'), /Idée de la salle/, 'post-it révélé chez le participant');
+      await page.click('#rsNext');   // le vote s'ouvre depuis l'étape « Vote »
       await page.click('#rlVote');
+      await P.locator('[data-act=refresh]').click({ timeout: 3000 }).catch(() => {});   // un participant qui a déjà saisi suit le Scrum Master via le bandeau « Voir » (absent s'il a déjà suivi)
       await P.locator('button[data-act=vote][data-d="1"]').waitFor({ timeout: 5000 });
       await P.click('button[data-act=vote][data-d="1"]');
       await page.locator('[data-rl-author]').first().click();
@@ -386,6 +393,7 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.click('.modal .btn.primary');
       await expectText(page.locator('.rs-note'), /Alice/, 'prénom rattaché par le SM');
       await page.click('#rsNext');
+      await P.locator('[data-act=refresh]').click({ timeout: 3000 }).catch(() => {});
       await P.getByText('Merci à tous').waitFor({ timeout: 5000 });
       await page.click('#rsExit');
       await P.getByText(/séance est peut-être terminée|séance est fermée/).waitFor({ timeout: 20000 });
