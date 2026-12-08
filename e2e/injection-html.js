@@ -26,7 +26,7 @@ async function inspecter(page, ou) {
   if (r.xss) alertes.push(`${ou} : un script piégé s'est exécuté (${r.xss} fois)`);
   if (r.nb) alertes.push(`${ou} : ${r.nb} élément(s) <img data-piege> injecté(s) dans le DOM`);
   if (process.env.HALO_E2E_TEXTE && ou.includes(process.env.HALO_E2E_TEXTE)) console.log('----', ou, '\n' + (await pg_texte(page)));
-  litteraux.add(ou + (await page.evaluate(() => document.body.innerText.includes('data-piege')) ? ' ✓' : ''));
+  litteraux.add(ou + (await page.evaluate(() => (document.body.innerText + [...document.querySelectorAll('input,textarea')].map(e => e.value).join(' ')).includes('data-piege')) ? ' ✓' : ''));
   await page.evaluate(() => { window.__xss = 0; document.querySelectorAll('[data-piege]').forEach(e => e.remove()); });
 }
 
@@ -81,7 +81,7 @@ async function inspecter(page, ou) {
       { kind: 'actions', title: 'Décider', minutes: 5 }] });
     for (const text of [T('Post-it '), T('Autre post-it ')]) await api('POST', `/retro/sessions/${s.id}/notes`, { stepId: s.steps[1].id, text, author: T('Auteur ') }).catch(e => alertes.push('seed post-it : ' + e.message));
     await api('POST', '/retro/templates', { name: T('Modèle '), steps: [{ kind: 'text', title: T('Étape '), minutes: 1 }] }).catch(e => alertes.push('seed modèle : ' + e.message));
-    await api('POST', '/retro/decks', { name: T('Présentation '), sprintId, sprintName: 'x', sessionId: s.id, pages: [] }).catch(() => {});
+    await api('POST', '/retro/decks', { name: T('Présentation '), sprintId, sprintName: 'x', sessionId: s.id, pages: [] }).catch(e => alertes.push('seed support : ' + e.message));
     const synchro = await api('POST', '/sync').catch(e => alertes.push('synchro : ' + e.message));
     await page.reload();
     await page.getByText(/jour \d+ sur \d+ du/).waitFor();
@@ -130,8 +130,9 @@ async function inspecter(page, ou) {
     const live = (path, method, body) => api(method, `/retro/sessions/${s.id}/live${path}`, body);
     for (const st of s.steps) { await live('', 'PUT', { stepId: st.id }).catch(() => {}); await pp.waitForTimeout(2500); await inspecter(pp, `page participant (étape ${st.kind})`); }
     // Un participant envoie un post-it hostile par l'API publique.
-    const token = (await (await fetch(opened.localUrl + 'api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: piegeTexte('Intrus ') }) })).json().catch(() => ({}))).token;
-    if (token) await fetch(opened.localUrl + 'api/notes', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Participant': token }, body: JSON.stringify({ text: piegeTexte('Note hostile '), column: 0 }) }).catch(() => {});
+    const token = (await (await fetch(opened.localUrl + 'api/join', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: piegeTexte(), add: true, force: true }) })).json().catch(() => ({}))).token;
+    if (!token) alertes.push('participant : « join » n\'a pas renvoyé de jeton');
+    else await fetch(opened.localUrl + 'api/notes', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Participant': token }, body: JSON.stringify({ text: piegeTexte('Note hostile '), column: 0 }) }).catch(() => {});
     await live('', 'PUT', { stepId: s.steps[1].id }).catch(() => {});
     await pp.waitForTimeout(2500); await inspecter(pp, 'page participant (post-it hostile)');
     await page.reload(); await page.waitForTimeout(500);
@@ -139,13 +140,18 @@ async function inspecter(page, ou) {
     await page.waitForTimeout(500); await inspecter(page, 'rétrospective (après saisies participants)');
     await live('/close', 'POST').catch(() => {});
 
+    // Le texte piégé doit s'afficher tel quel (et non disparaître) sur les écrans qui reçoivent des données saisies.
+    for (const ecran of ['choix du tableau', 'écran « Daily » › « Tableau »', 'écran « Daily » › « Objectifs »', 'écran « Daily » › « Impediments', 'écran « Daily » › « Météo équipe »', 'écran « Rétrospective » › « Atelier »', 'écran « Rétrospective » › « Suivi', 'écran « Paramètres »', 'page participant (post-it hostile)']) {
+      if (![...litteraux].some(l => l.startsWith(ecran) && l.endsWith('✓'))) alertes.push(`${ecran} : le texte piégé n'est pas affiché tel quel (données non saisies ou écran non atteint ?)`);
+    }
     const toutes = [...erreurs, ...alertes];
     if (toutes.length) { echec = true; console.log('✖ Injection HTML : ' + toutes.length + ' anomalie(s)\n  - ' + [...new Set(toutes)].join('\n  - ')); }
     else console.log(`✔ Injection HTML : ${vus.size} écrans parcourus, aucune injection`);
     if (process.env.HALO_E2E_DETAIL) console.log([...litteraux].join('\n'));
     void synchro; void m;
-  } catch (e) { echec = true; console.log('✖ ' + e.stack); try { await browser.contexts()[0].pages()[0].screenshot({ path: '/tmp/inj.png' }); } catch (x) { /* rien */ } } finally {
+  } catch (e) { echec = true; console.log('✖ ' + e.stack); try { await browser.contexts()[0].pages()[0].screenshot({ path: require('node:path').join(require('node:os').tmpdir(), 'halo-injection-echec.png') }); } catch (x) { /* rien */ } } finally {
     await browser.close(); await halo.stop(); await jira.close();
+    require('node:fs').rmSync(halo.dir, { recursive: true, force: true });
   }
   process.exit(echec ? 1 : 0);
 })();

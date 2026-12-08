@@ -152,4 +152,4 @@ class ParticipantServer {
   }
 }
 
-module.exports = { ParticipantServer };
+module.exports = { ParticipantServer, SECURITY };

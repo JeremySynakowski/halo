@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startHalo } = require('./helpers/halo-process');
+const { SECURITY } = require('../participants');
 
 const WEB = path.resolve(__dirname, '..', '..', 'web');
 const sources = () => [...fs.readdirSync(WEB).filter(f => f.endsWith('.js')).map(f => path.join(WEB, f)), path.join(WEB, 'participant', 'participant.js')];
@@ -36,8 +37,16 @@ test('les gabarits du front ne produisent ni gestionnaire en ligne, ni javascrip
   for (const f of sources()) {
     const src = fs.readFileSync(f, 'utf8');
     const rel = path.relative(WEB, f);
-    assert.deepEqual(src.match(/[\s"'`]on[a-z]+=["'\\]/g), null, `${rel} : attribut on…= dans un gabarit (bloqué par la CSP ; utilisez addEventListener)`);
+    assert.deepEqual(src.match(/[\s"'`]on[a-z]+\s*=\s*["'\\$\w]/g)?.filter(m => !/^\.|\.on/.test(m)) || null, null, `${rel} : attribut on…= dans un gabarit (bloqué par la CSP ; utilisez addEventListener)`);
     assert.doesNotMatch(src, /javascript:/i, `${rel} : URL javascript:`);
     assert.doesNotMatch(src, /insertAdjacentHTML|document\.write|\beval\(|new Function\(/, `${rel} : insertion HTML ou évaluation de code dynamique`);
   }
+});
+
+test('la page participant (exposée par le tunnel) garde sa CSP stricte', () => {
+  const csp = SECURITY['Content-Security-Policy'];
+  assert.match(csp, /script-src 'self'(;|$)/);
+  assert.doesNotMatch(csp.match(/script-src[^;]*/)[0], /unsafe-inline|unsafe-eval|https?:|\*/);
+  assert.match(csp, /default-src 'none'/);
+  assert.match(csp, /frame-ancestors 'none'/);
 });
