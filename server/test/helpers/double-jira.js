@@ -7,7 +7,7 @@ const { JiraError } = require('../../jira');
 
 class DoubleJira {
   // data : { user, boards, sprints: [sprint], issues: { idSprint: [ticket] }, points: { idSprint: n }, epics: { clé: progression },
-  //          dueDates: { clé: date }, states: { clé: état }, project }
+  //          done: [{ key, closedAt }] (boardDone), dueDates: { clé: date }, states: { clé: état }, project }
   constructor(data = {}) {
     this.data = { user: 'Sam Scrum', boards: [], sprints: [], issues: {}, points: {}, epics: {}, dueDates: {}, states: {}, project: 'PAY', ...data };
     this.calls = [];
@@ -28,16 +28,16 @@ class DoubleJira {
   }
   async sprintIssues(id) { this.calls.push('sprintIssues'); return this.data.issues[id] || []; }
   async boardIssues() { this.calls.push('boardIssues'); return Object.values(this.data.issues).flat(); }
-  async boardDone() { this.calls.push('boardDone'); return []; }
+  async boardDone() { this.calls.push('boardDone'); return this.data.done || []; }
   async sprintDonePoints(id) { this.calls.push('sprintDonePoints'); return this.data.points[id] || 0; }
   async epicProgress(board, key) {
     this.calls.push('epicProgress');
     return this.data.epics[key] || { done: 0, total: 0, doneDates: [], pointsLeft: 0, pointsDone: 0, unestimated: 0 };
   }
-  async dueDate(key) { return this.data.dueDates[key] || ''; }
+  async dueDate(key) { this.calls.push('dueDate'); return this.data.dueDates[key] || ''; }
   async issueInfo(key) { const s = this.data.states[key]; if (!s) throw new JiraError('Ressource Jira introuvable (404).', 404); return { summary: s.summary, type: s.type }; }
   async issueState(key) { const s = this.data.states[key]; if (!s) throw new JiraError('Ressource Jira introuvable (404).', 404); return s; }
-  async boardProject() { return this.data.project; }
+  async boardProject() { this.calls.push('boardProject'); return this.data.project; }
   async createIssue(fields) {
     if (this.denyCreate) throw new JiraError("Jira refuse la création du ticket (403).", 403);
     this.created.push(fields);

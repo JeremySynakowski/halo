@@ -4,7 +4,7 @@
 // Les tests remplacent cette classe par un double (voir App : option `jira`).
 
 const { JiraHttp, JiraError } = require('./transport');
-const { dateOnly, toSprint, toIssue, storyPoints, startedAt, PROGRESS_TYPES, ISSUE_FIELDS } = require('./transformation');
+const { dateOnly, toSprint, toIssue, storyPoints, PROGRESS_TYPES, ISSUE_FIELDS } = require('./transformation');
 
 class JiraClient extends JiraHttp {
   // Catégorie de chaque statut de l'instance ({ id → clé, 'n:'+nom en minuscules → clé }), mémorisée ; {} si illisible.
@@ -270,4 +270,4 @@ class JiraClient extends JiraHttp {
   }
 }
 
-module.exports = { JiraClient, JiraError, startedAt };
+module.exports = { JiraClient, JiraError };
