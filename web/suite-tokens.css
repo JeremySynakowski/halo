@@ -72,3 +72,13 @@
   --sheet-muted-2: #6b7385; --sheet-ignored: #4a5263; --sheet-ignored-soft: #e9ebf0; --sheet-key: #5d6779; --sheet-progress: #2e9e4f;
   --sheet-line: #d9dee8; --sheet-line-soft: #e3e7ef; --sheet-bar-line: #b9c0cc; --sheet-note-bg: #f4f6fa; --sheet-head-bg: #eef1f6; --sheet-wrap: #e5e8ee;
 }
+
+/* Animation de rétrospective et supports (retro-animation.css) : voiles blancs ou noirs, ombres et teintes fixes, identiques dans les deux thèmes.
+   Les post-its ont leurs jetons dans partage/postit.css (--on-note, --note-*). */
+:root {
+  --rs-white: #fff; --rs-ink-head: #10131a; --rs-sel: #2563eb; --rs-warn-ring: #f28c38; --rs-board-bg: #e5e7eb; --rs-seg-end: #b06cff;
+  --rs-glass: rgba(255,255,255,.6); --rs-glass-faint: rgba(255,255,255,.22); --rs-glass-chip: rgba(255,255,255,.78); --rs-glass-thumb: rgba(255,255,255,.85); --rs-scrim: rgba(15,23,42,.78);
+  --rs-shadow-chip: 0 1px 3px rgba(0,0,0,.25); --rs-shadow-col: 0 1px 3px rgba(0,0,0,.18); --rs-shadow-gnote: 0 2px 5px rgba(0,0,0,.2);
+  --rs-shadow-drag: 4px 10px 18px rgba(0,0,0,.35); --rs-shadow-qcard: 0 14px 40px rgba(90,70,200,.35);
+  --rs-best-bg: #f2b84b; --rs-on-best: #3a2a00; --rs-ember-a: #ffb04a; --rs-ember-b: #ff7a59; --rs-on-ember: #3a1500; --rs-deco-a: #2a3a8a; --rs-deco-b: #6a3fb5;
+}

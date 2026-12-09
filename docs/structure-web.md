@@ -37,7 +37,7 @@ La page participant est isolée de l’interface (CSP propre, `server/participan
 3. Un fichier par écran ou par zone, dans l'ordre : `resume.css`, `retro-onglets.css`, `objectifs-tableau.css`, `formulaires-modales.css`, `tour-de-table.css`, `historique.css`, `presentation-toasts.css`, `synthese.css` (rendue en image : couleurs et mesures fixes, sans jetons), `harmonisation.css` (surcharge volontairement ce qui précède), `bandeau.css`, `accueil.css`, `suivi.css`, `retro-animation.css`, `tableau-complements.css`, `objectifs-impediments.css`, `synchronisation.css`, `equipes.css`, `palette.css` (palette de commandes et aide des raccourcis).
 4. `theme-force.css` : thème sombre forcé, en dernier.
 
-Exception : les palettes des décors illustrés de `retro-animation.css` (thèmes d'animation, supports) gardent leurs couleurs propres, hors jetons.
+Exception : les palettes des décors illustrés de `retro-animation.css` (règles `.th-*` et `.pg-*` : thèmes d'animation, supports) gardent leurs couleurs propres, hors jetons. Tout le reste de cette feuille passe par des jetons : `--rs-*` (voiles, ombres et teintes fixes, définis en fin de `suite-tokens.css`) et ceux du post-it (`--on-note`, `--note-*`, `partage/postit.css`) ; `server/test/front-css.test.js` le vérifie.
 
 Convention : une règle propre à un écran va dans la feuille de cet écran, une règle commune dans `socle.css` ; utiliser les jetons (`var(--sp-2)`, `var(--r-lg)`, `var(--accent)`…) plutôt que des valeurs en dur. Une nouvelle feuille se déclare dans `index.html` et ici, à sa place dans l'ordre : deux règles de même poids se départagent par l'ordre de chargement.
 
