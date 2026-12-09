@@ -69,3 +69,12 @@ test('la météo et les fonds de modale sont des jetons de suite-tokens.css', ()
   const jetons = fs.readFileSync(path.join(WEB, 'suite-tokens.css'), 'utf8');
   for (const j of ['--soleil', '--nuage', '--brouillard', '--orage', '--backdrop-overlay', '--line-faint']) assert.match(jetons, new RegExp(j + ':'), `${j} manquant`);
 });
+
+// Mode présentation (#149) : l'échelle passe par un jeton global, plus par une police fixe.
+test('l’échelle de présentation est un jeton de suite-tokens.css appliqué au corps en présentation', () => {
+  const jetons = fs.readFileSync(path.join(WEB, 'suite-tokens.css'), 'utf8');
+  assert.match(jetons, /--echelle-presentation:\s*1;/, 'jeton --echelle-presentation absent (défaut 1)');
+  const css = fs.readFileSync(path.join(WEB, 'css', 'presentation-toasts.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /body\.presenting\s*\{[^}]*zoom:\s*var\(--echelle-presentation\)/, 'body.presenting doit être zoomé par le jeton');
+  assert.doesNotMatch(css, /body\.presenting\s*\{[^}]*font-size:\s*\d+px/, 'police fixe en présentation : passer par le jeton');
+});

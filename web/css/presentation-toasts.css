@@ -1,7 +1,12 @@
 /* Mode présentation, toasts, crédits. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
 /* Mode présentation */
 body.presenting .cfg { display: none !important; }
-body.presenting { font-size: 17px; }
+/* L'échelle (jeton global) agrandit d'un même facteur textes, post-its, tableaux et espacements */
+body.presenting { zoom: var(--echelle-presentation); }
+body.presenting nav.subtabs { flex-wrap: wrap; row-gap: var(--sp-2); }   /* à 150 %, les actions passent à la ligne plutôt que de déborder */
+body.presenting nav.subtabs > button, body.presenting nav.subtabs .btn { white-space: nowrap; }
+.echelle { display: inline-flex; gap: var(--sp-1); align-items: center; }
+.echelle .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 
 /* Toasts */
 #toasts { position: fixed; bottom: 36px; right: 20px; display: grid; gap: var(--sp-2); z-index: 100; }

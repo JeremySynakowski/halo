@@ -80,3 +80,32 @@ test('tickets : pastille et type échappent leurs valeurs', () => {
 test('slug retire accents et ponctuation', () => {
   assert.equal(f.slug('Équipe Été #2!'), 'equipe-ete-2-');
 });
+
+// Échelle du mode présentation (#149) : préférence par poste, ramenée aux trois paliers, posée sur un jeton CSS global.
+function socleAvecStockage(initial) {
+  const stock = { ...initial }, jetons = {};
+  const f = chargerFront(['socle-base.js'], {
+    localStorage: { getItem: k => stock[k] ?? null, setItem: (k, v) => { stock[k] = String(v); } },
+    document: { documentElement: { dataset: {}, style: { setProperty: (k, v) => { jetons[k] = v; } } } },
+  }).expose('ECHELLES', 'echellePresentation', 'appliquerEchelle');
+  return { f, stock, jetons };
+}
+
+test('échelle de présentation : 100 % par défaut, et toute valeur hors paliers y revient', () => {
+  assert.deepEqual([...socleAvecStockage({}).f.ECHELLES], [100, 125, 150]);
+  assert.equal(socleAvecStockage({}).f.echellePresentation(), 100);
+  assert.equal(socleAvecStockage({ 'meteo.echellePresentation': '150' }).f.echellePresentation(), 150);
+  for (const v of ['110', 'abc', '', '200']) assert.equal(socleAvecStockage({ 'meteo.echellePresentation': v }).f.echellePresentation(), 100, v);
+});
+
+test('échelle de présentation : le choix est mémorisé sur le poste et posé sur le jeton --echelle-presentation', () => {
+  const { f, stock, jetons } = socleAvecStockage({});
+  f.appliquerEchelle(125);
+  assert.equal(stock['meteo.echellePresentation'], '125');
+  assert.equal(jetons['--echelle-presentation'], '1.25');
+  assert.equal(f.echellePresentation(), 125);
+  f.appliquerEchelle(999);   // valeur inconnue : retour au palier par défaut
+  assert.equal(jetons['--echelle-presentation'], '1');
+  f.appliquerEchelle();      // sans argument : réapplique le choix mémorisé
+  assert.equal(jetons['--echelle-presentation'], '1');
+});
