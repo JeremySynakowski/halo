@@ -314,6 +314,8 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
         if (fautesTheme.length) throw new Error('sélecteur d\'équipe, thèmes : ' + fautesTheme.slice(0, 8).join(' | '));
       } finally {
         await api('POST', `/teams/${premiere}/activate`);
+        await page.reload();   // la page quitte l'équipe longue avant sa suppression : aucun redessin ne vise une équipe disparue
+        await page.locator('nav.tabs button', { hasText: /^Accueil$/ }).waitFor();
         await api('DELETE', `/teams/${idLong}`);
         jira.ctl.extraBoards = jira.ctl.extraBoards.filter(b => b.id !== 3);
       }
