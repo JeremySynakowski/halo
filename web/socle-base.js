@@ -21,6 +21,13 @@ const THEMES = { auto: { next: 'light', label: 'Auto', icon: 'themeAuto' }, ligh
 const theme = () => (pref('theme', 'auto') in THEMES ? pref('theme', 'auto') : 'auto');
 function applyTheme() { if (theme() === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme(); }
 applyTheme();
+// Échelle du mode présentation (#149) : un palier par poste, mémorisé dans le navigateur, posé sur le jeton CSS --echelle-presentation.
+const ECHELLES = [100, 125, 150];
+function echellePresentation() { const v = Number(pref('echellePresentation', '100')); return ECHELLES.includes(v) ? v : 100; }
+function appliquerEchelle(v) {
+  if (v !== undefined) savePref('echellePresentation', ECHELLES.includes(Number(v)) ? Number(v) : 100);
+  document.documentElement.style.setProperty('--echelle-presentation', String(echellePresentation() / 100));
+}
 
 // Icônes SVG au trait (grille 16×16, couleur du texte), comme dans Prism. Les emojis de météo restent des emojis : ils font l'identité de Halo.
 const ICONS = {

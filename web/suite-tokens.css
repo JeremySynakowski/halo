@@ -56,6 +56,8 @@
   --r-md: 8px; --r-lg: 12px; --r-xl: 16px; --r-pill: 999px;
   --r-xs: 2px; --r-sm: 3px; --r-2xl: 20px; --r-3xl: 24px;
   --t-18: 18px; --t-28: 28px; --t-44: 44px;
+  /* Échelle du mode présentation (#149) : 1, 1.25 ou 1.5, posée par appliquerEchelle() (socle-base.js) d'après le choix mémorisé sur le poste */
+  --echelle-presentation: 1;
   --backdrop-overlay: rgba(15,22,35,.55); --line-faint: rgba(255,255,255,.12);
   /* Couleurs propres à Halo : la météo (identiques dans les deux thèmes) */
   --soleil: #f2b705; --nuage: #8aa1bd; --brouillard: #9b8fb3; --orage: #d0452f;

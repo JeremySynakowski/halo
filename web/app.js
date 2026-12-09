@@ -111,7 +111,7 @@ function render() {
       <button class="btn ghost icon cfg" id="quitBtn" title="Arrêter l'outil" aria-label="Quitter">${ico('power')}</button>
     </div>
   </header>
-  ${DAILY_VIEWS.some(v => v.k === S.view) ? subtabsHTML('Daily', DAILY_VIEWS.map(v => [v.k, v.label, v.k === 'impediments' ? openImpediments(a) : 0]), S.view, 'sv', '', `<button class="btn" id="presentBtn">${ico(S.presenting ? 'exitPresent' : 'present')}${S.presenting ? 'Quitter la présentation' : 'Présentation'}</button><button class="btn primary" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>${ico(a.photoToday ? 'check' : 'camera')}Photo du jour</button>`) : ''}
+  ${DAILY_VIEWS.some(v => v.k === S.view) ? subtabsHTML('Daily', DAILY_VIEWS.map(v => [v.k, v.label, v.k === 'impediments' ? openImpediments(a) : 0]), S.view, 'sv', '', `${S.presenting ? echelleHTML() : ''}<button class="btn" id="presentBtn">${ico(S.presenting ? 'exitPresent' : 'present')}${S.presenting ? 'Quitter la présentation' : 'Présentation'}</button><button class="btn primary" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>${ico(a.photoToday ? 'check' : 'camera')}Photo du jour</button>`) : ''}
   ${S.view === 'history' ? subtabsHTML('Historique', [['sprint', 'Par sprint', 0], ['trends', 'Tendances', 0]], S.histTab, 'ht') : ''}
   ${S.view === 'retro' ? subtabsHTML('Rétrospective', RETRO_TABS.map(([k, l]) => [k, l, 0]), retroTab(), 't', 'retroSubtabs') : ''}
   <main id="main"></main>`;
@@ -131,6 +131,7 @@ function render() {
   $('#paletteBtn').addEventListener('click', () => paletteShow());
   $('#syncBtn').addEventListener('click', () => doSync(false));
   $('#presentBtn')?.addEventListener('click', togglePresent);
+  $$('.echelle button[data-echelle]').forEach(btn => btn.addEventListener('click', () => { appliquerEchelle(btn.dataset.echelle); render(); $(`.echelle button[data-echelle="${echellePresentation()}"]`)?.focus(); }));
   $('#photoBtn')?.addEventListener('click', takePhoto);
   $('#themeBtn').addEventListener('click', () => { savePref('theme', THEMES[theme()].next); applyTheme(); render(); }); // redessine : les graphiques lisent les couleurs à l'affichage
   $('#aboutBtn').addEventListener('click', aboutModal);
@@ -141,9 +142,15 @@ function render() {
 
 window.addEventListener('resize', () => { const t = $('header.top'); if (t) document.documentElement.style.setProperty('--top-h', t.offsetHeight + 'px'); });
 
+// Sélecteur d'échelle du mode présentation (#149) : trois boutons à bascule, utilisables au clavier.
+function echelleHTML() {
+  return `<span class="echelle" role="group" aria-label="Échelle du texte">${ECHELLES.map(e => `<button class="btn" data-echelle="${e}" aria-pressed="${e === echellePresentation()}" title="Afficher à ${e} %">${e} %</button>`).join('')}</span>`;
+}
+
 function togglePresent() {
   S.presenting = !S.presenting;
   if (S.presenting && !DAILY_VIEWS.some(v => v.k === S.view)) S.view = S.lastDaily; // la présentation s'ouvre sur le daily, sous-menus visibles
+  if (S.presenting) appliquerEchelle();   // l'échelle mémorisée sur ce poste
   document.body.classList.toggle('presenting', S.presenting);
   if (S.presenting && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
   if (!S.presenting && document.fullscreenElement) document.exitFullscreen().catch(() => {});
