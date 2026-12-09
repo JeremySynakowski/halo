@@ -54,6 +54,7 @@ function buildPhoto(c, t, now, syncWarning) {
       targetDate: s.targetDate || '', initialTargetDate: s.initialTargetDate || '', revisionCount: (s.revisions || []).length,
       overdue: !done && !!s.targetDate && s.targetDate < today, openAlerts: openAlerts(s).map(a => a.reason), rank: s.rank ?? null, done,
       closedAt: done ? (s.jiraDone && s.jiraClosedAt) || s.closedAt || '' : '',
+      createdAt: s.jiraCreatedAt || '', startedAt: s.jiraStartedAt || '',   // dates Jira : lead time et cycle time des Tendances
     });
   }
   // Tri par gravité ; à météo égale, les sujets avec alerte d'abord ; les sujets terminés en dernier (tri stable).

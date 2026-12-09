@@ -72,5 +72,64 @@ test('évolution : entre les deux derniers sprints qui ont la mesure', () => {
 });
 
 test('équipe sans photo', () => {
-  assert.deepEqual(T.trends({}), { sprints: [], changes: { weather: null, donePct: null, velocity: null, badPct: null, roti: null } });
+  assert.deepEqual(T.trends({}), { sprints: [], changes: { weather: null, donePct: null, velocity: null, badPct: null, roti: null, cycle: null, lead: null, actionsPct: null },
+    flow: { cycleMissing: true, leadMissing: true } });
+});
+
+// ---- Indicateurs de flux : cycle time, lead time, actions de rétro (#103) ----
+const fin = (id, created, started, closed, extra = {}) => ({ id, weather: 'soleil', done: !!closed, jiraType: 'Story', closedAt: closed || '', createdAt: created, startedAt: started, ...extra });
+
+test('flux : médianes de cycle time et de lead time par sprint, en jours ouvrés, tickets terminés seulement', () => {
+  const t = { photos: [photo('2026-11-13', 9, [
+    fin('a', '2026-11-02', '2026-11-04', '2026-11-06'),          // cycle 3 j, lead 5 j
+    fin('b', '2026-11-02', '2026-11-05', '2026-11-13'),          // cycle 7 j, lead 10 j
+    fin('c', '2026-11-03', '2026-11-05', '2026-11-05'),          // cycle 1 j, lead 3 j
+    fin('d', '2026-11-03', '2026-11-06', ''),                    // non terminé : ignoré
+    fin('e', '2026-11-03', '2026-11-06', '2026-11-12', { jiraType: 'Sous-tâche' }),   // sous-tâche : ignorée
+  ], 3)] };
+  const [r] = T.sprintTrends(t);
+  assert.equal(r.cycle, 3); assert.equal(r.cycleCount, 3);
+  assert.equal(r.lead, 5); assert.equal(r.leadCount, 3);
+});
+
+test('flux : dates manquantes ou incohérentes, repli sur le sujet suivi, médiane paire', () => {
+  const t = {
+    photos: [photo('2026-11-13', 9, [fin('a', '', '', '2026-11-06'), fin('b', '2026-11-09', '2026-11-10', '2026-11-06'), fin('c', '', '', '2026-11-06')], 3)],
+    subjects: [{ id: 'c', jiraCreatedAt: '2026-11-02', jiraStartedAt: '2026-11-05' }],   // photo ancienne : dates reprises du sujet
+  };
+  const [r] = T.sprintTrends(t);
+  assert.equal(r.cycleCount, 1); assert.equal(r.cycle, 2);   // seul c : 5 → 6 nov.
+  assert.equal(r.leadCount, 1); assert.equal(r.lead, 5);
+  const pair = T.sprintTrends({ photos: [photo('2026-11-13', 9, [fin('a', '2026-11-02', '2026-11-02', '2026-11-03'), fin('b', '2026-11-02', '2026-11-02', '2026-11-05')], 3)] })[0];
+  assert.equal(pair.cycle, 3);   // 2 j et 4 j : médiane paire = moyenne des deux du milieu
+  const none = T.trends({ photos: [photo('2026-11-13', 9, [fin('a', '', '', '2026-11-06')], 3)] });
+  assert.equal(none.sprints[0].cycle, null); assert.equal(none.flow.cycleMissing, true); assert.equal(none.flow.leadMissing, true);
+});
+
+test('flux : sprint partiel (aucun ticket terminé) sans mesure, sans erreur', () => {
+  const r = T.trends({ photos: [photo('2026-11-13', 9, [fin('a', '2026-11-02', '2026-11-03', '')], 3)] });
+  assert.equal(r.sprints[0].cycle, null); assert.equal(r.sprints[0].lead, null); assert.equal(r.changes.cycle, null);
+});
+
+test('actions de rétro : part des actions faites par sprint, abandonnées écartées, évolution à côté du ROTI', () => {
+  const t = { photos: [photo('2026-10-13', 8, [subj('a', 'soleil')], 3), photo('2026-10-27', 9, [subj('b', 'soleil')], 3), photo('2026-11-09', 10, [subj('c', 'soleil')], 3)],
+    actions: [{ sprintId: 8, status: 'done' }, { sprintId: 8, status: 'open' }, { sprintId: 8, status: 'dropped' },
+      { sprintId: 9, status: 'done' }, { sprintId: 9, status: 'done' }, { sprintId: 9, status: 'open' }, { sprintId: 99, status: 'done' }],
+    retroSessions: [{ sprintId: 8, roti: { r1: { A: 2 } } }, { sprintId: 9, roti: { r1: { A: 4 } } }] };
+  const { sprints, changes } = T.trends(t);
+  assert.deepEqual(sprints.map(r => [r.actions, r.actionsDone, r.actionsPct]), [[2, 1, 50], [3, 2, 67], [0, 0, null]]);
+  assert.deepEqual(changes.actionsPct, { value: 67, previous: 50, delta: 17 });
+  assert.equal(changes.roti.delta, 2);
+});
+
+test('indicateurs d\'équipe : aucune ligne par personne dans la réponse', () => {
+  const r = T.trends({ photos: [photo('2026-11-13', 9, [fin('a', '2026-11-02', '2026-11-04', '2026-11-06', { owner: 'Alice' })], 3)] });
+  assert.ok(!JSON.stringify(r).includes('Alice'));
+});
+
+test('flux : un ticket terminé n\'est mesuré que dans le premier sprint où il apparaît terminé', () => {
+  const a = fin('a', '2026-11-02', '2026-11-03', '2026-11-06');
+  const t = { photos: [photo('2026-11-13', 9, [a], 3), photo('2026-11-27', 10, [a, fin('b', '2026-11-16', '2026-11-17', '2026-11-20')], 3)] };
+  const [s9, s10] = T.sprintTrends(t);
+  assert.equal(s9.cycleCount, 1); assert.equal(s10.cycleCount, 1);
 });

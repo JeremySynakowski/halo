@@ -101,6 +101,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     s.jiraEpic = is.epic ? { key: is.epic.key, summary: is.epic.summary || '', url: `${base}/browse/${is.epic.key}` } : null;
     s.jiraStatusSince = is.statusSince || '';
     s.jiraStartedAt = is.startedAt || '';   // début du travail (premier passage « en cours »), Kanban
+    s.jiraCreatedAt = is.createdAt || '';   // création du ticket : début du lead time
     s.jiraTransitions = is.transitions || [];
     s.jiraType = is.type;
     s.jiraDone = !!is.done; // statut de la catégorie « Terminé » dans Jira
