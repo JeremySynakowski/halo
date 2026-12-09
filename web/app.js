@@ -92,9 +92,9 @@ function render() {
   $('#app').innerHTML = `
   <header class="top">
     <span class="brand brandline"><img class="logo" src="logo.svg" alt=""> Halo</span>
+    ${teamSwitchHTML(c, a)}
     <nav class="tabs" aria-label="Sections">
       <button data-v="home" class="cfg">Accueil</button>
-      ${(c.teams || []).length > 1 ? '<button data-v="teams" class="cfg">Équipes</button>' : ''}
       <button data-v="daily">Daily</button>
       <button data-v="retro" class="cfg">Rétrospective</button>
       <button data-v="history" class="cfg">Historique</button>
@@ -127,6 +127,7 @@ function render() {
   });
   $$('nav.subtabs button[data-ht]').forEach(b => b.addEventListener('click', () => { S.histTab = b.dataset.ht; savePref('histTab', S.histTab); render(); }));
   $$('nav.subtabs button[data-sv]').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.sv; render(); }));
+  teamSwitchBind();
   $('#paletteBtn').addEventListener('click', () => paletteShow());
   $('#syncBtn').addEventListener('click', () => doSync(false));
   $('#presentBtn')?.addEventListener('click', togglePresent);
@@ -177,7 +178,7 @@ paletteRegister(() => {
   const a = active(), c = a.client, G = 'Aller à';
   return [
     { id: 'go-home', label: 'Accueil', group: G, keys: 'g a', run: () => goView('home') },
-    ...((c.teams || []).length > 1 ? [{ id: 'go-teams', label: 'Équipes (vue d’ensemble)', group: G, keys: 'g e', run: () => goView('teams') }] : []),
+    ...((c.teams || []).length > 1 ? [{ id: 'go-teams', label: 'Vue d’ensemble des équipes', group: G, keys: 'g e', run: () => goView('teams') }] : []),
     { id: 'go-daily', label: 'Daily', group: G, keys: 'g d', keywords: 'tableau sujets', run: () => goView(S.lastDaily) },
     ...DAILY_VIEWS.map(v => ({ id: 'go-' + v.k, label: 'Daily : ' + v.label, group: G, run: () => goView(v.k) })),
     { id: 'go-retro', label: 'Rétrospective', group: G, keys: 'g r', keywords: 'retro bilan atelier', run: () => goView('retro') },

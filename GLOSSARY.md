@@ -7,7 +7,7 @@ Vocabulaire du domaine, en français : une entrée par terme, avec les synonymes
 - **Scrum Master** : l'utilisateur de Halo, qui pilote le daily et la rétrospective. Le Scrum Master pilote, les décisions restent à l'équipe. _À éviter : « admin », « animateur » (sauf pour l'animation d'une séance)._
 - **Client** : l'organisation pour laquelle le Scrum Master travaille, avec sa connexion Jira. Créé dans un **profil client**. _À éviter : « compte »._
 - **Profil client** : les réglages d'un client (adresse Jira, jeton d'API, tableau, équipes), créés au premier lancement ou dans Paramètres.
-- **Équipe** : le groupe de personnes d'un sprint ; un client peut en avoir plusieurs (onglet Équipes).
+- **Équipe** : le groupe de personnes d'un sprint ; un client peut en avoir plusieurs (vue d’ensemble par le sélecteur d’équipe du bandeau).
 - **Membre** : une personne de l'équipe, avec son prénom, sa météo personnelle et ses absences.
 - **Participant** : un membre qui rejoint une séance partagée depuis son propre appareil. _À éviter : « invité », « utilisateur »._
 
