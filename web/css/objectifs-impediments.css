@@ -9,12 +9,12 @@ table.objectives tr[data-kind="task"] { --obj-c: var(--accent); }
 table.objectives tr[data-kind="epic"] { --obj-c: var(--note); }
 table.objectives tr.obj-parent td { background: color-mix(in srgb, var(--obj-c) 12%, var(--panel)); border-top: 2px solid var(--obj-c); }
 table.objectives tr.obj-parent:hover td { background: color-mix(in srgb, var(--obj-c) 20%, var(--panel)); }
-table.objectives tr[data-child] td:first-child { padding-left: 38px; box-shadow: inset 3px 0 0 var(--obj-c); }
-table.objectives tr.obj-parent td { cursor: pointer; padding: 11px 16px; }
-table.objectives tr.obj-parent .fold-icon { margin-right: 4px; }
-table.objectives tr.obj-parent .key { margin-right: 6px; }
+table.objectives tr[data-child] td:first-child { padding-left: var(--sp-indent); box-shadow: inset 3px 0 0 var(--obj-c); }
+table.objectives tr.obj-parent td { cursor: pointer; padding: var(--sp-3) var(--sp-4); }
+table.objectives tr.obj-parent .fold-icon { margin-right: var(--sp-1); }
+table.objectives tr.obj-parent .key { margin-right: var(--sp-1-5); }
 .obj-ticket-label { font-weight: 600; }
-.obj-key { margin-top: 4px; }
+.obj-key { margin-top: var(--sp-1); }
 
 /* Formulaire d'ajout d'un objectif : libellés et champs alignés sur une même ligne de base */
 #newObj { gap: var(--sp-3); }
@@ -22,11 +22,11 @@ table.objectives tr.obj-parent .key { margin-right: 6px; }
 #newObj .field > span { font-size: .85rem; color: var(--muted); line-height: 1.2; }
 #newObj input, #newObj .wpicker, #newObj .btn.primary { height: 40px; box-sizing: border-box; }
 #newObj .wpicker { align-items: center; }
-.obj-key-lbl { margin: -8px 0 14px; min-height: 0; }
+.obj-key-lbl { margin: calc(-1 * var(--sp-2)) 0 var(--sp-3-5); min-height: 0; }
 .obj-key-lbl:empty { display: none; }
 
 /* Boutons d'action d'une ligne d'objectif : alignés au centre sur une même ligne */
-.obj-actions { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.obj-actions { display: flex; align-items: center; gap: var(--sp-1-5); white-space: nowrap; }
 .obj-actions .btn { height: 34px; box-sizing: border-box; }
 .obj-actions .btn.link { height: auto; }
 
@@ -35,21 +35,21 @@ td.obj-evo { text-align: right; white-space: nowrap; }
 td.obj-evo .evo { display: block; }
 
 /* Photo du jour : objectifs rangés sous leur ticket Jira, couleur du type (mêmes teintes que les clés de la synthèse) */
-.synthese tr[data-kind] { --obj-c: #8a93a6; }
-.synthese tr[data-kind="us"] { --obj-c: #1e7e34; } .synthese tr[data-kind="bug"] { --obj-c: #c0392b; } .synthese tr[data-kind="enabler"] { --obj-c: #c05600; }
-.synthese tr[data-kind="task"] { --obj-c: #2f5bd3; } .synthese tr[data-kind="epic"] { --obj-c: #6b3fa0; }
-.synthese .s-card.objs tr.obj-parent td { background: color-mix(in srgb, var(--obj-c) 9%, #fff); border-top: 2px solid var(--obj-c); padding: 7px 8px; }
-.synthese .s-card.objs tr[data-child] td:first-child { padding-left: 24px; box-shadow: inset 3px 0 0 var(--obj-c); }
-.synthese .obj-count { color: #4a5568; font-size: 12px; }
+.synthese tr[data-kind] { --obj-c: var(--sheet-new); }
+.synthese tr[data-kind="us"] { --obj-c: var(--sheet-us); } .synthese tr[data-kind="bug"] { --obj-c: var(--sheet-bug); } .synthese tr[data-kind="enabler"] { --obj-c: var(--sheet-enabler); }
+.synthese tr[data-kind="task"] { --obj-c: var(--sheet-task); } .synthese tr[data-kind="epic"] { --obj-c: var(--sheet-epic); }
+.synthese .s-card.objs tr.obj-parent td { background: color-mix(in srgb, var(--obj-c) 9%, var(--sheet-bg)); border-top: 2px solid var(--obj-c); padding: var(--sp-2) var(--sp-2); }
+.synthese .s-card.objs tr[data-child] td:first-child { padding-left: var(--sp-6); box-shadow: inset 3px 0 0 var(--obj-c); }
+.synthese .obj-count { color: var(--sheet-muted); font-size: var(--t-xs); }
 
 /* Objectif du sprint tiré de Jira : en tête et mis en avant (Daily et photo du jour) */
 table.objectives tr[data-sprint] td { background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
 table.objectives tr[data-sprint] td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
 table.objectives tr[data-sprint] .obj-title { font-weight: 700; font-size: 1.05em; }
 .chip.sprint-goal-chip { background: color-mix(in srgb, var(--accent) 20%, var(--panel)); color: var(--accent); font-weight: 600; }
-.synthese .s-card.objs tr[data-sprint] td { background: #eef2ff; }
-.synthese .s-card.objs tr[data-sprint] td:first-child { box-shadow: inset 4px 0 0 #3b4fd1; font-weight: 700; }
-.synthese .sprint-goal-tag { display: inline-block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #3b4fd1; margin: 0 10px 2px 0; }
+.synthese .s-card.objs tr[data-sprint] td { background: var(--sheet-goal-soft); }
+.synthese .s-card.objs tr[data-sprint] td:first-child { box-shadow: inset 4px 0 0 var(--sheet-goal); font-weight: 700; }
+.synthese .sprint-goal-tag { display: inline-block; font-size: var(--t-2xs); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--sheet-goal); margin: 0 var(--sp-2-5) var(--sp-0) 0; }
 
 /* Impediments rattachés à un ticket Jira : même présentation que les objectifs */
 table.imp tr[data-kind] { --obj-c: var(--line-strong, var(--muted)); }
@@ -60,10 +60,10 @@ table.imp tr[data-kind="task"] { --obj-c: var(--accent); }
 table.imp tr[data-kind="epic"] { --obj-c: var(--note); }
 table.imp tr.obj-parent td { background: color-mix(in srgb, var(--obj-c) 12%, var(--panel)); border-top: 2px solid var(--obj-c); }
 table.imp tr.obj-parent:hover td { background: color-mix(in srgb, var(--obj-c) 20%, var(--panel)); }
-table.imp tr[data-child] td:first-child { padding-left: 38px; box-shadow: inset 3px 0 0 var(--obj-c); }
-table.imp tr.obj-parent td { cursor: pointer; padding: 11px 16px; }
-table.imp tr.obj-parent .fold-icon { margin-right: 4px; }
-table.imp tr.obj-parent .key { margin-right: 6px; }
+table.imp tr[data-child] td:first-child { padding-left: var(--sp-indent); box-shadow: inset 3px 0 0 var(--obj-c); }
+table.imp tr.obj-parent td { cursor: pointer; padding: var(--sp-3) var(--sp-4); }
+table.imp tr.obj-parent .fold-icon { margin-right: var(--sp-1); }
+table.imp tr.obj-parent .key { margin-right: var(--sp-1-5); }
 .obj-form { gap: var(--sp-3); }
 .obj-form .field { display: grid; gap: var(--sp-1); margin: 0; }
 .obj-form .field > span { font-size: .85rem; color: var(--muted); line-height: 1.2; }
@@ -71,9 +71,9 @@ table.imp tr.obj-parent .key { margin-right: 6px; }
 
 /* Photo du jour : impediments rangés sous leur ticket Jira */
 .synthese .s-card.imps ul { list-style: none; padding-left: 0; }
-.synthese .s-card.imps li.imp-parent { margin: 8px 0 4px; padding: 6px 8px; border-top: 2px solid var(--obj-c); background: color-mix(in srgb, var(--obj-c) 9%, #fff); }
-.synthese .s-card.imps li.imp-child { padding-left: 24px; box-shadow: inset 3px 0 0 var(--obj-c); }
-.synthese .s-card.imps li[data-kind] { --obj-c: #8a93a6; }
-.synthese .s-card.imps li[data-kind="us"] { --obj-c: #1e7e34; } .synthese .s-card.imps li[data-kind="bug"] { --obj-c: #c0392b; } .synthese .s-card.imps li[data-kind="enabler"] { --obj-c: #c05600; }
-.synthese .s-card.imps li[data-kind="task"] { --obj-c: #2f5bd3; } .synthese .s-card.imps li[data-kind="epic"] { --obj-c: #6b3fa0; }
+.synthese .s-card.imps li.imp-parent { margin: var(--sp-2) 0 var(--sp-1); padding: var(--sp-1-5) var(--sp-2); border-top: 2px solid var(--obj-c); background: color-mix(in srgb, var(--obj-c) 9%, var(--sheet-bg)); }
+.synthese .s-card.imps li.imp-child { padding-left: var(--sp-6); box-shadow: inset 3px 0 0 var(--obj-c); }
+.synthese .s-card.imps li[data-kind] { --obj-c: var(--sheet-new); }
+.synthese .s-card.imps li[data-kind="us"] { --obj-c: var(--sheet-us); } .synthese .s-card.imps li[data-kind="bug"] { --obj-c: var(--sheet-bug); } .synthese .s-card.imps li[data-kind="enabler"] { --obj-c: var(--sheet-enabler); }
+.synthese .s-card.imps li[data-kind="task"] { --obj-c: var(--sheet-task); } .synthese .s-card.imps li[data-kind="epic"] { --obj-c: var(--sheet-epic); }
 
