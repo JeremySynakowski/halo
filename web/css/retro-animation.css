@@ -181,6 +181,7 @@ body.rs-open { overflow: hidden; }
 .dk-notes section { background: var(--panel); border-top: 8px solid var(--pi-head); border-radius: var(--r-md); padding: var(--sp-2-5); display: grid; gap: var(--sp-2); box-shadow: var(--rs-shadow-col); }
 .dk-notes h4 { margin: 0; font-size: 1.05rem; display: flex; gap: var(--sp-1-5); align-items: center; }
 .dk-notes h4 .count { margin-left: auto; background: var(--pi-head); color: var(--on-note); border-radius: var(--r-pill); min-width: 1.6em; text-align: center; font-size: .85rem; padding: 0 var(--sp-2); }
+.dk-notes .postit { padding: var(--sp-2) var(--sp-2-5); }   /* PDF : rembourrage de l’ancien post-it, pour ne pas faire déborder les colonnes chargées du bloc de taille fixe */
 .dk-offscreen { position: fixed; left: 0; top: 0; z-index: 80; width: 960px; height: 540px; }
 .dk-veil { position: fixed; inset: 0; z-index: 90; background: var(--bg); color: var(--text); display: grid; place-items: center; font-size: 1.3rem; }
 

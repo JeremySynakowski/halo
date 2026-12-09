@@ -54,7 +54,7 @@ class App {
     this.lockUntil = 0;
     this.tokens = new Map(); // jetons déchiffrés en mémoire, par client (évite un appel DPAPI à chaque synchronisation)
     this.routes = [];
-    this.live = new LiveControl({ store, webDir: path.join(WEB_DIR, 'participant'), save: () => this.save() });
+    this.live = new LiveControl({ store, webDir: path.join(WEB_DIR, 'participant'), sharedDir: path.join(WEB_DIR, 'partage'), save: () => this.save() });
     this.setupRoutes();
   }
 
