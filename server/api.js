@@ -40,8 +40,10 @@ const READONLY_OK = new Set(['/api/login', '/api/logout', '/api/sauvegardes', '/
 
 class App {
   // synchro : service de synchronisation entre postes (voir synchro.js)
-  constructor(store, port, quit, synchro, backups) {
+  // options.jira : fabrique `(url, email, jeton) => accès Jira` ; les tests y mettent un double en mémoire (voir server/jira/client.js).
+  constructor(store, port, quit, synchro, backups, options = {}) {
     this.st = store;
+    this.jiraFactory = options.jira || ((url, email, token) => new JiraClient(url, email, token));
     this.synchro = synchro;
     this.backups = backups;
     this.needJiraRefresh = false;   // des données viennent d'un autre poste : relire Jira sans attendre la prochaine échéance
@@ -213,7 +215,7 @@ class App {
       }
       this.tokens.set(id, tok);
     }
-    return new JiraClient(c.jiraUrl, c.email, tok);
+    return this.jiraFactory(c.jiraUrl, c.email, tok);
   }
 
   // ---------- équipes et sprints ----------

@@ -41,3 +41,17 @@ Ajouter `require('./routes/<domaine>')` à la liste `ROUTERS` en haut de `server
 
 Les assistants propres à un domaine (par exemple `retroSession`, `objectivesView`) restent pour l'instant des méthodes de l'`App`, que les gestionnaires appellent par `this` ; les déplacer vers leur routeur est un prochain pas.
 - Éléments communs au noyau et aux routeurs (erreurs HTTP, petits utilitaires) : `server/api-commun.js`.
+
+## Accès Jira
+
+Tout ce que le serveur sait de Jira passe par `server/jira/` (`require('./jira')`) :
+
+- `transport.js` : appels HTTP, nouvelle tentative sur 429, délais, messages d'erreur (`JiraError`). Aucune règle métier.
+- `transformation.js` : réponses REST → objets Halo (sprints, tickets, dates de début et de statut). Fonctions pures, testables sans réseau.
+- `client.js` : `JiraClient`, l'interface étroite utilisée par les routeurs et la synchronisation (profil, boards, sprints, tickets, avancement des epics, création et rattachement d'un ticket).
+
+Les routeurs n'instancient jamais `JiraClient` : ils obtiennent l'accès par `this.credentials(id)` ou `this.jiraFactory(url, email, jeton)`. Les tests passent un double en mémoire à l'`App` (`new App(…, { jira: double.factory })`, voir `server/test/helpers/double-jira.js` et `halo-memoire.js`) : aucun réseau.
+
+## Règles métier
+
+`server/logic.js` est une façade : les règles vivent par sujet dans `server/logic/` (`base` météo et identifiants, `temps` dates et jours ouvrés, `sprint` sprint affiché et import Jira, `epics`, `flux` vélocité et cycle time, `objectifs`, `photo`). Le reste du serveur continue d'écrire `require('./logic')`. Un nouveau calcul va dans le fichier de son sujet, et ne dépend que de fichiers placés avant lui dans cet ordre (pas de dépendance circulaire).

@@ -107,7 +107,7 @@ test('travail en cours et âge des tickets : équipe Kanban seulement, depuis le
 });
 
 test('début du travail lu dans Jira : premier passage dans un statut « en cours »', () => {
-  const { startedAt } = require('../jira');
+  const { startedAt } = require('../jira/transformation');
   const cats = { 1: 'new', 3: 'indeterminate', 4: 'indeterminate', 5: 'done', 'n:revue': 'indeterminate' };
   const h = (created, to, toString = '') => ({ created, items: [{ field: 'status', to, toString }] });
   const log = { histories: [h('2026-12-03T10:00:00.000+0100', '4'), h('2026-12-01T09:00:00.000+0100', '3'), h('2026-12-04T10:00:00.000+0100', '5')] };

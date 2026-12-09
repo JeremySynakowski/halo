@@ -2,7 +2,6 @@
 // Routeur « configuration » : postes et synchronisation, clients, Jira, paramètres, mot de passe, connexion, export/import, état et arrêt.
 // Les gestionnaires sont appelés avec `this` = l'App (voir docs/structure-api.md).
 
-const { JiraClient } = require('../jira');
 const { protect } = require('../secret');
 const { team, cleanTodo } = require('../store');
 const L = require('../logic');
@@ -111,7 +110,7 @@ async function createClient({ body }) {
   if (!name || !jiraUrl || !email || !token) throw bad('Nom du client, URL Jira, adresse email et jeton sont obligatoires.');
   if (!jiraUrl.startsWith('https://') && !jiraUrl.startsWith('http://127.0.0.1:')) throw bad("L'URL Jira doit commencer par https://");
   let who;
-  try { who = await new JiraClient(jiraUrl, email, token).myself(); } catch (e) { throw bad('Test de connexion échoué : ' + e.message); }
+  try { who = await this.jiraFactory(jiraUrl, email, token).myself(); } catch (e) { throw bad('Test de connexion échoué : ' + e.message); }
   const c = { id: L.newID(), name, jiraUrl: jiraUrl.replace(/\/+$/, ''), email, tokenEnc: protect(token), tokenHint: tokenHint(token),
     tokenExpiry: trim(body.tokenExpiry), userName: jiraName(who), archived: false, activeTeam: '', teams: [] };
   this.tokens.set(c.id, token);
@@ -130,7 +129,7 @@ async function updateClient({ params, body }) {
   let enc, hint, tok, userName = '';
   if (credsChanged) {
     tok = trim(body.token) || this.credentials(params.id).token;
-    try { userName = jiraName(await new JiraClient(url, email, tok).myself()); } catch (e) {
+    try { userName = jiraName(await this.jiraFactory(url, email, tok).myself()); } catch (e) {
       throw bad('Nouveaux identifiants refusés, les anciens sont conservés : ' + e.message);
     }
     enc = protect(tok);
