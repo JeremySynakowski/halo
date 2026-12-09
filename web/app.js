@@ -111,7 +111,7 @@ function render() {
       <button class="btn ghost icon cfg" id="quitBtn" title="Arrêter l'outil" aria-label="Quitter">${ico('power')}</button>
     </div>
   </header>
-  ${DAILY_VIEWS.some(v => v.k === S.view) ? subtabsHTML('Daily', DAILY_VIEWS.map(v => [v.k, v.label, v.k === 'impediments' ? openImpediments(a) : 0]), S.view, 'sv', '', `${S.presenting ? echelleHTML() : ''}<button class="btn" id="presentBtn">${ico(S.presenting ? 'exitPresent' : 'present')}${S.presenting ? 'Quitter la présentation' : 'Présentation'}</button><button class="btn primary" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>${ico(a.photoToday ? 'check' : 'camera')}Photo du jour</button>`) : ''}
+  ${DAILY_VIEWS.some(v => v.k === S.view) ? subtabsHTML('Daily', DAILY_VIEWS.map(v => [v.k, v.label, v.k === 'impediments' ? openImpediments(a) : 0]), S.view, 'sv', '', `${S.presenting ? echelleHTML() : ''}<button class="btn" id="presentBtn">${ico(S.presenting ? 'exitPresent' : 'present')}${S.presenting ? 'Quitter la présentation' : 'Présentation'}</button>${S.presenting ? '' : `<button class="btn primary" id="photoBtn" ${S.state.weekend ? 'disabled title="Les photos se prennent du lundi au vendredi"' : ''}>${ico(a.photoToday ? 'check' : 'camera')}Photo du jour</button>`}`) : ''}
   ${S.view === 'history' ? subtabsHTML('Historique', [['sprint', 'Par sprint', 0], ['trends', 'Tendances', 0]], S.histTab, 'ht') : ''}
   ${S.view === 'retro' ? subtabsHTML('Rétrospective', RETRO_TABS.map(([k, l]) => [k, l, 0]), retroTab(), 't', 'retroSubtabs') : ''}
   <main id="main"></main>`;
@@ -156,6 +156,12 @@ function togglePresent() {
   if (!S.presenting && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   render();
 }
+// Échap quitte la présentation, plein écran ou non (en plein écran, le navigateur consomme Échap : fullscreenchange prend le relais). Une fenêtre ouverte ou une saisie gardent Échap.
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !S.presenting || e.defaultPrevented || document.querySelector('.overlay')) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return;
+  togglePresent();
+});
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.presenting) togglePresent(); });
 
 async function doSync(quiet) {

@@ -247,6 +247,34 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       if (fautes.length) throw new Error(fautes.slice(0, 12).join('\n    ') + `\n    captures : ${dossier}`);
     });
 
+    await step('présentation (#151) : échelle, aucune commande de pilotage, pas de signal faible individuel, contraste élevé, Échap quitte', async () => {
+      await nav('Daily'); await page.locator('nav.subtabs button', { hasText: 'Tableau' }).click();
+      await page.click('#presentBtn');
+      await page.locator('body.presenting').waitFor();
+      await page.click('.echelle button[data-echelle="125"]');
+      const zoom = await page.evaluate(() => getComputedStyle(document.body).zoom);
+      if (Number(zoom) !== 1.25) throw new Error('échelle attendue 1,25, obtenue ' + zoom);
+      // Aucune commande de pilotage visible ni focalisable dans le contenu, ni de bouton « Photo du jour »
+      const visibles = await page.evaluate(() => [...document.querySelectorAll('#main :is(button, input, select, textarea, summary)')]
+        .filter(e => e.getClientRects().length && !e.matches('.fold, .thumb')).map(e => e.id || e.className || e.tagName));
+      if (visibles.length) throw new Error('commandes encore visibles en présentation : ' + visibles.slice(0, 6).join(', '));
+      if (await page.locator('#photoBtn').count()) throw new Error('« Photo du jour » doit être masqué en présentation');
+      const texte = await page.locator('body').innerText();
+      if (/en orage depuis plusieurs jours|Visible de vous seul/.test(texte)) throw new Error('un signal faible individuel est affiché en présentation');
+      // Contraste : le texte secondaire prend le ton du texte, dans les deux thèmes
+      const themeAvant = await page.evaluate(() => document.documentElement.dataset.theme || '');
+      for (const t of ['light', 'dark']) {
+        const [m, x] = await page.evaluate(th => { document.documentElement.dataset.theme = th; const c = getComputedStyle(document.body); return [c.getPropertyValue('--muted').trim(), c.getPropertyValue('--text').trim()]; }, t);
+        if (!m || m !== x) throw new Error(`contraste insuffisant au thème ${t} : --muted ${m} ≠ --text ${x}`);
+      }
+      await page.evaluate(th => { if (th) document.documentElement.dataset.theme = th; else delete document.documentElement.dataset.theme; }, themeAvant);
+      // Échap quitte, plein écran ou non, et rend l'interface
+      await page.keyboard.press('Escape');
+      await page.locator('body:not(.presenting)').waitFor({ timeout: 5000 });
+      await page.locator('#photoBtn').waitFor();
+      await nav('Accueil');
+    });
+
     await step('sélecteur d\'équipe du bandeau : changement, vue d\'ensemble, palette et « g e »', async () => {
       const api = client(halo.url);
       const st = await api('GET', '/state');
