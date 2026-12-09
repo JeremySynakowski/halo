@@ -5,6 +5,7 @@
 
 const L = require('./logic');
 
+const median = xs => { if (!xs.length) return null; const v = [...xs].sort((a, b) => a - b), m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
 const round = (n, d = 2) => (n == null ? null : Math.round(n * 10 ** d) / 10 ** d);
 const mean = xs => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
@@ -19,6 +20,29 @@ function rotiScores(session) {
   return out;
 }
 
+// Cycle time (début du travail → fin) et lead time (création → fin) des tickets terminés d'un sprint, en jours ouvrés,
+// d'après les dates Jira du dernier état photographié (à défaut, celles du sujet suivi). Médianes : indicateurs d'équipe,
+// jamais par personne. Un ticket sans date, ou dont les dates se contredisent, n'entre pas dans la mesure.
+function flowOf(subjects, live) {
+  const cycle = [], lead = [];
+  for (const s of subjects) {
+    const j = live.get(s.id) || {};
+    const closed = s.done ? s.closedAt || j.jiraClosedAt || '' : '';
+    if (!closed) continue;
+    const started = s.startedAt || j.jiraStartedAt || '', created = s.createdAt || j.jiraCreatedAt || '';
+    if (started && started <= closed) cycle.push(L.workdaysSpan(started, closed));
+    if (created && created <= closed) lead.push(L.workdaysSpan(created, closed));
+  }
+  return { cycle: round(median(cycle), 1), cycleCount: cycle.length, lead: round(median(lead), 1), leadCount: lead.length };
+}
+
+// Actions de rétro rattachées à un sprint : la part de celles menées à terme, hors actions abandonnées.
+function actionsOf(t, sprintId) {
+  const mine = (t.actions || []).filter(a => a.sprintId === sprintId && a.status !== 'dropped');
+  const done = mine.filter(a => a.status === 'done').length;
+  return { actions: mine.length, actionsDone: done, actionsPct: mine.length ? Math.round((100 * done) / mine.length) : null };
+}
+
 // t : équipe ; limit : nombre de sprints les plus récents gardés.
 function sprintTrends(t, limit = 10) {
   const bySprint = new Map();
@@ -27,6 +51,7 @@ function sprintTrends(t, limit = 10) {
     if (!bySprint.has(k)) bySprint.set(k, { id: p.sprintId, name: p.sprintName, photos: [] });
     bySprint.get(k).photos.push(p);
   }
+  const live = new Map((t.subjects || []).map(s => [s.id, s]));
   const rows = [...bySprint.values()].map(sp => {
     const last = new Map(), avgs = [];
     let subjectDays = 0, badDays = 0;
@@ -42,7 +67,10 @@ function sprintTrends(t, limit = 10) {
     const imps = (lastPhoto.impediments || []);
     const scores = (t.retroSessions || []).filter(s => s.sprintId === sp.id).flatMap(rotiScores);
     const v = (t.sprintVelocities || {})[sp.id];
+    const finished = new Map();   // dernier état de chaque sujet, sous-tâches exclues
+    for (const p of sp.photos) for (const s of (p.subjects || []).filter(x => !L.isSubtaskType(x.jiraType))) finished.set(s.id, s);
     return {
+      ...flowOf([...finished.values()], live), ...actionsOf(t, sp.id),
       id: sp.id, name: sp.name, from: sp.photos[0].date, to: lastPhoto.date, photos: sp.photos.length,
       weather: round(mean(avgs)),
       tracked, done, donePct: tracked ? Math.round((100 * done) / tracked) : null,
@@ -66,8 +94,10 @@ function lastChange(rows, key) {
 function trends(t, limit = 10) {
   const sprints = sprintTrends(t, limit);
   const changes = {};
-  for (const k of ['weather', 'donePct', 'velocity', 'badPct', 'roti']) changes[k] = lastChange(sprints, k);
-  return { sprints, changes };
+  for (const k of ['weather', 'donePct', 'velocity', 'badPct', 'roti', 'cycle', 'lead', 'actionsPct']) changes[k] = lastChange(sprints, k);
+  // Dates Jira absentes : aucun sprint n'a pu mesurer le cycle time ou le lead time (le message de la page en tient compte).
+  const flow = { cycleMissing: !sprints.some(r => r.cycle != null), leadMissing: !sprints.some(r => r.lead != null) };
+  return { sprints, changes, flow };
 }
 
 module.exports = { sprintTrends, lastChange, trends, rotiScores };

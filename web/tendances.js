@@ -54,7 +54,7 @@ async function renderTrends() {
   $('#main').innerHTML = '<p class="muted">⏳ Chargement des tendances…</p>';
   let data;
   try { data = await api('GET', `/tendances?limit=${count}`); } catch (e) { return toast(e.message, true); }
-  const rows = data.sprints, ch = data.changes;
+  const rows = data.sprints, ch = data.changes, flow = data.flow || {};
   if (!rows.length) { $('#main').innerHTML = `<div class="card"><h2>Tendances</h2>${emptyHTML('Aucune photo pour l\'instant : les tendances apparaissent dès la première photo du jour.')}</div>`; return; }
   const pct = v => `${Math.round(v)} %`;
   const base = `meteo-${slug(a.client.name)}-${slug(a.teamInfo.boardName)}-tendances`;
@@ -68,6 +68,7 @@ async function renderTrends() {
   };
   const maxVel = Math.max(10, ...rows.map(r => r.velocity || 0));
   const velTop = Math.ceil(maxVel / 10) * 10;
+  const cycTop = Math.max(2, Math.ceil(Math.max(0, ...rows.map(r => r.cycle || 0)))), leadTop = Math.max(2, Math.ceil(Math.max(0, ...rows.map(r => r.lead || 0))));
   const maxImp = Math.max(2, ...rows.map(r => r.impediments || 0));
   const cell = (v, f = String) => (v == null ? '<span class="muted">—</span>' : f(v));
 
@@ -76,7 +77,10 @@ async function renderTrends() {
           ${chart('Vélocité', 'story points terminés dans le sprint (Jira)', 'velocity', { min: 0, max: velTop, ticks: [0, velTop / 2, velTop], fmt: v => `${trNum(v)} pts`, label: 'Vélocité par sprint' })}
           ${chart('Sujets en brouillard ou orage', 'part des sujets non terminés, jour après jour', 'badPct', { min: 0, max: 100, ticks: [0, 50, 100], fmt: pct, label: 'Part de sujets en brouillard ou orage par sprint' })}
           ${chart('Impediments en cours', 'à la dernière photo du sprint', 'impediments', { min: 0, max: maxImp, ticks: [...new Set([0, Math.round(maxImp / 2), maxImp])], fmt: v => `${v} impediment${v > 1 ? 's' : ''}`, tick: String, label: 'Impediments en cours par sprint' })}
-          ${chart('ROTI des rétrospectives', 'note moyenne de 1 à 5 donnée à la rétro', 'roti', { min: 1, max: 5, ticks: [1, 2, 3, 4, 5], fmt: v => `${trNum(v)} / 5`, label: 'ROTI moyen par sprint' })}`;
+          ${chart('ROTI des rétrospectives', 'note moyenne de 1 à 5 donnée à la rétro', 'roti', { min: 1, max: 5, ticks: [1, 2, 3, 4, 5], fmt: v => `${trNum(v)} / 5`, label: 'ROTI moyen par sprint' })}
+          ${chart('Actions de rétro faites', 'part des actions du sprint menées à terme : à lire avec le ROTI', 'actionsPct', { min: 0, max: 100, ticks: [0, 50, 100], fmt: pct, label: 'Part d\'actions de rétro faites par sprint' })}
+          ${chart('Cycle time médian', 'du début du travail à la fin, tickets terminés (jours ouvrés, Jira)', 'cycle', { min: 0, max: cycTop, ticks: [...new Set([0, Math.round(cycTop / 2), cycTop])], fmt: v => `${trNum(v)} j`, label: 'Cycle time médian par sprint' })}
+          ${chart('Lead time médian', 'de la création du ticket à la fin (jours ouvrés, Jira)', 'lead', { min: 0, max: leadTop, ticks: [...new Set([0, Math.round(leadTop / 2), leadTop])], fmt: v => `${trNum(v)} j`, label: 'Lead time médian par sprint' })}`;
   const chartsHTML = charts.trim()
     ? `<div class="s-cards" style="grid-template-columns:repeat(auto-fit,minmax(380px,1fr))">${charts}</div>`
     : `<div class="s-card"><p class="small" style="margin:0;color:#4a5568">Pas encore assez de mesures pour tracer des courbes : il en faut au moins ${TR_MIN_POINTS}, sur des sprints qui se suivent. Les valeurs de chaque sprint sont dans la table ci-dessous.</p></div>`;
@@ -89,17 +93,24 @@ async function renderTrends() {
           ${trendTile('Vélocité', ch.velocity, v => trNum(v), 'pts', 'up', ' pts')}
           ${trendTile('Sujets en brouillard ou orage', ch.badPct, pct, '', 'down', ' pts')}
           ${trendTile('ROTI des rétrospectives', ch.roti, v => trNum(v), '/ 5', 'up')}
+          ${trendTile('Actions de rétro faites', ch.actionsPct, pct, '', 'up', ' pts')}
+          ${trendTile('Cycle time médian', ch.cycle, v => trNum(v), 'j ouvrés', 'down', ' j')}
+          ${trendTile('Lead time médian', ch.lead, v => trNum(v), 'j ouvrés', 'down', ' j')}
         </div>
         ${chartsHTML}
-        <div class="s-card"><h3>Valeurs</h3><div class="timeline"><table class="compare"><thead><tr><th>Sprint</th><th>Photos</th><th>Météo équipe</th><th>Terminés</th><th>Vélocité</th><th>Brouillard / orage</th><th>Impediments</th><th>ROTI</th></tr></thead>
+        <div class="s-card"><h3>Valeurs</h3><div class="timeline"><table class="compare"><thead><tr><th>Sprint</th><th>Photos</th><th>Météo équipe</th><th>Terminés</th><th>Vélocité</th><th>Brouillard / orage</th><th>Impediments</th><th>ROTI</th><th>Actions faites</th><th>Cycle time</th><th>Lead time</th></tr></thead>
           <tbody>${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${r.photos}</td>
             <td>${cell(r.weather, v => `${W[avgWeather(v)].i} ${fmtAvg(v)}`)}</td>
             <td>${r.tracked ? `${r.done} / ${r.tracked} (${r.donePct} %)` : '<span class="muted">—</span>'}</td>
             <td>${cell(r.velocity, v => `${trNum(v)} pts`)}</td><td>${cell(r.badPct, pct)}</td>
             <td>${r.impediments}${r.impedimentsAge != null ? ` <span class="small" style="color:#4a5568">(âge moyen ${trNum(r.impedimentsAge)} j)</span>` : ''}</td>
-            <td>${cell(r.roti, v => `${trNum(v)} / 5 <span class="small" style="color:#4a5568">(${r.rotiVotes} vote${r.rotiVotes > 1 ? 's' : ''})</span>`)}</td></tr>`).join('')}</tbody></table></div></div>
+            <td>${cell(r.roti, v => `${trNum(v)} / 5 <span class="small" style="color:#4a5568">(${r.rotiVotes} vote${r.rotiVotes > 1 ? 's' : ''})</span>`)}</td>
+            <td>${r.actions ? `${r.actionsDone} / ${r.actions} (${r.actionsPct} %)` : '<span class="muted">—</span>'}</td>
+            <td>${cell(r.cycle, v => `${trNum(v)} j <span class="small" style="color:#4a5568">(${r.cycleCount} ticket${r.cycleCount > 1 ? 's' : ''})</span>`)}</td>
+            <td>${cell(r.lead, v => `${trNum(v)} j <span class="small" style="color:#4a5568">(${r.leadCount} ticket${r.leadCount > 1 ? 's' : ''})</span>`)}</td></tr>`).join('')}</tbody></table></div></div>
         ${hidden.length && charts.trim() ? `<div class="foot"><span>Graphiques masqués faute de mesures (il en faut au moins ${TR_MIN_POINTS}, sur des sprints qui se suivent) : ${hidden.join(', ')}.</span></div>` : ''}
-        <div class="foot"><span>Une mesure manquante coupe la courbe : un sprint sans météo personnelle, sans vélocité Jira ou sans ROTI n'est pas estimé.</span></div>`;
+        ${flow.cycleMissing || flow.leadMissing ? `<div class="foot"><span>Dates Jira manquantes : ${flow.cycleMissing && flow.leadMissing ? 'cycle time et lead time ne peuvent pas être calculés' : flow.cycleMissing ? 'le cycle time ne peut pas être calculé' : 'le lead time ne peut pas être calculé'} (aucun ticket terminé n'a de date de début du travail ou de création). Lancez une synchronisation Jira : les dates sont relues à chaque synchronisation ; les sprints déjà photographiés les retrouvent par les tickets suivis.</span></div>` : ''}
+        <div class="foot"><span>Cycle time et lead time sont des médianes d'équipe sur les tickets terminés, en jours ouvrés : un éclairage pour l'équipe, jamais une évaluation individuelle. Une mesure manquante coupe la courbe : un sprint sans météo personnelle, sans vélocité Jira ou sans ROTI n'est pas estimé.</span></div>`;
   };
   $('#main').innerHTML = `
     <div class="card">

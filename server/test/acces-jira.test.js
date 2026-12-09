@@ -52,3 +52,9 @@ test('synchronisation par le double : sprint, vélocité et avancement des epics
   assert.equal(active.epicProgress['PAY-E'].total, 2);
   assert.equal(active.epicProgress['PAY-E'].dueDate, '2027-03-01');
 });
+
+test('transformation : la date de création du ticket alimente le lead time', () => {
+  const i = toIssue({ key: 'PAY-8', fields: { created: '2026-11-02T09:15:00.000+0100', status: { name: 'À faire', statusCategory: { key: 'new' } } } }, '', {});
+  assert.equal(i.createdAt, '2026-11-02');
+  assert.equal(toIssue({ key: 'PAY-9', fields: {} }, '', {}).createdAt, '');
+});
