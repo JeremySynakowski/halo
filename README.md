@@ -73,7 +73,7 @@ Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Équipes**
 
 ### Palette de commandes et raccourcis clavier
 
-**Ctrl + K** (⌘ + K sur Mac) ouvre la palette de commandes : tapez quelques lettres, choisissez avec **↑ ↓**, validez avec **Entrée**, fermez avec **Échap**. Elle sert à :
+**Ctrl + K** (⌘ + K sur Mac) ouvre la palette de commandes (de même un clic sur la loupe du bandeau, à gauche du bouton de synchronisation Jira) : tapez quelques lettres, choisissez avec **↑ ↓**, validez avec **Entrée**, fermez avec **Échap**. Elle sert à :
 
 - aller à un écran (Accueil, Daily et ses sous-onglets, Rétrospective, Historique, Paramètres) ;
 - **changer d'équipe** (« Changer d'équipe : … ») ;

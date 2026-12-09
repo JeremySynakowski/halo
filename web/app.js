@@ -104,6 +104,7 @@ function render() {
     <div class="actions">
       <span class="sep cfg" aria-hidden="true"></span>
       ${postesPillHTML()}
+      <button class="btn ghost icon cfg" id="paletteBtn" title="Palette de commandes (Ctrl+K)" aria-label="Ouvrir la palette de commandes (Ctrl+K)" aria-haspopup="dialog">${ico('search')}</button>
       <button class="btn ghost cfg" id="syncBtn" title="Synchroniser avec Jira (${a.lastSync && !a.lastSync.startsWith('0001') ? 'dernière synchro à ' + new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais synchronisé'}${S.state.syncMinutes ? ', automatique toutes les ' + S.state.syncMinutes + ' min' : ', synchro automatique désactivée'})">${ico('sync')}<span class="sync-at">${a.lastSync && !a.lastSync.startsWith('0001') ? new Date(a.lastSync).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : 'jamais'}</span></button>
       <button class="btn ghost icon cfg" id="themeBtn" title="Thème : ${THEMES[theme()].label} (cliquez pour changer ; Auto suit le système)" aria-label="Thème : ${THEMES[theme()].label}">${ico(THEMES[theme()].icon)}</button>
       <button class="btn ghost icon cfg" id="aboutBtn" title="À propos de Halo" aria-label="À propos de Halo">${ico('info')}</button>
@@ -126,6 +127,7 @@ function render() {
   });
   $$('nav.subtabs button[data-ht]').forEach(b => b.addEventListener('click', () => { S.histTab = b.dataset.ht; savePref('histTab', S.histTab); render(); }));
   $$('nav.subtabs button[data-sv]').forEach(b => b.addEventListener('click', () => { S.view = b.dataset.sv; render(); }));
+  $('#paletteBtn').addEventListener('click', () => paletteShow());
   $('#syncBtn').addEventListener('click', () => doSync(false));
   $('#presentBtn')?.addEventListener('click', togglePresent);
   $('#photoBtn')?.addEventListener('click', takePhoto);

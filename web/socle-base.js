@@ -24,6 +24,7 @@ applyTheme();
 
 // Icônes SVG au trait (grille 16×16, couleur du texte), comme dans Prism. Les emojis de météo restent des emojis : ils font l'identité de Halo.
 const ICONS = {
+  search: '<circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/>',
   sync: '<path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2v3.5H10"/>',
   present: '<rect x="1.8" y="2.5" width="12.4" height="8.2" rx="1.2"/><path d="M5.5 13.5h5M8 10.7v2.8"/>',
   exitPresent: '<path d="M6 2.5v3.5H2.5M10 2.5v3.5h3.5M6 13.5V10H2.5M10 13.5V10h3.5"/>',
