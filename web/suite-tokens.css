@@ -52,8 +52,10 @@
    et rayons supplémentaires (--r-md 8px, --r-lg 12px, --r-xl 16px, --r-pill pastille complète). Les feuilles de web/css/ les utilisent à la place des valeurs en dur. */
 :root {
   --sp-px: 1px; --sp-0: 2px; --sp-1: 4px; --sp-1-5: 6px; --sp-2: 8px; --sp-2-5: 10px; --sp-3: 12px; --sp-3-5: 14px; --sp-4: 16px;
-  --sp-5: 20px; --sp-6: 24px; --sp-7: 28px; --sp-8: 32px; --sp-indent: 38px;
+  --sp-5: 20px; --sp-6: 24px; --sp-7: 28px; --sp-8: 32px; --sp-9: 36px; --sp-indent: 38px;
   --r-md: 8px; --r-lg: 12px; --r-xl: 16px; --r-pill: 999px;
+  --r-xs: 2px; --r-sm: 3px; --r-2xl: 20px; --r-3xl: 24px;
+  --t-18: 18px; --t-28: 28px; --t-44: 44px;
 }
 /* Feuille de la synthèse (photo du jour, export) : toujours claire, quel que soit le thème affiché, donc non redéfinie en sombre.
    Teintes des types de ticket propres à cette feuille (--sheet-us… = vert, rouge, orange, bleu, violet), fond, texte secondaire, objectif du sprint. */
@@ -61,4 +63,7 @@
   --sheet-bg: #fff; --sheet-ok-soft: #f3faf5; --sheet-muted: #4a5568; --sheet-new: #8a93a6;
   --sheet-us: #1e7e34; --sheet-bug: #c0392b; --sheet-enabler: #c05600; --sheet-task: #2f5bd3; --sheet-epic: #6b3fa0;
   --sheet-goal: #3b4fd1; --sheet-goal-soft: #eef2ff;
+  --sheet-text: #1c2433; --sheet-late: #b03a26; --sheet-warn: #7a5600; --sheet-warn-soft: #fff4d6; --sheet-ok: #1e6b33; --sheet-stale: #b42318;
+  --sheet-muted-2: #6b7385; --sheet-ignored: #4a5263; --sheet-ignored-soft: #e9ebf0; --sheet-key: #5d6779; --sheet-progress: #2e9e4f;
+  --sheet-line: #d9dee8; --sheet-line-soft: #e3e7ef; --sheet-bar-line: #b9c0cc; --sheet-note-bg: #f4f6fa; --sheet-head-bg: #eef1f6; --sheet-wrap: #e5e8ee;
 }

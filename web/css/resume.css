@@ -1,14 +1,14 @@
 /* Résumé du sprint. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
 /* Résumé */
-.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-4); margin-bottom: 16px; }
-.counts { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; }
-.count { display: flex; align-items: center; gap: 6px; font-size: 1.05rem; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-4); margin-bottom: var(--sp-4); }
+.counts { display: flex; gap: var(--sp-3-5); flex-wrap: wrap; margin-top: var(--sp-2); }
+.count { display: flex; align-items: center; gap: var(--sp-1-5); font-size: 1.05rem; }
 .count .n { font-weight: 600; }
-.card .big { font-size: 1.6rem; font-weight: 600; margin: 6px 0 2px; }
-.trend { width: 100%; max-width: 760px; height: auto; display: block; margin-top: 6px; }
-.burndown { margin-bottom: 4px; }
-.bd-key { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; margin: 0 2px 0 6px; }
+.card .big { font-size: 1.6rem; font-weight: 600; margin: var(--sp-1-5) 0 var(--sp-0); }
+.trend { width: 100%; max-width: 760px; height: auto; display: block; margin-top: var(--sp-1-5); }
+.burndown { margin-bottom: var(--sp-1); }
+.bd-key { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--accent); vertical-align: middle; margin: 0 var(--sp-0) 0 var(--sp-1-5); }
 .bd-key.ideal { border-top: 2px dashed var(--muted); }
-.bd-key.tp { height: 10px; border: 0; background: var(--accent); border-radius: 2px; }
+.bd-key.tp { height: 10px; border: 0; background: var(--accent); border-radius: var(--r-xs); }
 .trend .pt:hover circle:last-of-type { r: 6; }
 .timeline table.compare { min-width: min(640px, 100%); }
