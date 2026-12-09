@@ -52,3 +52,20 @@ test('retro-animation.css : aucun espacement ni rayon en dur', () => {
   assert.doesNotMatch(css, /(?:margin|padding|gap|border-radius)[a-z-]*:[^;}]*\b[1-9]\d*px/, 'espacement ou rayon en dur');
 });
 
+
+// Paramètres, Support, Sauvegardes, premier lancement et page participant (#115) : socle, formulaires, bandeau, palette et page autonome des participants.
+// Les définitions de jetons (--x: valeur) sont exemptes : c'est là que vivent les valeurs.
+const sansJetons = css => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s--[\w-]+:[^;]*;/g, '');
+const VALEUR_EN_DUR = /#[0-9a-f]{3,8}\b|rgba?\(|(?:margin|padding|gap|border-radius)[a-z-]*:[^;}]*\b[1-9]\d*px/i;
+test('socle, formulaires, harmonisation, bandeau, toasts, palette et page participant n’ont aucune valeur en dur', () => {
+  const fichiers = ['socle', 'formulaires-modales', 'harmonisation', 'bandeau', 'presentation-toasts', 'palette'].map(n => path.join(WEB, 'css', n + '.css'));
+  fichiers.push(path.join(WEB, 'participant', 'participant.css'));
+  for (const f of fichiers) {
+    const css = sansJetons(fs.readFileSync(f, 'utf8')).replace(/url\("[^"]*"\)/g, '');   // le chevron des listes est une image
+    assert.doesNotMatch(css, VALEUR_EN_DUR, `${path.basename(f)} : valeur en dur`);
+  }
+});
+test('la météo et les fonds de modale sont des jetons de suite-tokens.css', () => {
+  const jetons = fs.readFileSync(path.join(WEB, 'suite-tokens.css'), 'utf8');
+  for (const j of ['--soleil', '--nuage', '--brouillard', '--orage', '--backdrop-overlay', '--line-faint']) assert.match(jetons, new RegExp(j + ':'), `${j} manquant`);
+});

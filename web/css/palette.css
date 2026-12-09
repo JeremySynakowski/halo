@@ -1,16 +1,16 @@
 /* Palette de commandes (palette.js) et aide des raccourcis. */
 .overlay.palette-overlay { place-items: start center; padding-top: 12vh; }
 .palette-overlay .modal { width: min(640px, 100%); padding: var(--sp-3); }
-.palette input#palInput { width: 100%; font-size: var(--t-lg); padding: 10px var(--sp-3); }
+.palette input#palInput { width: 100%; font-size: var(--t-lg); padding: var(--sp-2-5) var(--sp-3); }
 .palette ul { list-style: none; margin: var(--sp-2) 0 0; padding: 0; max-height: min(52vh, 420px); overflow-y: auto; }
-.palette li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: 8px var(--sp-3); border-radius: var(--r-ctl); cursor: pointer; }
+.palette li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-ctl); cursor: pointer; }
 .palette li.sel { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
 .palette li.pal-none { cursor: default; }
 .palette .pal-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .palette .pal-meta { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
 .palette-foot { margin: var(--sp-2) 0 0; }
-kbd { font: var(--t-xs)/1 var(--font-mono); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--r-tag); padding: 2px 6px; background: var(--panel2); color: var(--text); }
+kbd { font: var(--t-xs)/1 var(--font-mono); border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: var(--r-tag); padding: var(--sp-0) var(--sp-1-5); background: var(--panel2); color: var(--text); }
 .palette-help { border-collapse: collapse; width: 100%; margin-bottom: var(--sp-3); }
-.palette-help th { text-align: left; font-weight: 400; white-space: nowrap; padding: 6px var(--sp-4) 6px 0; width: 1%; }
-.palette-help td { padding: 6px 0; border-top: 1px solid var(--line); }
+.palette-help th { text-align: left; font-weight: 400; white-space: nowrap; padding: var(--sp-1-5) var(--sp-4) var(--sp-1-5) 0; width: 1%; }
+.palette-help td { padding: var(--sp-1-5) 0; border-top: 1px solid var(--line); }
 .palette-help tr:first-child td, .palette-help tr:first-child th { border-top: 0; }
