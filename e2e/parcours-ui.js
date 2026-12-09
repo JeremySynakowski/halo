@@ -247,6 +247,56 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       if (fautes.length) throw new Error(fautes.slice(0, 12).join('\n    ') + `\n    captures : ${dossier}`);
     });
 
+    await step('sélecteur d\'équipe du bandeau : changement, vue d\'ensemble, palette et « g e »', async () => {
+      const api = client(halo.url);
+      const st = await api('GET', '/state');
+      const premiere = st.active.teamInfo.id;
+      if (await page.locator('#teamSwitch').count()) throw new Error('une seule équipe : aucun sélecteur attendu');
+      jira.ctl.extraBoards = [{ id: 2, name: 'Équipe Deux', type: 'scrum' }];
+      await api('POST',`/clients/${st.client.id}/teams`, { boardId: 2, boardName: 'Équipe Deux' });
+      await api('POST', `/teams/${premiere}/activate`);
+      await page.reload();
+      const sel = page.locator('#teamSwitch');
+      await sel.waitFor();
+      const options = await sel.locator('option').allInnerTexts();
+      if (options.join('|') !== 'Équipe Test|Équipe Deux|Vue d’ensemble des équipes…') throw new Error('entrées du sélecteur : ' + options);
+      if (!(await sel.getAttribute('aria-label'))) throw new Error('le sélecteur n\'a pas de nom accessible');
+      if (await page.locator('nav.tabs button', { hasText: /^Équipes$/ }).count()) throw new Error('l\'onglet « Équipes » ne doit plus exister');
+      await expectText(sel.locator('option:checked'), /^Équipe Test$/, 'équipe active');
+      // Changement d'équipe : activation côté serveur, puis synchro silencieuse
+      await sel.selectOption({ label: 'Équipe Deux' });
+      await expectText(page.locator('#teamSwitch option:checked'), /^Équipe Deux$/, 'équipe choisie');
+      if ((await api('GET', '/state')).active.teamInfo.boardName !== 'Équipe Deux') throw new Error('l\'équipe Deux devrait être active');
+      // Vue d'ensemble par la dernière entrée
+      await page.locator('#teamSwitch').selectOption({ label: 'Vue d’ensemble des équipes…' });
+      await page.locator('.eq-title').waitFor();
+      await page.getByRole('button', { name: /Tout synchroniser/ }).waitFor();
+      await page.locator('[data-eq-open]').first().waitFor();
+      await expectText(page.locator('#teamSwitch option:checked'), /Vue d’ensemble/, 'le sélecteur indique la vue d\'ensemble');
+      // Ouvrir une équipe depuis une carte : retour à l'Accueil sur cette équipe
+      await page.locator('[data-eq-open]').first().click();
+      await expectText(page.locator('#teamSwitch option:checked'), /^Équipe Test$/, 'équipe ouverte depuis la carte');
+      // Palette
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('vue d');
+      await expectText(page.locator('#palList li.sel'), /Vue d’ensemble des équipes/, 'commande de la palette');
+      await page.keyboard.press('Enter');
+      await page.locator('.eq-title').waitFor();
+      // « g e » depuis l'Accueil
+      await nav('Accueil');
+      await page.locator('.eq-title').waitFor({ state: 'detached' });
+      await page.keyboard.press('g'); await page.keyboard.press('e');
+      await page.locator('.eq-title').waitFor();
+      // Retour à l'état de départ : équipe Test active, une seule équipe
+      await page.locator('[data-eq-open]').first().click();
+      await expectText(page.locator('#teamSwitch option:checked'), /^Équipe (Test|Deux)$/, 'retour');
+      await api('POST', `/teams/${premiere}/activate`);
+      await api('DELETE', `/teams/${(await api('GET', '/state')).client.teams.find(t => t.id !== premiere).id}`);
+      await page.reload();
+      await page.locator('nav.tabs button', { hasText: /^Accueil$/ }).waitFor();
+      if (await page.locator('#teamSwitch').count()) throw new Error('une seule équipe : le sélecteur doit disparaître');
+    });
+
     await step('Rétrospective et Historique s\'ouvrent sans erreur', async () => {
       await nav('Rétrospective'); await page.waitForTimeout(500);
       await nav('Historique'); await page.waitForTimeout(500);

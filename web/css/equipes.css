@@ -1,5 +1,5 @@
-/* Onglet Équipes. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
-/* Onglet « Équipes » : vue d'ensemble des équipes du client */
+/* Vue d’ensemble des équipes. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
+/* Vue d'ensemble des équipes du client */
 .eq-title { font-size: 1.25rem; margin: 0; }
 .eq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--sp-4); align-items: stretch; }
 .eq-card { display: flex; flex-direction: column; gap: var(--sp-2-5); }

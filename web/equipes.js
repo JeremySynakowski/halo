@@ -1,5 +1,6 @@
 'use strict';
-// Onglet « Équipes » : vue d'ensemble des équipes du client actif (affiché quand il en a au moins deux).
+// Vue d'ensemble des équipes du client actif (client à au moins deux équipes), ouverte par le sélecteur d'équipe du bandeau,
+// la palette ou `g e`. Ce fichier porte aussi le sélecteur d'équipe du bandeau et le changement d'équipe.
 // Une carte par équipe : santé du jour, sprint, suivi, signaux faibles (voir server/equipes.js).
 // « Tout synchroniser » relit Jira pour chaque équipe, l'une après l'autre, sans changer l'équipe affichée.
 
@@ -58,17 +59,42 @@ function eqDraw(ov, busy = false) {
       await run(() => load(true));   // redessine l'onglet avec les données relues
     } catch (e) { toast(e.message, true); eqDraw(ov); }
   });
-  $$('[data-eq-open]').forEach(b => b.addEventListener('click', () => run(async () => {
-    await api('POST', `/teams/${b.dataset.eqOpen}/activate`);
-    S.historySprint = null; S.view = 'home';
-    await load();
-    doSync(true);
-  })));
+  $$('[data-eq-open]').forEach(b => b.addEventListener('click', () => switchTeam(b.dataset.eqOpen, 'home')));
 }
 
 // Palette de commandes : changer d'équipe (même enchaînement que le sélecteur de Paramètres).
 paletteRegister(() => {
   const a = active();
   return (a.client.teams || []).filter(t => t.id !== a.teamInfo.id).map(t => ({ id: 'team-' + t.id, label: 'Changer d’équipe : ' + t.boardName, group: 'Équipe', keywords: 'equipe board ' + (t.boardName || ''),
-    run: () => run(async () => { await api('POST', `/teams/${t.id}/activate`); S.historySprint = null; await load(); doSync(true); }) }));
+    run: () => switchTeam(t.id) }));
 });
+
+// Changement d'équipe, un seul enchaînement (sélecteur du bandeau, Paramètres, palette, cartes de la vue d'ensemble) :
+// activation, rechargement, puis synchro Jira silencieuse. Choisir l'équipe déjà active ne fait rien.
+// `view` : écran à ouvrir ensuite (sinon l'écran courant reste affiché).
+function switchTeam(id, view) {
+  const same = active().teamInfo.id === id;
+  if (same && !view) return Promise.resolve();
+  return run(async () => {
+    if (!same) { await api('POST', `/teams/${id}/activate`); S.historySprint = null; }
+    if (view) S.view = view;
+    await load();
+    if (!same) doSync(true);
+  });
+}
+
+// Sélecteur d'équipe du bandeau : seulement avec au moins deux équipes (masqué en présentation par la classe `cfg`).
+const TEAM_OVERVIEW = '__overview';
+function teamSwitchHTML(c, a) {
+  const teams = c.teams || [];
+  if (teams.length < 2) return '';
+  const cur = S.view === 'teams' ? TEAM_OVERVIEW : a.teamInfo.id;
+  const opt = (v, label) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
+  return `<select class="team-switch cfg" id="teamSwitch" aria-label="Équipe active" title="Changer d’équipe">${teams.map(t => opt(t.id, t.boardName)).join('')}${opt(TEAM_OVERVIEW, 'Vue d’ensemble des équipes…')}</select>`;
+}
+function teamSwitchBind() {
+  $('#teamSwitch')?.addEventListener('change', e => {
+    if (e.target.value === TEAM_OVERVIEW) { S.view = 'teams'; return render(); }
+    switchTeam(e.target.value, S.view === 'teams' ? 'home' : undefined);
+  });
+}

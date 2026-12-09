@@ -92,7 +92,7 @@ function renderSettings() {
   $('#clientSel')?.addEventListener('change', e => run(async () => { await api('POST', `/clients/${e.target.value}/activate`); S.historySprint = null; await load(); doSync(true); }));
   $('#teamSel').addEventListener('change', e => {
     if (e.target.value === '__add') { e.target.value = a.teamInfo.id; return chooseBoard(a.client.id); }
-    run(async () => { await api('POST', `/teams/${e.target.value}/activate`); S.historySprint = null; await load(); doSync(true); });
+    switchTeam(e.target.value);
   });
   $('#sprintSel').addEventListener('change', e => run(async () => {
     await api('PUT', '/sprint', { sprintId: Number(e.target.value) });
