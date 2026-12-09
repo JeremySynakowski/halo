@@ -12,7 +12,7 @@
 //   cls, attrs, style, lead, foot   HTML déjà construit par l'appelant, donc déjà passé par esc() pour toute donnée : classes additionnelles (constantes),
 //               attributs (ex. data-note), déclarations de style (nombres seulement), contenu avant le texte et zone d'outils après (boutons de vote, réactions…).
 // Classes produites : .postit, .postit-text, .postit-badge, .postit-meta, .is-hidden, .is-win, .is-flat ; la forme est dans partage/postit.css.
-const postitTilt = id => (parseInt(String(id).slice(0, 2), 16) % 5 - 2) * 0.45;
+const postitTilt = id => ((parseInt(String(id).slice(0, 2), 16) || 0) % 5 - 2) * 0.45;
 function postitHTML(o) {
   const cls = ['postit', o.color ? `pc-${esc(o.color)}` : '', o.hidden ? 'is-hidden' : '', o.win ? 'is-win' : '', o.flat ? 'is-flat' : '', o.cls || ''].filter(Boolean).join(' ');
   const tilt = o.flat || o.id == null ? '' : `--tilt:${postitTilt(o.id)}deg;`;
