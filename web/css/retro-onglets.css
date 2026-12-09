@@ -1,23 +1,23 @@
 /* Écran Rétrospective : en-tête fixe et onglets. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
 /* Écran Rétrospective : en-tête fixe + onglets Bilan / Atelier / Suivi */
-.rt-head { position: sticky; top: var(--top-h, 0px); z-index: 6; background: var(--bg); padding: 4px 0 0; margin-bottom: 16px; border-bottom: 1px solid var(--line-strong); }
+.rt-head { position: sticky; top: var(--top-h, 0px); z-index: 6; background: var(--bg); padding: var(--sp-1) 0 0; margin-bottom: var(--sp-4); border-bottom: 1px solid var(--line-strong); }
 .rt-head h2 { margin: 0; }
-.rt-panel > * { margin-bottom: 16px; }
+.rt-panel > * { margin-bottom: var(--sp-4); }
 .rt-panel[hidden] { display: none; }
 .rt-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: var(--sp-4); align-items: start; }
 .rt-two > .card { margin-bottom: 0 !important; }
 .rt-suivi { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
 @media (min-width: 1100px) { .rt-suivi { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
-.rt-fold > summary { cursor: pointer; margin-bottom: 8px; }
+.rt-fold > summary { cursor: pointer; margin-bottom: var(--sp-2); }
 .rt-printtitle { display: none; }
-.retro-print .rt-printtitle { display: block; margin-bottom: 12px; }
+.retro-print .rt-printtitle { display: block; margin-bottom: var(--sp-3); }
 @media (max-width: 560px) { .rt-two { grid-template-columns: 1fr; } }
-.retro-list { margin: 8px 0 0; padding-left: 18px; }
-.retro-list li { margin-bottom: 8px; }
+.retro-list { margin: var(--sp-2) 0 0; padding-left: var(--sp-4); }
+.retro-list li { margin-bottom: var(--sp-2); }
 .timeline tr.cur td { font-weight: 600; }
 .summary.retro-tiles { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 .timeline table.compare td:first-child, .timeline table.compare th:first-child { min-width: 120px; }
-.chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: 2px 8px; border-radius: var(--r-pill); background: var(--panel2); font-size: .82rem; }
+.chip { display: inline-flex; align-items: center; gap: var(--sp-1); padding: var(--sp-0) var(--sp-2); border-radius: var(--r-pill); background: var(--panel2); font-size: .82rem; }
 .chip.alert { background: var(--danger-soft); color: var(--danger); }
 .chip.late { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
 .chip.worse { background: var(--warn-soft); color: var(--warn); }

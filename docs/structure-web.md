@@ -20,10 +20,12 @@ Référence appelée depuis `CLAUDE.md`. L'interface est en JavaScript natif, sa
 
 `web/index.html` charge les feuilles dans cet ordre (la cascade en dépend ; `server/test/front-css.test.js` le vérifie) :
 
-1. `suite-tokens.css` : jetons de la suite Prism / Halo (couleurs, ombres, typographie) plus les ajouts de Halo : espacements `--sp-px` à `--sp-8` et `--sp-indent` (1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32 et 38 px), rayons `--r-md`, `--r-lg`, `--r-xl`, `--r-pill`, et les teintes `--sheet-*` de la feuille de synthèse (toujours claire, non redéfinies en sombre). Les jetons de Prism ne changent pas : les ajouts sont dans un bloc séparé en fin de fichier.
+1. `suite-tokens.css` : jetons de la suite Prism / Halo (couleurs, ombres, typographie) plus les ajouts de Halo : espacements `--sp-px` à `--sp-9` et `--sp-indent` (1, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 36 et 38 px), tailles `--t-18`, `--t-28`, `--t-44`, rayons `--r-xs`, `--r-sm`, `--r-md`, `--r-lg`, `--r-xl`, `--r-2xl`, `--r-3xl`, `--r-pill`, et les teintes `--sheet-*` de la feuille de synthèse (toujours claire, non redéfinies en sombre). Les jetons de Prism ne changent pas : les ajouts sont dans un bloc séparé en fin de fichier.
 2. `css/socle.css` : couleurs de la météo, réinitialisation, boutons, en-tête.
 3. Un fichier par écran ou par zone, dans l'ordre : `resume.css`, `retro-onglets.css`, `objectifs-tableau.css`, `formulaires-modales.css`, `tour-de-table.css`, `historique.css`, `presentation-toasts.css`, `synthese.css` (rendue en image : couleurs et mesures fixes, sans jetons), `harmonisation.css` (surcharge volontairement ce qui précède), `bandeau.css`, `accueil.css`, `suivi.css`, `retro-animation.css`, `tableau-complements.css`, `objectifs-impediments.css`, `synchronisation.css`, `equipes.css`, `palette.css` (palette de commandes et aide des raccourcis).
 4. `theme-force.css` : thème sombre forcé, en dernier.
+
+Exception : les palettes des décors illustrés de `retro-animation.css` (thèmes d'animation, supports) gardent leurs couleurs propres, hors jetons.
 
 Convention : une règle propre à un écran va dans la feuille de cet écran, une règle commune dans `socle.css` ; utiliser les jetons (`var(--sp-2)`, `var(--r-lg)`, `var(--accent)`…) plutôt que des valeurs en dur. Une nouvelle feuille se déclare dans `index.html` et ici, à sa place dans l'ordre : deux règles de même poids se départagent par l'ordre de chargement.
 
