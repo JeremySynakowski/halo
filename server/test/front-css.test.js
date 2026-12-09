@@ -53,6 +53,20 @@ test('retro-animation.css : aucun espacement ni rayon en dur', () => {
 });
 
 
+// Rétrospective (#114) : hors définitions de jetons et hors décors illustrés (règles `.th-*` et `.pg-*`), plus aucune couleur ni ombre en dur.
+const sansCommentaires = css => css.replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+test('retro-animation.css : aucune couleur en dur hors jetons et décors illustrés', () => {
+  const css = sansCommentaires(fs.readFileSync(path.join(WEB, 'css', 'retro-animation.css'), 'utf8')).replace(/\s--[\w-]+:[^;]*;/g, ' ');
+  const fautives = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => !/\.th-|\.pg-/.test(m[1]) && /#[0-9a-f]{3,8}\b|rgba?\(/i.test(m[2])).map(m => m[1].trim());
+  assert.deepEqual(fautives, [], 'couleur en dur : utiliser un jeton (--rs-*, --on-note, --note-*)');
+});
+test('les jetons --rs-* utilisés par retro-animation.css sont définis', () => {
+  const css = fs.readFileSync(path.join(WEB, 'css', 'retro-animation.css'), 'utf8'), jetons = fs.readFileSync(path.join(WEB, 'suite-tokens.css'), 'utf8');
+  const definis = j => new RegExp(`\\s${j}:`).test(jetons) || new RegExp(`\\s${j}:`).test(css);
+  const manquants = [...new Set([...css.matchAll(/var\((--rs-[\w-]+)/g)].map(m => m[1]))].filter(j => !definis(j));
+  assert.deepEqual(manquants, []);
+});
+
 // Paramètres, Support, Sauvegardes, premier lancement et page participant (#115) : socle, formulaires, bandeau, palette et page autonome des participants.
 // Les définitions de jetons (--x: valeur) sont exemptes : c'est là que vivent les valeurs.
 const sansJetons = css => css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s--[\w-]+:[^;]*;/g, '');
