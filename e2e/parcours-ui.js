@@ -259,7 +259,7 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       const sel = page.locator('#teamSwitch');
       await sel.waitFor();
       const options = await sel.locator('option').allInnerTexts();
-      if (options.join('|') !== 'Équipe Test|Équipe Deux|Vue d’ensemble des équipes…') throw new Error('entrées du sélecteur : ' + options);
+      if (options.join('|') !== 'Équipe Test|Équipe Deux|Vue d’ensemble des équipes…|＋ Ajouter une équipe…') throw new Error('entrées du sélecteur : ' + options);
       if (!(await sel.getAttribute('aria-label'))) throw new Error('le sélecteur n\'a pas de nom accessible');
       if (await page.locator('nav.tabs button', { hasText: /^Équipes$/ }).count()) throw new Error('l\'onglet « Équipes » ne doit plus exister');
       await expectText(sel.locator('option:checked'), /^Équipe Test$/, 'équipe active');
@@ -287,6 +287,12 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.locator('.eq-title').waitFor({ state: 'detached' });
       await page.keyboard.press('g'); await page.keyboard.press('e');
       await page.locator('.eq-title').waitFor();
+      // Ajout depuis le sélecteur : le choix de board s'ouvre, l'annulation restaure l'équipe active
+      await page.locator('#teamSwitch').selectOption({ label: '＋ Ajouter une équipe…' });
+      await page.locator('#bs').waitFor();
+      await page.getByRole('button', { name: 'Plus tard' }).click();
+      await page.locator('#bs').waitFor({ state: 'detached' });
+      await expectText(page.locator('#teamSwitch option:checked'), /Vue d’ensemble/, 'sélecteur restauré après annulation');
       // Retour à l'état de départ : équipe Test active, une seule équipe
       await page.locator('[data-eq-open]').first().click();
       await expectText(page.locator('#teamSwitch option:checked'), /^Équipe (Test|Deux)$/, 'retour');

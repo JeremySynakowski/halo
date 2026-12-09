@@ -17,7 +17,7 @@ test('deux équipes : une entrée par équipe puis la vue d’ensemble en dernie
   S.view = 'home';
   const h = f.teamSwitchHTML(client(equipe('t1', 'Alpha'), equipe('t2', 'Bêta')), a('t2'));
   const opts = [...h.matchAll(/<option value="([^"]*)" (selected)?[^>]*>([^<]*)<\/option>/g)].map(m => [m[1], !!m[2], m[3]]);
-  assert.deepEqual(opts, [['t1', false, 'Alpha'], ['t2', true, 'Bêta'], ['__overview', false, 'Vue d’ensemble des équipes…']]);
+  assert.deepEqual(opts, [['t1', false, 'Alpha'], ['t2', true, 'Bêta'], ['__overview', false, 'Vue d’ensemble des équipes…'], ['__add', false, '＋ Ajouter une équipe…']]);
   assert.match(h, /class="team-switch cfg"/, 'classe cfg : masqué en présentation');
   assert.match(h, /aria-label="Équipe active"/);
 });
