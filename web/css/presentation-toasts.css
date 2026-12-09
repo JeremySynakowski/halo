@@ -6,7 +6,7 @@ body.presenting { font-size: 17px; }
 /* Toasts */
 #toasts { position: fixed; bottom: 36px; right: 20px; display: grid; gap: var(--sp-2); z-index: 100; }
 /* Crédits, discrets, en bas à droite de l'écran. */
-main { padding-bottom: 36px; }
-.toast { background: var(--toast-bg); color: var(--toast-text); padding: 10px 16px; border-radius: var(--r-ctl); box-shadow: var(--shadow-pop); max-width: 420px; }
+main { padding-bottom: var(--sp-9); }
+.toast { background: var(--toast-bg); color: var(--toast-text); padding: var(--sp-2-5) var(--sp-4); border-radius: var(--r-ctl); box-shadow: var(--shadow-pop); max-width: 420px; }
 .toast.error { background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger); }   /* contraste suffisant dans les deux thèmes */
 
