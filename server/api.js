@@ -17,7 +17,7 @@ const { SyncError } = require('./synchro');
 const { BackupError } = require('./sauvegarde');
 
 // Routeurs par domaine, dans l'ordre d'enregistrement (la première route qui correspond gagne : voir docs/structure-api.md).
-const ROUTERS = [require('./routes/tendances'), require('./routes/sauvegardes'), require('./routes/configuration'), require('./routes/suivi'), require('./routes/retro')];
+const ROUTERS = [require('./routes/tendances'), require('./routes/sauvegardes'), require('./routes/configuration'), require('./routes/suivi'), require('./routes/retro'), require('./routes/echange')];
 
 const { HttpError, bad, notFound, trim, hashPassword, jiraName } = require('./api-commun');
 const APP_SIGNATURE = 'meteo-equipe';
@@ -97,7 +97,7 @@ class App {
       if (rt.auth && this.authRequired() && !this.validSession(req)) throw new HttpError(401, 'Session expirée : reconnectez-vous.');
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') {
-        body = (req.headers['content-type'] || '').startsWith('application/octet-stream') ? await readRaw(req) : await readBody(req);
+        body = (req.headers['content-type'] || '').startsWith('application/octet-stream') ? await readRaw(req, req.url.startsWith('/api/import/complet') ? 64 << 20 : undefined) : await readBody(req);
       }
       const out = await rt.handler({ req, res, params, body, query: url.searchParams });
       if (out === undefined) return; // réponse déjà envoyée (export, cookie…)

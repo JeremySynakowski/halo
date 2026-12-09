@@ -75,6 +75,7 @@ function renderSettings() {
     </div>
     ${postesCardShell()}
     ${sauvegardesCardShell()}
+    ${echangeCardShell(a)}
     <div class="card">
       <h2 style="margin-bottom:10px">Export et session</h2>
       <p class="muted small">Toutes les données sont dans le dossier <b>meteo-equipe-donnees</b>, à côté de l'exécutable : copiez-le pour changer de poste (le jeton Jira devra être ressaisi sur un autre compte Windows).</p>
@@ -142,6 +143,7 @@ function renderSettings() {
   $('#pwOff')?.addEventListener('click', disablePasswordModal);
   fillPostes();
   fillSauvegardes();
+  bindEchange();
 }
 
 function clientModal(c) {

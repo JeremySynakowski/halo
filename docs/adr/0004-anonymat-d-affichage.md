@@ -15,4 +15,5 @@ L'anonymat est **d'affichage** : l'interface ne montre jamais les auteurs des po
 
 - Le Scrum Master ne doit pas présenter ce mode à l'équipe comme un anonymat cryptographique ; le README le dit.
 - Toute nouvelle vue (export, PDF, API) doit respecter la règle : ne rien afficher qui désigne un auteur ou un votant.
+- L'export complet d'une équipe ou d'un client (`server/echange.js`) est une copie de restauration : il conserve `owners`, `votes`, `authors` et `author`, comme `donnees.json`, et l'interface le dit. Seul le jeton Jira en est retiré.
 - Un anonymat fort exigerait de ne plus stocker l'identité, donc de renoncer à la limite de voix par personne et au retrait d'un vote : décision à rouvrir en connaissance de cause.
