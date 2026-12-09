@@ -48,3 +48,9 @@
   --font-mono: 'Cascadia Mono', Consolas, monospace;
   --t-2xs: 11px; --t-xs: 12px; --t-sm: 13px; --t-md: 14px; --t-lg: 16px; --t-xl: 20px; --t-2xl: 26px; --t-3xl: 30px;
 }
+/* Ajouts de Halo (communs au reste de l'interface, sans effet sur les jetons de Prism) : échelle d'espacements (--sp-*)
+   et rayons supplémentaires (--r-md 8px, --r-lg 12px, --r-xl 16px, --r-pill pastille complète). Les feuilles de web/css/ les utilisent à la place des valeurs en dur. */
+:root {
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
+  --r-md: 8px; --r-lg: 12px; --r-xl: 16px; --r-pill: 999px;
+}

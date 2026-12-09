@@ -15,6 +15,17 @@ Référence appelée depuis `CLAUDE.md`. L'interface est en JavaScript natif, sa
 - État partagé : l'objet `S` (dans `app.js`) pour l'état de l'application, `pref`/`savePref` pour ce qui est mémorisé dans le navigateur. Pas de nouvelle variable globale modifiable dans le socle.
 - Un nouveau fichier se déclare dans `web/index.html` à la bonne place de l'ordre ci-dessus ; les appels entre fichiers se font au moment de l'exécution, pas au chargement (sauf pour le socle, chargé en premier).
 
+## Feuilles de style
+
+`web/index.html` charge les feuilles dans cet ordre (la cascade en dépend ; `server/test/front-css.test.js` le vérifie) :
+
+1. `suite-tokens.css` : jetons de la suite Prism / Halo (couleurs, ombres, typographie) plus les ajouts de Halo : espacements `--sp-1` à `--sp-4` (4, 8, 12, 16 px) et rayons `--r-md`, `--r-lg`, `--r-xl`, `--r-pill`. Les jetons de Prism ne changent pas : les ajouts sont dans un bloc séparé en fin de fichier.
+2. `css/socle.css` : couleurs de la météo, réinitialisation, boutons, en-tête.
+3. Un fichier par écran ou par zone, dans l'ordre : `resume.css`, `retro-onglets.css`, `objectifs-tableau.css`, `formulaires-modales.css`, `tour-de-table.css`, `historique.css`, `presentation-toasts.css`, `synthese.css` (rendue en image : couleurs et mesures fixes, sans jetons), `harmonisation.css` (surcharge volontairement ce qui précède), `bandeau.css`, `accueil.css`, `suivi.css`, `retro-animation.css`, `tableau-complements.css`, `objectifs-impediments.css`, `synchronisation.css`, `equipes.css`.
+4. `theme-force.css` : thème sombre forcé, en dernier.
+
+Convention : une règle propre à un écran va dans la feuille de cet écran, une règle commune dans `socle.css` ; utiliser les jetons (`var(--sp-2)`, `var(--r-lg)`, `var(--accent)`…) plutôt que des valeurs en dur. Une nouvelle feuille se déclare dans `index.html` et ici, à sa place dans l'ordre : deux règles de même poids se départagent par l'ordre de chargement.
+
 ## Données non fiables et HTML dynamique
 
 Titres et personnes venus de Jira, noms de clients, d'équipes et de membres, post-its et prénoms des participants, commentaires, libellés saisis : **toute donnée qui n'est pas une constante du code est non fiable**.

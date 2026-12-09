@@ -1,0 +1,36 @@
+'use strict';
+// Contrat des feuilles de style : web/index.html face à web/css/ et à docs/structure-web.md.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { WEB } = require('./helpers/front');
+
+const html = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
+const feuilles = [...html.matchAll(/<link\s+rel="stylesheet"\s+href="([^"]+)"/g)].map(m => m[1]);
+const ecrans = feuilles.filter(f => f.startsWith('css/'));
+
+test('index.html charge les jetons d’abord et le thème forcé en dernier', () => {
+  assert.equal(feuilles[0], 'suite-tokens.css');
+  assert.equal(feuilles[feuilles.length - 1], 'theme-force.css');
+  assert.equal(feuilles.includes('style.css'), false, 'style.css est découpé dans web/css/');
+});
+
+test('chaque fichier de web/css/ est déclaré une fois dans index.html, et chaque déclaration existe', () => {
+  const surDisque = fs.readdirSync(path.join(WEB, 'css')).map(f => 'css/' + f).sort();
+  assert.deepEqual([...ecrans].sort(), surDisque, 'fichier absent d’index.html, doublon ou fichier fantôme');
+  assert.equal(new Set(feuilles).size, feuilles.length, 'feuille chargée deux fois');
+  assert.equal(ecrans[0], 'css/socle.css', 'le socle passe avant les écrans');
+});
+
+test('docs/structure-web.md cite chaque feuille de style', () => {
+  const doc = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'structure-web.md'), 'utf8');
+  for (const f of ecrans) assert.ok(doc.includes('`' + f.replace('css/', '') + '`'), `${f} absent de la doc`);
+});
+
+test('les jetons de conception sont définis dans suite-tokens.css, et les feuilles les utilisent', () => {
+  const jetons = fs.readFileSync(path.join(WEB, 'suite-tokens.css'), 'utf8');
+  for (const j of ['--sp-1', '--sp-2', '--sp-3', '--sp-4', '--r-md', '--r-lg', '--r-xl', '--r-pill']) assert.match(jetons, new RegExp(j + ':'), `${j} manquant`);
+  const tout = ecrans.map(f => fs.readFileSync(path.join(WEB, f), 'utf8')).join('\n');
+  assert.doesNotMatch(tout, /border-radius:\s*999px/, 'rayon de pastille en dur : utiliser var(--r-pill)');
+});

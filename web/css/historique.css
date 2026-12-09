@@ -1,0 +1,21 @@
+/* Historique. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
+/* Historique */
+.timeline { overflow-x: auto; }
+.timeline table { border-collapse: collapse; }
+.timeline th, .timeline td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.timeline td:first-child, .timeline th:first-child { text-align: left; white-space: normal; min-width: 220px; }
+.timeline .empty { color: var(--line); }
+.timeline tr.epic td { text-align: left; background: var(--note-soft); border-top: 2px solid var(--note); padding: 6px 8px; cursor: pointer; color: var(--text); }
+.timeline tr.epic.none td { background: var(--panel2); border-top-color: var(--line-strong); }
+.timeline tr.in-epic td:first-child { box-shadow: inset 3px 0 0 var(--note); }
+.epic-w { font-weight: 600; white-space: nowrap; }
+.epic-dist { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.epic-progress { display: inline-block; width: 110px; height: 8px; margin: 0 4px; vertical-align: middle; border-radius: var(--r-tag);
+  background: color-mix(in srgb, var(--muted) 25%, transparent); overflow: hidden; cursor: help; }
+.epic-progress > span { display: block; height: 100%; border-radius: var(--r-tag); background: #2e9e4f; }
+.epic-sep { display: inline-block; width: 1px; height: 1em; margin: 0 6px; vertical-align: middle; background: currentColor; opacity: .3; }
+.synthese .epic-meteo { font-weight: 600; color: #4a5568; }
+.synthese .epic-meteo .epic-dist { color: #6b7385; }
+.timeline .fold-icon { display: inline-block; width: 1em; color: var(--muted); }
+.photos-list { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+
