@@ -16,7 +16,7 @@
 .tr-wrap { background: transparent; padding: 0; }
 .synthese.tr-theme { background: var(--panel); color: var(--text); padding: var(--sp-5) var(--sp-6); border: 1px solid var(--line); border-radius: var(--r-md); }
 .tr-theme .s-head { border-bottom-color: var(--accent); }
-.tr-theme .s-head .meta, .tr-theme .s-card h3, .tr-theme th, .tr-theme [style*="var(--sheet-muted)"] { color: var(--muted) !important; }
+.tr-theme .s-head .meta, .tr-theme .s-card h3, .tr-theme th, .tr-theme [style*="#4a5568"] { color: var(--muted) !important; }
 .tr-theme .s-card { border-color: var(--line); }
 .tr-theme th { background: var(--panel2); }
 .tr-theme td { border-bottom-color: var(--line); }

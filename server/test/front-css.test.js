@@ -39,7 +39,7 @@ test('les jetons de conception sont définis dans suite-tokens.css, et les feuil
 const ECRANS_A_JETONS = ['accueil', 'equipes', 'objectifs-tableau', 'objectifs-impediments', 'tableau-complements', 'suivi', 'synchronisation'];
 test('les feuilles Accueil, Équipes, Tableau, Objectifs, Impediments et Suivi n’ont aucune valeur en dur', () => {
   for (const nom of ECRANS_A_JETONS) {
-    const css = fs.readFileSync(path.join(WEB, 'css', nom + '.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const css = fs.readFileSync(path.join(WEB, 'css', nom + '.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\[style\*=[^\]]*\]/g, '');  // les sélecteurs d'attribut visent la valeur écrite en ligne par tendances.js
     assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(/i, `${nom}.css : couleur en dur`);
     assert.doesNotMatch(css, /(?:margin|padding|gap|border-radius)[a-z-]*:[^;}]*\b[1-9]\d*px/, `${nom}.css : espacement ou rayon en dur`);
   }
