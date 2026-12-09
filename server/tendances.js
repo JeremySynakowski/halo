@@ -23,12 +23,14 @@ function rotiScores(session) {
 // Cycle time (début du travail → fin) et lead time (création → fin) des tickets terminés d'un sprint, en jours ouvrés,
 // d'après les dates Jira du dernier état photographié (à défaut, celles du sujet suivi). Médianes : indicateurs d'équipe,
 // jamais par personne. Un ticket sans date, ou dont les dates se contredisent, n'entre pas dans la mesure.
-function flowOf(subjects, live) {
+function flowOf(subjects, live, counted) {
   const cycle = [], lead = [];
   for (const s of subjects) {
+    if (counted.has(s.id)) continue;   // un ticket terminé n'est mesuré que dans le premier sprint où il apparaît terminé
     const j = live.get(s.id) || {};
     const closed = s.done ? s.closedAt || j.jiraClosedAt || '' : '';
     if (!closed) continue;
+    counted.add(s.id);
     const started = s.startedAt || j.jiraStartedAt || '', created = s.createdAt || j.jiraCreatedAt || '';
     if (started && started <= closed) cycle.push(L.workdaysSpan(started, closed));
     if (created && created <= closed) lead.push(L.workdaysSpan(created, closed));
@@ -51,6 +53,7 @@ function sprintTrends(t, limit = 10) {
     if (!bySprint.has(k)) bySprint.set(k, { id: p.sprintId, name: p.sprintName, photos: [] });
     bySprint.get(k).photos.push(p);
   }
+  const counted = new Set();
   const live = new Map((t.subjects || []).map(s => [s.id, s]));
   const rows = [...bySprint.values()].map(sp => {
     const last = new Map(), avgs = [];
@@ -70,7 +73,7 @@ function sprintTrends(t, limit = 10) {
     const finished = new Map();   // dernier état de chaque sujet, sous-tâches exclues
     for (const p of sp.photos) for (const s of (p.subjects || []).filter(x => !L.isSubtaskType(x.jiraType))) finished.set(s.id, s);
     return {
-      ...flowOf([...finished.values()], live), ...actionsOf(t, sp.id),
+      ...flowOf([...finished.values()], live, counted), ...actionsOf(t, sp.id),
       id: sp.id, name: sp.name, from: sp.photos[0].date, to: lastPhoto.date, photos: sp.photos.length,
       weather: round(mean(avgs)),
       tracked, done, donePct: tracked ? Math.round((100 * done) / tracked) : null,

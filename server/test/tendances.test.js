@@ -126,3 +126,10 @@ test('indicateurs d\'équipe : aucune ligne par personne dans la réponse', () =
   const r = T.trends({ photos: [photo('2026-11-13', 9, [fin('a', '2026-11-02', '2026-11-04', '2026-11-06', { owner: 'Alice' })], 3)] });
   assert.ok(!JSON.stringify(r).includes('Alice'));
 });
+
+test('flux : un ticket terminé n\'est mesuré que dans le premier sprint où il apparaît terminé', () => {
+  const a = fin('a', '2026-11-02', '2026-11-03', '2026-11-06');
+  const t = { photos: [photo('2026-11-13', 9, [a], 3), photo('2026-11-27', 10, [a, fin('b', '2026-11-16', '2026-11-17', '2026-11-20')], 3)] };
+  const [s9, s10] = T.sprintTrends(t);
+  assert.equal(s9.cycleCount, 1); assert.equal(s10.cycleCount, 1);
+});

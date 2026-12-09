@@ -1,5 +1,6 @@
 'use strict';
-// Historique → Tendances : l'équipe sprint après sprint (météo, sujets terminés, vélocité, brouillard/orage, impediments, ROTI).
+// Historique → Tendances : l'équipe sprint après sprint (météo, sujets terminés, vélocité, brouillard/orage, impediments, ROTI,
+// part d'actions de rétro faites, cycle time et lead time médians).
 // Calcul côté serveur (server/tendances.js). À l'écran, la page suit le thème actif (clair ou sombre) ; l'export PDF / PNG est
 // toujours rendu sur une feuille claire (TR_INK), construite hors écran. La table des valeurs complète les courbes (chiffres exacts,
 // lecteurs d'écran).
@@ -68,7 +69,8 @@ async function renderTrends() {
   };
   const maxVel = Math.max(10, ...rows.map(r => r.velocity || 0));
   const velTop = Math.ceil(maxVel / 10) * 10;
-  const cycTop = Math.max(2, Math.ceil(Math.max(0, ...rows.map(r => r.cycle || 0)))), leadTop = Math.max(2, Math.ceil(Math.max(0, ...rows.map(r => r.lead || 0))));
+  const evenTop = k => Math.max(2, 2 * Math.ceil(Math.max(0, ...rows.map(r => r[k] || 0)) / 2));   // sommet pair : la graduation du milieu tombe juste
+  const cycTop = evenTop('cycle'), leadTop = evenTop('lead');
   const maxImp = Math.max(2, ...rows.map(r => r.impediments || 0));
   const cell = (v, f = String) => (v == null ? '<span class="muted">—</span>' : f(v));
 
@@ -109,7 +111,7 @@ async function renderTrends() {
             <td>${cell(r.cycle, v => `${trNum(v)} j <span class="small" style="color:#4a5568">(${r.cycleCount} ticket${r.cycleCount > 1 ? 's' : ''})</span>`)}</td>
             <td>${cell(r.lead, v => `${trNum(v)} j <span class="small" style="color:#4a5568">(${r.leadCount} ticket${r.leadCount > 1 ? 's' : ''})</span>`)}</td></tr>`).join('')}</tbody></table></div></div>
         ${hidden.length && charts.trim() ? `<div class="foot"><span>Graphiques masqués faute de mesures (il en faut au moins ${TR_MIN_POINTS}, sur des sprints qui se suivent) : ${hidden.join(', ')}.</span></div>` : ''}
-        ${flow.cycleMissing || flow.leadMissing ? `<div class="foot"><span>Dates Jira manquantes : ${flow.cycleMissing && flow.leadMissing ? 'cycle time et lead time ne peuvent pas être calculés' : flow.cycleMissing ? 'le cycle time ne peut pas être calculé' : 'le lead time ne peut pas être calculé'} (aucun ticket terminé n'a de date de début du travail ou de création). Lancez une synchronisation Jira : les dates sont relues à chaque synchronisation ; les sprints déjà photographiés les retrouvent par les tickets suivis.</span></div>` : ''}
+        ${flow.cycleMissing || flow.leadMissing ? `<div class="foot"><span>Dates Jira manquantes : ${flow.cycleMissing && flow.leadMissing ? 'cycle time et lead time ne peuvent pas être calculés' : flow.cycleMissing ? 'le cycle time ne peut pas être calculé' : 'le lead time ne peut pas être calculé'} (aucun ticket terminé n'a de date de début du travail ou de création). Lancez une synchronisation Jira : les dates sont relues à chaque synchronisation ; les sprints photographiés avant cette version reprennent les dates actuelles des tickets suivis.</span></div>` : ''}
         <div class="foot"><span>Cycle time et lead time sont des médianes d'équipe sur les tickets terminés, en jours ouvrés : un éclairage pour l'équipe, jamais une évaluation individuelle. Une mesure manquante coupe la courbe : un sprint sans météo personnelle, sans vélocité Jira ou sans ROTI n'est pas estimé.</span></div>`;
   };
   $('#main').innerHTML = `
