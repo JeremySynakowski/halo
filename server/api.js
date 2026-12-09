@@ -17,7 +17,7 @@ const { SyncError } = require('./synchro');
 const { BackupError } = require('./sauvegarde');
 
 // Routeurs par domaine, dans l'ordre d'enregistrement (la première route qui correspond gagne : voir docs/structure-api.md).
-const ROUTERS = [require('./routes/tendances'), require('./routes/sauvegardes'), require('./routes/configuration'), require('./routes/suivi'), require('./routes/retro')];
+const ROUTERS = [require('./routes/tendances'), require('./routes/sauvegardes'), require('./routes/configuration'), require('./routes/suivi'), require('./routes/retro'), require('./routes/echange')];
 
 const { HttpError, bad, notFound, trim, hashPassword, jiraName } = require('./api-commun');
 const APP_SIGNATURE = 'meteo-equipe';

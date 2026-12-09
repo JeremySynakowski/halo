@@ -4,6 +4,7 @@
 //  - une copie après une modification, au plus toutes les 30 minutes ;
 //  - une copie « avant restauration » juste avant de remplacer les données par une ancienne version ;
 //  - rotation : les 10 plus récentes, plus la dernière de chacun des 14 derniers jours.
+//  - une copie « avant import » juste avant l'import d'un export complet (server/echange.js) ;
 //  - une copie « avant migration » juste avant que les données soient converties au nouveau format ;
 // Si donnees.json est inutilisable au lancement, Halo démarre en mode récupération : l'utilisateur choisit la copie à restaurer (voir restoreOver).
 
@@ -114,7 +115,7 @@ class Backups {
       let size = 0, sum = null;
       try { size = fs.statSync(full).size; sum = summarize(fs.readFileSync(full, 'utf8')); } catch (e) { /* illisible */ }
       const kind = (NAME_RE.exec(name) || [])[3] || '';
-      return { name, at: new Date(nameTime(name)).toISOString(), size, kind: kind === 'manuelle' ? 'manual' : kind === 'avant-restauration' ? 'before' : kind === 'avant-migration' ? 'migration' : 'auto', ...(sum || { clients: 0, teams: 0, photos: 0 }), valid: !!sum };
+      return { name, at: new Date(nameTime(name)).toISOString(), size, kind: kind === 'manuelle' ? 'manual' : kind === 'avant-restauration' ? 'before' : kind === 'avant-migration' ? 'migration' : kind === 'avant-import' ? 'import' : 'auto', ...(sum || { clients: 0, teams: 0, photos: 0 }), valid: !!sum };
     });
   }
 

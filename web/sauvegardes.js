@@ -2,7 +2,7 @@
 // Sauvegardes automatiques (voir server/sauvegarde.js) : la carte « Sauvegardes » des Paramètres liste les copies datées
 // de donnees.json, permet d'en faire une à la demande et de restaurer l'une d'elles (la version actuelle est d'abord copiée).
 
-const SV_KIND = { auto: '', manual: 'manuelle', before: 'avant une restauration', migration: 'avant une mise à jour du format' };
+const SV_KIND = { auto: '', manual: 'manuelle', before: 'avant une restauration', import: 'avant un import', migration: 'avant une mise à jour du format' };
 const SV_WHEN = iso => new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 const svSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' Ko');
 
