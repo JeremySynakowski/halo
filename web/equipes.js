@@ -65,3 +65,10 @@ function eqDraw(ov, busy = false) {
     doSync(true);
   })));
 }
+
+// Palette de commandes : changer d'équipe (même enchaînement que le sélecteur de Paramètres).
+paletteRegister(() => {
+  const a = active();
+  return (a.client.teams || []).filter(t => t.id !== a.teamInfo.id).map(t => ({ id: 'team-' + t.id, label: 'Changer d’équipe : ' + t.boardName, group: 'Équipe', keywords: 'equipe board ' + (t.boardName || ''),
+    run: () => run(async () => { await api('POST', `/teams/${t.id}/activate`); S.historySprint = null; await load(); doSync(true); }) }));
+});

@@ -79,6 +79,39 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       if (keys.sort().join() !== 'PAY-1,PAY-3,PAY-4') throw new Error('sujets affichés : ' + keys);
     });
 
+    await step('palette de commandes : Ctrl+K ouvre, filtre, valide ; « ? » affiche l\'aide ; rien ne se déclenche dans un champ', async () => {
+      await page.keyboard.press('Control+k');
+      await page.locator('#palInput').waitFor();
+      await page.keyboard.type('param');
+      await expectText(page.locator('#palList li.sel'), /Paramètres/, 'première commande');
+      await page.keyboard.press('Enter');
+      await page.getByText('Membres', { exact: false }).first().waitFor();
+      await page.keyboard.press('Control+k');
+      await page.keyboard.type('PAY-1');
+      await expectText(page.locator('#palList li.sel'), /PAY-1 · Paiement/, 'sujet trouvé par sa clé');
+      await page.keyboard.press('Enter');
+      await page.locator('.modal').getByText('Paiement en un clic').first().waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('table.subjects tbody tr').first().waitFor();
+      await page.keyboard.press('Control+k');
+      await page.keyboard.press('Escape');
+      if (await page.locator('#palInput').count()) throw new Error('Échap devrait fermer la palette');
+      await page.keyboard.press('?');
+      await page.locator('.palette-help').waitFor();
+      await page.keyboard.press('Escape');
+      // « g » puis « h » : Historique ; mais pas pendant la saisie dans un champ
+      await page.keyboard.press('g'); await page.keyboard.press('h');
+      await page.locator('nav.subtabs button', { hasText: 'Tendances' }).waitFor();
+      await nav('Daily');
+      await page.locator('table.subjects tbody tr').first().waitFor();
+      await page.locator('textarea').first().focus();
+      await page.keyboard.type('g?h');
+      if (await page.locator('.palette-help').count()) throw new Error('« ? » ne doit pas ouvrir l\'aide pendant une saisie');
+      if (!(await page.locator('table.subjects tbody tr').count())) throw new Error('« g h » ne doit pas changer d\'écran pendant une saisie');
+      await page.locator('textarea').first().fill('');
+      await page.locator('body').click({ position: { x: 5, y: 5 } });
+    });
+
     await step('météo d\'un sujet : Nuage', async () => {
       await page.click('tr:has-text("PAY-1") button[data-w=nuage]');
       await expectText(page.locator('tr:has-text("PAY-1") .wlabel'), /Nuage/, 'libellé de la météo');

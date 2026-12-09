@@ -311,6 +311,10 @@ function newSubject() {
   });
 }
 
+// Palette de commandes : trouver un sujet par clé Jira ou par titre (ouvre sa fiche sur le tableau).
+paletteRegister(() => active().subjects.filter(s => s.status !== 'archive').map(s => ({ id: 'subject-' + s.id, label: `${s.jiraKey ? s.jiraKey + ' · ' : ''}${s.title || ''}`, group: 'Sujet', keywords: `${s.jiraKey || ''} sujet ticket`,
+  run: () => { S.view = 'board'; render(); return subjectDetail(s.id); } })));
+
 async function subjectDetail(id) {
   const a = active();
   const s = a.subjects.find(x => x.id === id);
