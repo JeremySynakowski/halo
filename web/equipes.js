@@ -90,7 +90,8 @@ function teamSwitchHTML(c, a) {
   if (teams.length < 2) return '';
   const cur = S.view === 'teams' ? TEAM_OVERVIEW : a.teamInfo.id;
   const opt = (v, label) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
-  return `<select class="team-switch cfg" id="teamSwitch" aria-label="Équipe active" title="Changer d’équipe">${teams.map(t => opt(t.id, t.boardName)).join('')}${opt(TEAM_OVERVIEW, 'Vue d’ensemble des équipes…')}${opt(TEAM_ADD, '＋ Ajouter une équipe…')}</select>`;
+  const nom = (teams.find(t => t.id === cur) || {}).boardName;   // nom complet en infobulle : le sélecteur tronque les noms longs
+  return `<select class="team-switch cfg" id="teamSwitch" aria-label="Équipe active" title="${esc(nom ? 'Équipe : ' + nom : 'Changer d’équipe')}">${teams.map(t => opt(t.id, t.boardName)).join('')}${opt(TEAM_OVERVIEW, 'Vue d’ensemble des équipes…')}${opt(TEAM_ADD, '＋ Ajouter une équipe…')}</select>`;
 }
 function teamSwitchBind() {
   $('#teamSwitch')?.addEventListener('change', e => {

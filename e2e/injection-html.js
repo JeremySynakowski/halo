@@ -82,6 +82,10 @@ async function inspecter(page, ou) {
     for (const text of [T('Post-it '), T('Autre post-it ')]) await api('POST', `/retro/sessions/${s.id}/notes`, { stepId: s.steps[1].id, text, author: T('Auteur ') }).catch(e => alertes.push('seed post-it : ' + e.message));
     await api('POST', '/retro/templates', { name: T('Modèle '), steps: [{ kind: 'text', title: T('Étape '), minutes: 1 }] }).catch(e => alertes.push('seed modèle : ' + e.message));
     await api('POST', '/retro/decks', { name: T('Présentation '), sprintId, sprintName: 'x', sessionId: s.id, pages: [] }).catch(e => alertes.push('seed support : ' + e.message));
+    // Deuxième équipe au nom de board hostile : le sélecteur d'équipe du bandeau apparaît sur tous les écrans parcourus (#147).
+    jira.ctl.extraBoards = [{ id: 2, name: T('Équipe bis '), type: 'scrum' }];
+    await api('POST', `/clients/${(await api('GET', '/state')).client.id}/teams`, { boardId: 2, boardName: T('Équipe bis ') }).catch(e => alertes.push('seed équipe : ' + e.message));
+    await api('POST', `/teams/${(await api('GET', '/state')).client.teams[0].id}/activate`).catch(() => {});
     const synchro = await api('POST', '/sync').catch(e => alertes.push('synchro : ' + e.message));
     await page.reload();
     await page.getByText(/jour \d+ sur \d+ du/).waitFor();
@@ -144,6 +148,8 @@ async function inspecter(page, ou) {
     for (const ecran of ['choix du tableau', 'écran « Daily » › « Tableau »', 'écran « Daily » › « Objectifs »', 'écran « Daily » › « Impediments', 'écran « Daily » › « Météo équipe »', 'écran « Rétrospective » › « Atelier »', 'écran « Rétrospective » › « Suivi', 'écran « Paramètres »', 'page participant (post-it hostile)']) {
       if (![...litteraux].some(l => l.startsWith(ecran) && l.endsWith('✓'))) alertes.push(`${ecran} : le texte piégé n'est pas affiché tel quel (données non saisies ou écran non atteint ?)`);
     }
+    if (!(await page.locator('#teamSwitch').count())) alertes.push('sélecteur d\'équipe : absent malgré deux équipes');
+    else if (!(await page.locator('#teamSwitch option').allInnerTexts()).some(t => t.includes('data-piege'))) alertes.push('sélecteur d\'équipe : le nom piégé n\'est pas affiché tel quel');
     const toutes = [...erreurs, ...alertes];
     if (toutes.length) { echec = true; console.log('✖ Injection HTML : ' + toutes.length + ' anomalie(s)\n  - ' + [...new Set(toutes)].join('\n  - ')); }
     else console.log(`✔ Injection HTML : ${vus.size} écrans parcourus, aucune injection`);
