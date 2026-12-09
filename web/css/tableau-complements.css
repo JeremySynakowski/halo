@@ -1,11 +1,11 @@
 /* Menu Affichage du tableau, compteur de réponses, tendances, aide cloudflared. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
 /* ---------- Menu « Affichage » du tableau (type, tri, regroupements) ---------- */
 .disp { position: relative; }
-.disp > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.disp > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: var(--sp-1-5); }
 .disp > summary::-webkit-details-marker { display: none; }
 .disp > summary::after { content: '▾'; font-size: .8em; }
 .disp[open] > summary { background: var(--accent-soft); }
-.disp-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 260px; padding: 14px; background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); box-shadow: var(--shadow-pop); }
+.disp-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2-5); min-width: 260px; padding: var(--sp-3-5); background: var(--panel); border: 1px solid var(--line-strong); border-radius: var(--r-ctl); box-shadow: var(--shadow-pop); }
 .disp-pop select { width: 100% !important; }
 
 /* ---------- Compteur de réponses en direct (animation de rétro) ---------- */
@@ -14,7 +14,7 @@
 
 /* ---------- Tendances à l'écran : suit le thème actif (l'export reste sur feuille claire, voir tendances.js) ---------- */
 .tr-wrap { background: transparent; padding: 0; }
-.synthese.tr-theme { background: var(--panel); color: var(--text); padding: 20px 24px; border: 1px solid var(--line); border-radius: var(--r-md); }
+.synthese.tr-theme { background: var(--panel); color: var(--text); padding: var(--sp-5) var(--sp-6); border: 1px solid var(--line); border-radius: var(--r-md); }
 .tr-theme .s-head { border-bottom-color: var(--accent); }
 .tr-theme .s-head .meta, .tr-theme .s-card h3, .tr-theme th, .tr-theme [style*="#4a5568"] { color: var(--muted) !important; }
 .tr-theme .s-card { border-color: var(--line); }
@@ -24,5 +24,5 @@
 .tr-theme .s-cards:has(svg) { grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)) !important; }
 
 /* Bouton « ? » d'aide à côté d'« Ouvrir aux participants » (installation de cloudflared). */
-.help-q { width: 28px; height: 28px; min-width: 28px; padding: 0; border-radius: 50%; font-weight: 700; line-height: 1; margin-left: 4px; }
+.help-q { width: 28px; height: 28px; min-width: 28px; padding: 0; border-radius: 50%; font-weight: 700; line-height: 1; margin-left: var(--sp-1); }
 

@@ -51,6 +51,14 @@
 /* Ajouts de Halo (communs au reste de l'interface, sans effet sur les jetons de Prism) : échelle d'espacements (--sp-*)
    et rayons supplémentaires (--r-md 8px, --r-lg 12px, --r-xl 16px, --r-pill pastille complète). Les feuilles de web/css/ les utilisent à la place des valeurs en dur. */
 :root {
-  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
+  --sp-px: 1px; --sp-0: 2px; --sp-1: 4px; --sp-1-5: 6px; --sp-2: 8px; --sp-2-5: 10px; --sp-3: 12px; --sp-3-5: 14px; --sp-4: 16px;
+  --sp-5: 20px; --sp-6: 24px; --sp-7: 28px; --sp-8: 32px; --sp-indent: 38px;
   --r-md: 8px; --r-lg: 12px; --r-xl: 16px; --r-pill: 999px;
+}
+/* Feuille de la synthèse (photo du jour, export) : toujours claire, quel que soit le thème affiché, donc non redéfinie en sombre.
+   Teintes des types de ticket propres à cette feuille (--sheet-us… = vert, rouge, orange, bleu, violet), fond, texte secondaire, objectif du sprint. */
+:root {
+  --sheet-bg: #fff; --sheet-ok-soft: #f3faf5; --sheet-muted: #4a5568; --sheet-new: #8a93a6;
+  --sheet-us: #1e7e34; --sheet-bug: #c0392b; --sheet-enabler: #c05600; --sheet-task: #2f5bd3; --sheet-epic: #6b3fa0;
+  --sheet-goal: #3b4fd1; --sheet-goal-soft: #eef2ff;
 }

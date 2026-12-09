@@ -1,7 +1,7 @@
 /* Journal de la synchronisation entre postes. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
 /* Journal de la synchronisation entre postes */
 .pc-journal { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; border-top: 1px solid var(--line, var(--panel2)); }
-.pc-ev { display: grid; grid-template-columns: 9.5em 7.5em 1fr; gap: var(--sp-2); align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line, var(--panel2)); font-size: .9rem; }
+.pc-ev { display: grid; grid-template-columns: 9.5em 7.5em 1fr; gap: var(--sp-2); align-items: baseline; padding: var(--sp-1-5) 0; border-bottom: 1px solid var(--line, var(--panel2)); font-size: .9rem; }
 .pc-ev-when { color: var(--muted); font-variant-numeric: tabular-nums; }
 .pc-ev.conflit .pc-ev-kind { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
 .pc-ev.fusion .pc-ev-kind, .pc-ev.resolution .pc-ev-kind { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
