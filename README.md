@@ -229,7 +229,7 @@ Prérequis : Node.js 22.15+ (aucune dépendance npm).
 
 Variables utiles : `METEO_DATA_DIR` (dossier de données), `METEO_NO_BROWSER=1` (ne pas ouvrir le navigateur).
 
-Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js`, `jira.js`, `store.js`, `secret.js`, `synchro.js`, `suivi.js`, `sauvegarde.js`, `tendances.js`) qui sert l'interface web (`web/`). Le serveur de l'interface n'écoute que sur 127.0.0.1 ; seule une séance ouverte aux participants démarre, le temps de la séance, un second écouteur limité à la page et aux routes des participants (`participants.js`).
+Structure : serveur Node.js sans dépendance (`server/` : `main.js`, `api.js`, `logic.js` (règles par sujet dans `logic/`), `jira/` (accès Jira), `store.js`, `secret.js`, `synchro.js`, `suivi.js`, `sauvegarde.js`, `tendances.js`) qui sert l'interface web (`web/`). Le serveur de l'interface n'écoute que sur 127.0.0.1 ; seule une séance ouverte aux participants démarre, le temps de la séance, un second écouteur limité à la page et aux routes des participants (`participants.js`).
 
 ---
 
