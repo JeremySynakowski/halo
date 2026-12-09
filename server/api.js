@@ -97,7 +97,7 @@ class App {
       if (rt.auth && this.authRequired() && !this.validSession(req)) throw new HttpError(401, 'Session expirée : reconnectez-vous.');
       let body = {};
       if (req.method === 'POST' || req.method === 'PUT') {
-        body = (req.headers['content-type'] || '').startsWith('application/octet-stream') ? await readRaw(req) : await readBody(req);
+        body = (req.headers['content-type'] || '').startsWith('application/octet-stream') ? await readRaw(req, req.url.startsWith('/api/import/complet') ? 64 << 20 : undefined) : await readBody(req);
       }
       const out = await rt.handler({ req, res, params, body, query: url.searchParams });
       if (out === undefined) return; // réponse déjà envoyée (export, cookie…)

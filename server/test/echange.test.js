@@ -58,6 +58,7 @@ test('aperçu : ne modifie rien ; fusion garde l\'existant, remplacement l\'écr
   assert.equal(dst.clients[0].teams[0].members.length, 1);
   assert.equal(dst.clients[0].teams.length, 2, 'les autres équipes restent');
   assert.equal(dst.clients[0].tokenEnc, 'b64:SECRET', 'le jeton local est conservé');
+  assert.equal(dst.clients[0].email, 'a@b.c');
 });
 
 test('conflit d\'identifiant avec une équipe d\'un autre client : ignorée', () => {
@@ -81,6 +82,9 @@ test('fichier refusé : pas un export, version trop récente, jeton glissé à l
   exp.client.tokenEnc = 'b64:PIRATE';
   assert.equal(roundtrip(exp).client.tokenEnc, undefined);
   assert.throws(() => X.plan(data(), roundtrip(exp), 'autre'), /Mode/);
+  const abime = X.buildExport(data().clients[0], null);
+  abime.client.teams[0].photos = [null];
+  assert.throws(() => roundtrip(abime), /invalide/);
 });
 
 async function prepare(t) {

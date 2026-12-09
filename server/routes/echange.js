@@ -33,6 +33,7 @@ function importComplet({ body, query }) {
   if (query.get('apply') !== '1') return run(() => X.plan(this.st.d, parsed, mode));
   if (this.st.locked) throw bad('Les données sont en lecture seule : importer est impossible pour le moment.');
   run(() => X.plan(this.st.d, parsed, mode));   // valide le mode avant toute écriture
+  this.st.save();   // la sauvegarde copie le fichier sur disque : il doit être à jour
   const before = this.backups.snapshot('avant-import');
   if (!before && this.st.d.clients.length) throw bad('Import annulé : la sauvegarde préalable des données n\'a pas pu être faite.');
   const result = run(() => X.apply(this.st.d, parsed, mode));

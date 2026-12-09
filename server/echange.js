@@ -3,6 +3,7 @@
 //  - l'export est un fichier JSON versionné (`format`, `exportVersion`, `schemaVersion`) : un client « enveloppe » et ses équipes ;
 //  - le jeton d'API Jira n'y figure jamais (`tokenEnc`, `tokenHint`) : il est à ressaisir après import ;
 //  - l'import se fait en deux temps : `plan` (aperçu, ne touche à rien) puis `apply` (même calcul, appliqué aux données) ;
+//  - l'export est une copie de restauration : il garde l'identité des auteurs et des votants, comme donnees.json (ADR 0004) ;
 //  - modes : « fusion » ajoute ce qui manque et garde l'existant en cas de conflit ; « remplacement » écrase ce qui a le même identifiant.
 
 const { SCHEMA_VERSION, migrate, validate, versionOf } = require('./schema');
@@ -50,7 +51,12 @@ function parseExport(text) {
   const client = stripSecrets(wrap.clients[0]);
   if (!client.id || typeof client.id !== 'string') throw new ExchangeError('Export sans identifiant de client.');
   client.teams = client.teams || [];
-  if (client.teams.some(t => !t || typeof t !== 'object' || !t.id)) throw new ExchangeError('Export abîmé : une équipe n\'a pas d\'identifiant.');
+  if (client.teams.some(t => !t || typeof t !== 'object' || Array.isArray(t) || !t.id)) throw new ExchangeError('Export abîmé : une équipe n\'a pas d\'identifiant.');
+  for (const t of client.teams) {
+    for (const k of ['subjects', 'members', 'photos', 'retroSessions', 'retroTemplates', 'retroDecks']) {
+      if (t[k] !== undefined && (!Array.isArray(t[k]) || t[k].some(x => !x || typeof x !== 'object' || Array.isArray(x)))) throw new ExchangeError(`Export abîmé : « ${k} » de l'équipe ${teamName(t)} est invalide.`);
+    }
+  }
   return { client, scope: exp.scope === 'team' ? 'team' : 'client' };
 }
 
@@ -85,7 +91,7 @@ function apply(data, parsed, mode) {
     target = { ...clone(client), teams: [], tokenEnc: '', tokenHint: '', activeTeam: '' };
     data.clients.push(target);
   } else if (mode === 'remplacement') {
-    for (const k of ['name', 'jiraUrl', 'email', 'userName', 'tokenExpiry']) if (client[k] !== undefined) target[k] = client[k];
+    if (client.name) target.name = client.name;   // jamais l'URL, l'adresse ni le jeton : ils vont ensemble et restent ceux de ce poste
   }
   target.teams = target.teams || [];
   for (const row of p.teams) {
