@@ -266,7 +266,10 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       // Changement d'équipe : activation côté serveur, puis synchro silencieuse
       await sel.selectOption({ label: 'Équipe Deux' });
       await expectText(page.locator('#teamSwitch option:checked'), /^Équipe Deux$/, 'équipe choisie');
+      // Le sélecteur affiche déjà « Équipe Deux » avant la fin de l'activation côté serveur : on attend qu'elle soit effective.
+      for (let i = 0; i < 50 && (await api('GET', '/state')).active.teamInfo.boardName !== 'Équipe Deux'; i++) await page.waitForTimeout(200);
       if ((await api('GET', '/state')).active.teamInfo.boardName !== 'Équipe Deux') throw new Error('l\'équipe Deux devrait être active');
+      await page.waitForLoadState('networkidle');
       // Vue d'ensemble par la dernière entrée
       await page.locator('#teamSwitch').selectOption({ label: 'Vue d’ensemble des équipes…' });
       await page.locator('.eq-title').waitFor();
