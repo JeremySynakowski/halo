@@ -96,6 +96,10 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.keyboard.press('Control+k');
       await page.keyboard.press('Escape');
       if (await page.locator('#palInput').count()) throw new Error('Échap devrait fermer la palette');
+      await page.locator('#paletteBtn').click();
+      await page.locator('#palInput').waitFor();
+      await page.keyboard.press('Escape');
+      if (await page.locator('#palInput').count()) throw new Error('Échap devrait fermer la palette ouverte par la loupe');
       await page.keyboard.press('?');
       await page.locator('.palette-help').waitFor();
       await page.keyboard.press('Escape');
