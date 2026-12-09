@@ -266,7 +266,10 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       // Changement d'équipe : activation côté serveur, puis synchro silencieuse
       await sel.selectOption({ label: 'Équipe Deux' });
       await expectText(page.locator('#teamSwitch option:checked'), /^Équipe Deux$/, 'équipe choisie');
+      // Le sélecteur affiche déjà « Équipe Deux » avant la fin de l'activation côté serveur : on attend qu'elle soit effective.
+      for (let i = 0; i < 50 && (await api('GET', '/state')).active.teamInfo.boardName !== 'Équipe Deux'; i++) await page.waitForTimeout(200);
       if ((await api('GET', '/state')).active.teamInfo.boardName !== 'Équipe Deux') throw new Error('l\'équipe Deux devrait être active');
+      await page.waitForLoadState('networkidle');
       // Vue d'ensemble par la dernière entrée
       await page.locator('#teamSwitch').selectOption({ label: 'Vue d’ensemble des équipes…' });
       await page.locator('.eq-title').waitFor();
@@ -296,6 +299,31 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       // Retour à l'état de départ : équipe Test active, une seule équipe
       await page.locator('[data-eq-open]').first().click();
       await expectText(page.locator('#teamSwitch option:checked'), /^Équipe (Test|Deux)$/, 'retour');
+      // Nom de board très long (#147) : le bandeau ne déborde pas, le nom complet est en infobulle, et le sélecteur n'a aucune zone claire en sombre
+      const nomLong = 'Tableau de la très grande équipe plateforme et paiements '.repeat(4).trim();
+      jira.ctl.extraBoards.push({ id: 3, name: nomLong, type: 'scrum' });
+      await api('POST', `/clients/${(await api('GET', '/state')).client.id}/teams`, { boardId: 3, boardName: nomLong });
+      const idLong = (await api('GET', '/state')).client.teams.find(t => t.boardName === nomLong).id;
+      await api('POST', `/teams/${idLong}/activate`);
+      await page.reload();
+      await page.locator('#teamSwitch').waitFor();
+      try {
+        const mesures = await page.evaluate(() => { const h = document.querySelector('header.top'), sel = document.querySelector('#teamSwitch'); return { debord: h.scrollWidth - h.clientWidth, doc: document.documentElement.scrollWidth - document.documentElement.clientWidth, largeur: sel.getBoundingClientRect().width, titre: sel.title }; });
+        if (mesures.debord > 0 || mesures.doc > 0) throw new Error(`le bandeau déborde (${mesures.debord} px, page ${mesures.doc} px)`);
+        if (mesures.largeur > 300) throw new Error('le sélecteur n\'est pas tronqué : ' + mesures.largeur + ' px');
+        if (mesures.titre !== 'Équipe : ' + nomLong) throw new Error('infobulle du nom complet : ' + mesures.titre);
+        const fautesTheme = await verifierThemes(page, [{ nom: 'selecteur-equipe', ouvrir: async () => { await nav('Accueil'); await page.locator('#teamSwitch').waitFor(); } }], process.env.HALO_E2E_CAPTURES || path.join(os.tmpdir(), 'halo-e2e-themes'));
+        await page.evaluate(() => { localStorage.setItem('meteo.theme', 'light'); document.documentElement.dataset.theme = 'light'; });
+        if (fautesTheme.length) throw new Error('sélecteur d\'équipe, thèmes : ' + fautesTheme.slice(0, 8).join(' | '));
+      } finally {
+        await api('POST', `/teams/${premiere}/activate`);
+        await page.reload();   // la page quitte l'équipe longue avant sa suppression : aucun redessin ne vise une équipe disparue
+        await page.locator('nav.tabs button', { hasText: /^Accueil$/ }).waitFor();
+        await api('DELETE', `/teams/${idLong}`);
+        jira.ctl.extraBoards = jira.ctl.extraBoards.filter(b => b.id !== 3);
+      }
+      await page.reload();
+      await page.locator('#teamSwitch').waitFor();
       await api('POST', `/teams/${premiere}/activate`);
       await api('DELETE', `/teams/${(await api('GET', '/state')).client.teams.find(t => t.id !== premiere).id}`);
       await page.reload();

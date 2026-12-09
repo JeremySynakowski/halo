@@ -34,3 +34,17 @@ test('un nom d’équipe venu de Jira est échappé', () => {
   const h = f.teamSwitchHTML(client(equipe('t1', '<img src=x onerror=alert(1)>'), equipe('t2', 'B')), a('t1'));
   assert.doesNotMatch(h, /<img/);
 });
+
+test('un nom de board très long : nom complet en infobulle du sélecteur', () => {
+  S.view = 'home';
+  const long = 'Tableau de la très grande équipe plateforme '.repeat(6).trim();
+  const h = f.teamSwitchHTML(client(equipe('t1', long), equipe('t2', 'B')), a('t1'));
+  assert.ok(h.includes(`title="Équipe : ${long}"`), 'infobulle du sélecteur');
+});
+
+test('l’infobulle du nom d’équipe est échappée (guillemet, balise)', () => {
+  S.view = 'home';
+  const h = f.teamSwitchHTML(client(equipe('t1', '"><img src=x onerror=alert(1)>'), equipe('t2', 'B')), a('t1'));
+  assert.doesNotMatch(h, /<img/);
+  assert.ok(h.includes('title="Équipe : &quot;&gt;&lt;img src=x onerror=alert(1)&gt;"'), 'infobulle échappée');
+});

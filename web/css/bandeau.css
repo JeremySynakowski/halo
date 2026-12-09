@@ -56,6 +56,8 @@
 @media (max-width: 700px) { .hero { padding: var(--sp-4-5) var(--sp-4); } .todo-item { grid-template-columns: 20px minmax(0, 1fr) auto; } .todo-when { display: none; } }
 
 /* ---- Sélecteur d'équipe du bandeau (equipes.js) : entre le logo et les onglets ---- */
-.team-switch { max-width: 16rem; padding: var(--sp-1-25) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); color: var(--text); font-size: var(--t-sm); cursor: pointer; text-overflow: ellipsis; }
+.team-switch { max-width: 16rem; padding: var(--sp-1-25) var(--sp-2); border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--panel); color: var(--text); font-size: var(--t-sm); cursor: pointer; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; min-width: 0; color-scheme: inherit; }
+header.top > .team-switch { flex-shrink: 1; }   /* un nom de board long ou beaucoup d'onglets : le sélecteur rétrécit (points de suspension) au lieu de faire déborder le bandeau */
+.team-switch option { background: var(--panel); color: var(--text); }
 .team-switch:hover { background: var(--panel2); }
 .team-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
