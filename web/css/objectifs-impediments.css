@@ -14,7 +14,6 @@ table.objectives tr.obj-parent td { cursor: pointer; padding: var(--sp-3) var(--
 table.objectives tr.obj-parent .fold-icon { margin-right: var(--sp-1); }
 table.objectives tr.obj-parent .key { margin-right: var(--sp-1-5); }
 .obj-ticket-label { font-weight: 600; }
-.obj-key { margin-top: var(--sp-1); }
 
 /* Formulaire d'ajout d'un objectif : libellés et champs alignés sur une même ligne de base */
 #newObj { gap: var(--sp-3); }

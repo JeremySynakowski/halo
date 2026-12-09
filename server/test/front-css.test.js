@@ -85,3 +85,18 @@ test('en présentation, les commandes de pilotage sont masquées et le contraste
   assert.match(css, /body\.presenting main :is\([^)]*button[^)]*input[^)]*select[^)]*textarea[^)]*\)[^{]*\{[^}]*display:\s*none\s*!important/, 'commandes du contenu non masquées en présentation');
   assert.match(css, /body\.presenting\s*\{[^}]*--muted:\s*var\(--text\)/, 'texte secondaire non renforcé en présentation');
 });
+
+// Accueil, Équipes et Daily (#113) : Accueil, Équipes, Tableau, Objectifs, Impediments et Météo équipe n'ont plus de couleur, d'espacement ni de rayon en dur.
+// Les sélecteurs d'attribut sur du style en ligne (ex. [style*="#4a5568"]) ne sont pas des valeurs.
+test('Accueil, Équipes, Tableau, Objectifs, Impediments et Météo équipe n’ont aucune couleur, espacement ni rayon en dur', () => {
+  const POSITION = /(?<![-\w])(?:top|right|bottom|left):[^;}]*\b[1-9]\d*px/i;
+  for (const n of ['accueil', 'equipes', 'objectifs-tableau', 'objectifs-impediments', 'tableau-complements', 'tour-de-table', 'resume']) {
+    const css = sansJetons(fs.readFileSync(path.join(WEB, 'css', n + '.css'), 'utf8')).replace(/\[style\*="[^"]*"\]/g, '[style]');
+    assert.doesNotMatch(css, VALEUR_EN_DUR, `${n}.css : couleur, espacement ou rayon en dur`);
+    assert.doesNotMatch(css, POSITION, `${n}.css : décalage en dur`);
+  }
+});
+test('règle morte supprimée : .obj-key (seul .obj-key-lbl est utilisé)', () => {
+  const css = fs.readFileSync(path.join(WEB, 'css', 'objectifs-impediments.css'), 'utf8');
+  assert.doesNotMatch(css, /\.obj-key\s*\{/);
+});
