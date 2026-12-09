@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { chargerFront, plat } = require('./helpers/front');
 
-const f = chargerFront(['socle-base.js', 'suivi.js', 'tendances.js', 'synthese.js', 'bilan.js'])
+const f = chargerFront(['socle-base.js', 'palette.js', 'suivi.js', 'tendances.js', 'synthese.js', 'bilan.js'])
   .expose('sprintStats', 'subjectJourneys', 'mergeRetroSprints', 'ageLabel', 'trShort', 'trNum', 'trReadable', 'trMeasures', 'pageCuts');
 
 const sujet = (id, extra = {}) => ({ id, weather: 'soleil', done: false, ...extra });

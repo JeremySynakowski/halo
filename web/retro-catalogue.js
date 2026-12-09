@@ -13,6 +13,13 @@ function rsFmtThumb(f) {
     : `<span class="rs-pv cols" aria-hidden="true" style="--n:${f.columns.length}">${f.columns.map((c, j) => `<span class="pc-${colors[j]}" title="${esc(c.label)}"><b>${esc(c.label)}</b><i></i><i></i></span>`).join('')}<em>Colonnes</em></span>`;
 }
 
+// Palette de commandes : ouvre l'onglet Atelier de la Rétrospective et lance « Nouvelle séance » dès que le bouton est affiché.
+paletteRegister(() => [{ id: 'retro-new', label: 'Nouvelle séance de rétrospective', group: 'Action', keywords: 'retro atelier animer', run: async () => {
+  S.retroTab = 'atelier'; savePref('retroTab', 'atelier'); S.view = 'retro'; render();
+  for (let i = 0; i < 40; i++) { const b = $('#rsNew'); if (b) return b.click(); await new Promise(r => setTimeout(r, 100)); }
+  toast('Le bouton « Nouvelle séance » n’est pas disponible pour le moment.', true);
+} }]);
+
 // Nouvelle séance : choix de l'atelier dans le catalogue (onglets, aperçu des colonnes, usage récent), avec la suggestion de Halo.
 async function retroNewSession(cur) {
   let tpl, fm, sug = {};

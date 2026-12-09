@@ -71,6 +71,28 @@ Les onglets sont : **Accueil** (tableau de bord et « À faire »), **Équipes**
 - **Rétrospective** prépare la rétrospective d'un sprint (actions de rétrospective, indicateurs, parcours des sujets, impediments, PDF) ; **Historique** montre, par sprint, la vue d'ensemble, les synthèses et la comparaison de photos, et, dans l'onglet **Tendances**, l'évolution de l'équipe sur les derniers sprints. Chacun a son sélecteur de sprint.
   - Le **sélecteur de sprint** de la rétrospective liste les sprints de l'équipe dans Jira, y compris ceux **sans photo du jour**. Pour ces derniers, il n'y a pas de météo, mais la rétrospective affiche ce que Jira a permis d'enregistrer (tickets terminés ou non, points, vélocité, objectif du sprint) ainsi que les actions et impediments. Si les tickets d'un sprint n'ont jamais été chargés, choisissez ce sprint dans les Paramètres pour le synchroniser.
 
+### Palette de commandes et raccourcis clavier
+
+**Ctrl + K** (⌘ + K sur Mac) ouvre la palette de commandes : tapez quelques lettres, choisissez avec **↑ ↓**, validez avec **Entrée**, fermez avec **Échap**. Elle sert à :
+
+- aller à un écran (Accueil, Daily et ses sous-onglets, Rétrospective, Historique, Paramètres) ;
+- **changer d'équipe** (« Changer d'équipe : … ») ;
+- **trouver un sujet** par sa clé Jira ou son titre : sa fiche s'ouvre sur le tableau ;
+- lancer **Prendre la photo du jour** ou **Nouvelle séance de rétrospective**, synchroniser avec Jira, changer de thème.
+
+| Raccourci | Effet |
+|---|---|
+| `Ctrl + K` | Ouvre (ou ferme) la palette de commandes |
+| `?` | Affiche l'aide des raccourcis |
+| `g` puis `a` | Accueil |
+| `g` puis `d` | Daily |
+| `g` puis `r` | Rétrospective |
+| `g` puis `h` | Historique |
+| `g` puis `p` | Paramètres |
+| `g` puis `e` | Équipes (si le client a plusieurs équipes) |
+
+Les raccourcis à une touche ne se déclenchent jamais pendant une saisie dans un champ, ni quand une fenêtre est ouverte ; `Ctrl + K` reste disponible, y compris dans un champ. Les commandes portent sur les données déjà synchronisées de l'équipe active, pas sur celles de Jira non importées.
+
 ### Vue d'ensemble des équipes
 
 Quand le client affiché a **au moins deux équipes**, l'onglet **Équipes** montre une carte par équipe, celle affichée en premier :

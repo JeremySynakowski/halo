@@ -169,4 +169,23 @@ async function quitApp() {
   if (logo) $('#app h1').prepend(logo);
 }
 
+// ---------- Palette de commandes : navigation et actions générales (voir palette.js) ----------
+function goView(v) { S.view = v; render(); }
+paletteRegister(() => {
+  const a = active(), c = a.client, G = 'Aller à';
+  return [
+    { id: 'go-home', label: 'Accueil', group: G, keys: 'g a', run: () => goView('home') },
+    ...((c.teams || []).length > 1 ? [{ id: 'go-teams', label: 'Équipes (vue d’ensemble)', group: G, keys: 'g e', run: () => goView('teams') }] : []),
+    { id: 'go-daily', label: 'Daily', group: G, keys: 'g d', keywords: 'tableau sujets', run: () => goView(S.lastDaily) },
+    ...DAILY_VIEWS.map(v => ({ id: 'go-' + v.k, label: 'Daily : ' + v.label, group: G, run: () => goView(v.k) })),
+    { id: 'go-retro', label: 'Rétrospective', group: G, keys: 'g r', keywords: 'retro bilan atelier', run: () => goView('retro') },
+    { id: 'go-history', label: 'Historique', group: G, keys: 'g h', keywords: 'sprints tendances', run: () => goView('history') },
+    { id: 'go-trends', label: 'Historique : Tendances', group: G, run: () => { S.histTab = 'trends'; savePref('histTab', 'trends'); goView('history'); } },
+    { id: 'go-settings', label: 'Paramètres', group: G, keys: 'g p', keywords: 'membres sauvegardes jira', run: () => goView('settings') },
+    { id: 'sync', label: 'Synchroniser avec Jira', group: 'Action', keywords: 'rafraichir actualiser', run: () => doSync(false) },
+    { id: 'theme', label: 'Changer de thème (clair, sombre, auto)', group: 'Action', run: () => $('#themeBtn').click() },
+    { id: 'about', label: 'À propos de Halo', group: 'Action', keywords: 'version', run: aboutModal },
+  ];
+});
+paletteInit();
 boot().catch(e => toast(e.message, true));

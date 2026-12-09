@@ -4,6 +4,8 @@
 // Utilise le socle (esc, modal, ico…) et app.js (S, api, active, load, render…) au moment des appels, jamais au chargement.
 
 // ---------- Photo du jour et synthèse ----------
+paletteRegister(() => [{ id: 'photo', label: 'Prendre la photo du jour', group: 'Action', keywords: 'photo daily synthese', run: () => { S.view = DAILY_VIEWS.some(v => v.k === S.view) ? S.view : S.lastDaily; render(); return takePhoto(); } }]);
+
 async function takePhoto() {
   const a = active();
   const missing = a.members.filter(m => m.active && !a.daily.absent?.[m.id] && !a.daily.personal?.[m.id]);
