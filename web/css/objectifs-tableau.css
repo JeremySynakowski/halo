@@ -10,7 +10,7 @@
 .miss-btn { border-color: var(--danger); color: var(--danger); }
 table.objectives tr.missed td { background: color-mix(in srgb, var(--danger) 8%, var(--panel)); }
 .chip.dl-sprint { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); color: var(--accent); font-weight: 600; }
-.chip.dl-retro { background: color-mix(in srgb, var(--brouillard) 22%, var(--panel)); color: var(--brouillard); font-weight: 600; }
+.chip.dl-retro { background: color-mix(in srgb, var(--brouillard) 22%, var(--panel)); color: color-mix(in srgb, var(--brouillard) 55%, var(--text)); font-weight: 600; }
 .chip.dl-objectif { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .chip.dl-epic { background: color-mix(in srgb, var(--note) 15%, var(--panel)); color: inherit; }
 .chip.dl-jira { background: var(--danger-soft); color: var(--danger); font-weight: 600; }

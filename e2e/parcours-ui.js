@@ -17,6 +17,7 @@ const weekend = [0, 6].includes(new Date().getDay());
 const headless = !process.env.HALO_E2E_SHOW;
 
 const { launch: lancer } = require('./navigateur');
+const { verifierThemes } = require('./themes');
 const launch = () => lancer(headless);
 
 const results = [];
@@ -225,6 +226,25 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.click('.overlay [data-ok]');
       await toast(/Sauvegarde restaurée/);
       await page.locator('#svList li', { hasText: 'avant une restauration' }).first().waitFor();
+    });
+
+    await step('thèmes clair et sombre : chaque écran principal est capturé, sans zone claire ni texte illisible en sombre', async () => {
+      const ouvrirDaily = vue => async () => { await nav('Daily'); await page.locator('nav.subtabs button', { hasText: vue }).click(); await page.waitForTimeout(300); };
+      const ecrans = [
+        { nom: 'accueil', ouvrir: async () => { await nav('Accueil'); await page.waitForTimeout(300); } },
+        { nom: 'daily-tableau', ouvrir: ouvrirDaily('Tableau') },
+        { nom: 'daily-objectifs', ouvrir: ouvrirDaily('Objectifs') },
+        { nom: 'daily-impediments', ouvrir: ouvrirDaily('Impediments') },
+        { nom: 'daily-meteo-equipe', ouvrir: ouvrirDaily('Météo équipe') },
+        { nom: 'retrospective', ouvrir: async () => { await nav('Rétrospective'); await page.waitForTimeout(500); } },
+        { nom: 'historique', ouvrir: async () => { await nav('Historique'); await page.locator('nav.subtabs button', { hasText: 'Par sprint' }).click(); await page.waitForTimeout(300); } },
+        { nom: 'tendances', ouvrir: async () => { await nav('Historique'); await page.locator('nav.subtabs button', { hasText: 'Tendances' }).click(); await page.waitForTimeout(300); } },
+        { nom: 'parametres', ouvrir: async () => { await nav('Paramètres'); await page.locator('#svCard').waitFor(); } },
+        { nom: 'a-propos', ouvrir: async () => { await page.keyboard.press('Control+k'); await page.keyboard.type('propos'); await page.keyboard.press('Enter'); await page.locator('.modal').waitFor(); }, fermer: async () => { await page.keyboard.press('Escape'); } },
+      ];
+      const dossier = process.env.HALO_E2E_CAPTURES || path.join(os.tmpdir(), 'halo-e2e-themes');
+      const fautes = await verifierThemes(page, ecrans, dossier);
+      if (fautes.length) throw new Error(fautes.slice(0, 12).join('\n    ') + `\n    captures : ${dossier}`);
     });
 
     await step('Rétrospective et Historique s\'ouvrent sans erreur', async () => {

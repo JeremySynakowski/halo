@@ -4,7 +4,7 @@
 .timeline table { border-collapse: collapse; }
 .timeline th, .timeline td { padding: var(--sp-1-5) var(--sp-2); border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
 .timeline td:first-child, .timeline th:first-child { text-align: left; white-space: normal; min-width: 220px; }
-.timeline .empty { color: var(--line); }
+.timeline .empty { color: var(--muted); }
 .timeline tr.epic td { text-align: left; background: var(--note-soft); border-top: 2px solid var(--note); padding: var(--sp-1-5) var(--sp-2); cursor: pointer; color: var(--text); }
 .timeline tr.epic.none td { background: var(--panel2); border-top-color: var(--line-strong); }
 .timeline tr.in-epic td:first-child { box-shadow: inset 3px 0 0 var(--note); }
