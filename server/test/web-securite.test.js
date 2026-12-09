@@ -9,7 +9,8 @@ const { startHalo } = require('./helpers/halo-process');
 const { SECURITY } = require('../participants');
 
 const WEB = path.resolve(__dirname, '..', '..', 'web');
-const sources = () => [...fs.readdirSync(WEB).filter(f => f.endsWith('.js')).map(f => path.join(WEB, f)), path.join(WEB, 'participant', 'participant.js')];
+const sources = () => [...fs.readdirSync(WEB).filter(f => f.endsWith('.js')).map(f => path.join(WEB, f)), path.join(WEB, 'participant', 'participant.js'),
+  ...fs.readdirSync(path.join(WEB, 'partage')).filter(f => f.endsWith('.js')).map(f => path.join(WEB, 'partage', f))];
 
 test('l’interface est servie avec une CSP qui interdit tout script hors des fichiers de web/', async () => {
   const halo = await startHalo();

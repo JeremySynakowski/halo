@@ -10,8 +10,6 @@ const COLORS = { yellow: '#e0b100', pink: '#d6336c', blue: '#3b82f6', green: '#2
 
 const app = document.getElementById('app');
 const live = document.getElementById('live');   // annonce discrète du changement d'étape aux lecteurs d'écran
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const br = v => esc(v).replace(/\n/g, '<br>');
 const store = {
   get() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } },
   set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* stockage indisponible */ } },
@@ -155,9 +153,8 @@ function answers(map, fmt) {
 function notesHTML(s, st) {
   const cols = s.columns && s.columns.length ? s.columns : [{ id: '', label: 'Post-its', emoji: '', color: '' }];
   const cls = c => 'pc-' + (c.color || 'yellow');
-  const tilt = n => (parseInt(String(n.id).slice(0, 2), 16) % 5 - 2) * 0.45;
   // Un post-it non révélé (le sien comme celui des autres) est masqué : seul le sien peut être retiré.
-  const card = n => `<div class="note" style="--tilt:${tilt(n)}deg">${n.hidden ? '<div class="note-text hid">🔒 Post-it d’un collègue, caché</div>' : `<div class="note-text">${br(n.text)}</div>`}${tools(s, n)}</div>`;
+  const card = n => postitHTML({ id: n.id, text: n.text, hidden: n.hidden, hiddenText: '🔒 Post-it d’un collègue, caché', cls: 'note', foot: tools(s, n) });
   let html = `<div class="card"><h2>${esc(st.title)}</h2>${st.text ? `<p class="muted">${br(st.text)}</p>` : ''}`;
   if (!s.revealed) html += `<p class="muted small">${s.notes.length} post-it${s.notes.length > 1 ? 's' : ''} · ${st.kind === 'vote' ? 'le vote commencera quand le Scrum Master aura révélé les post-its.' : 'les autres ne les voient pas avant que le Scrum Master les révèle.'}</p>`;
   else if (s.voteOpen) html += `<p><strong>Vote ouvert.</strong> Il vous reste ${s.votesLeft} voix.</p>`;

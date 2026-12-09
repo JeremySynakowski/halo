@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const EXEMPTS = ['.thumb', '.synth-wrap', '.sheet', '.synth', '.rs-note', '.rs-gnote', '.note', '.rs-support', '.sp-page', '.sp-block', '.retro-stage', 'svg', 'canvas', 'img', 'input[type=checkbox]', 'input[type=radio]'];
+const EXEMPTS = ['.thumb', '.synth-wrap', '.sheet', '.synth', '.postit', '.rs-note', '.rs-gnote', '.note', '.rs-support', '.sp-page', '.sp-block', '.retro-stage', 'svg', 'canvas', 'img', 'input[type=checkbox]', 'input[type=radio]'];
 
 // Exécuté dans la page : liste les éléments visibles fautifs. « sombre » demande de signaler les fonds clairs.
 function inspecter({ sombre, exempts }) {

@@ -1,4 +1,4 @@
-/* Page des participants à une rétrospective. Autonome : seuls trois fichiers sont servis aux participants. */
+/* Page des participants à une rétrospective. Autonome : seuls ses trois fichiers et le socle partagé (partage/texte.js, postit.js, postit.css) sont servis aux participants. */
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --text: #1b1f27; --muted: #5f6878; --line: #d3d8e0;
   --accent: #3451d1; --accent-soft: #eaeefc; --on-accent: #ffffff; --danger: #c92a2a; --warn-soft: #fff1e0; --ok: #2b7a3d;
@@ -6,9 +6,8 @@
   /* Échelle d'espacements et rayons : mêmes noms et valeurs que web/suite-tokens.css (cette page est autonome, elle ne charge pas ce fichier) */
   --sp-px: 1px; --sp-0: 2px; --sp-0-75: 3px; --sp-1: 4px; --sp-1-5: 6px; --sp-2: 8px; --sp-2-5: 10px; --sp-3: 12px; --sp-3-5: 14px; --sp-4: 16px; --sp-7: 28px;
   --r-sm: 3px; --r-md: 8px; --r-card: 10px; --r-lg: 12px; --r-pill: 999px; --t-lg: 16px;
-  /* Post-its et en-têtes de colonne : papier clair, texte foncé et voiles blancs ou noirs, identiques dans les deux thèmes */
-  --on-note: #1f2937; --on-col-head: #10131a; --paper: #ffffff; --note-default: #fff3a3;
-  --glass: rgba(255,255,255,.6); --glass-strong: rgba(255,255,255,.75); --note-line: rgba(0,0,0,.18); --note-shadow: 2px 4px 8px rgba(0,0,0,.22);
+  /* Post-its : tokens et palette dans partage/postit.css ; ici les voiles et l’encre des en-têtes de colonne */
+  --on-col-head: #10131a; --paper: #ffffff; --glass: rgba(255,255,255,.6);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -44,19 +43,13 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .big button { flex: 1 1 70px; font-size: 1.6rem; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-0); }
 .big button small { font-size: .7rem; }
 .err { background: var(--warn-soft); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2-5) var(--sp-3); margin: var(--sp-2-5) 0; }
-.pc-yellow { --pi: #fff3a3; --pi-head: #f6c945; } .pc-pink { --pi: #ffc9da; --pi-head: #ef6f8e; }
-.pc-blue { --pi: #c4e2ff; --pi-head: #4d9de0; } .pc-green { --pi: #ccf1d5; --pi-head: #4caf7d; }
-.pc-orange { --pi: #ffdcb4; --pi-head: #f28c38; } .pc-purple { --pi: #e0d3fb; --pi-head: #8e6bd8; }
-.pc-red { --pi: #ffcbc7; --pi-head: #e5584f; } .pc-teal { --pi: #bdeee8; --pi-head: #2bb3a3; }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--sp-3); align-items: start; margin-top: var(--sp-2); }
 .col { border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; display: grid; gap: var(--sp-2-5); padding: 0 var(--sp-2-5) var(--sp-2-5); background: var(--panel); }
 .col h3 { margin: 0 calc(-1 * var(--sp-2-5)); padding: var(--sp-2-5) var(--sp-3); color: var(--on-col-head); background: linear-gradient(135deg, var(--pi-head), color-mix(in srgb, var(--pi-head) 70%, var(--paper))); font-size: 1.05rem; display: flex; align-items: center; gap: var(--sp-2); }
 .col h3 .count { margin-left: auto; background: var(--glass); border-radius: var(--r-pill); min-width: 1.7em; text-align: center; font-size: .85rem; padding: var(--sp-px) var(--sp-2); font-weight: 700; }
 .notes { display: grid; gap: var(--sp-2-5); }
-.note { background: var(--pi, var(--note-default)); color: var(--on-note); border-radius: var(--r-sm) var(--r-sm) var(--r-lg) var(--r-sm); padding: var(--sp-2-5) var(--sp-3) var(--sp-2); box-shadow: var(--note-shadow); transform: rotate(var(--tilt, 0deg)); overflow-wrap: anywhere; }
-.note-text.hid { font-style: italic; opacity: .6; }
 .note .tools { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); align-items: center; justify-content: flex-end; }
-.note .tools button { min-height: 36px; background: var(--glass-strong); color: var(--on-note); border-color: var(--note-line); }
+.note .tools button { min-height: 36px; background: var(--note-ctl); color: var(--on-note); border-color: var(--note-line); }
 .add { display: flex; gap: var(--sp-1-5); }
 .add input { flex: 1; min-width: 0; }
 .who { display: flex; gap: var(--sp-1-5); flex-wrap: wrap; margin-top: var(--sp-2); }

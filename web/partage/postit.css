@@ -1,0 +1,20 @@
+/* Post-it partagé (voir partage/postit.js) : animation de rétro, page participant et PDF des supports. Chargé par web/index.html et par la page participant.
+   Autonome : ses jetons sont définis ici, et il n'utilise que des jetons d'espacement et de rayon présents dans suite-tokens.css comme dans participant.css. */
+:root {
+  /* Papier clair, texte foncé et voiles blancs ou noirs, identiques dans les deux thèmes */
+  --on-note: #1f2937; --note-default: #fff3a3; --note-ctl: rgba(255,255,255,.75); --note-line: rgba(0,0,0,.18);
+  --note-shadow: 2px 4px 8px rgba(0,0,0,.22); --note-shadow-lift: 3px 6px 12px rgba(0,0,0,.28); --note-fold: rgba(0,0,0,.13); --note-win: #f6c945;
+}
+.pc-yellow { --pi: #fff3a3; --pi-head: #f6c945; } .pc-pink { --pi: #ffc9da; --pi-head: #ef6f8e; }
+.pc-blue { --pi: #c4e2ff; --pi-head: #4d9de0; } .pc-green { --pi: #ccf1d5; --pi-head: #4caf7d; }
+.pc-orange { --pi: #ffdcb4; --pi-head: #f28c38; } .pc-purple { --pi: #e0d3fb; --pi-head: #8e6bd8; }
+.pc-red { --pi: #ffcbc7; --pi-head: #e5584f; } .pc-teal { --pi: #bdeee8; --pi-head: #2bb3a3; }
+.postit { position: relative; background: var(--pi, var(--note-default)); color: var(--on-note); border: 0; border-radius: var(--r-sm) var(--r-sm) var(--r-lg) var(--r-sm);
+  padding: var(--sp-2-5) var(--sp-3) var(--sp-2); box-shadow: var(--note-shadow); transform: rotate(var(--tilt, 0deg)); overflow-wrap: anywhere; }
+.postit::after { content: ''; position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; border-radius: 0 0 var(--r-lg) 0; background: linear-gradient(135deg, transparent 50%, var(--note-fold) 50%); pointer-events: none; }
+.postit.is-flat { transform: none; }
+.postit.is-win { outline: var(--sp-1) solid var(--note-win); transform: rotate(0) scale(1.04); }
+.postit-text { overflow-wrap: anywhere; }
+.postit.is-hidden .postit-text { font-style: italic; opacity: .65; }
+.postit-badge { float: right; margin-left: var(--sp-1-5); }
+.postit-meta { display: block; opacity: .7; margin-top: var(--sp-0); }

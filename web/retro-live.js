@@ -126,8 +126,8 @@ function rlBind(st) {
   $$('.rs-note', el).forEach(div => {
     const id = div.dataset.note, n = RS.s.notes.find(x => x.id === id);
     if (!n || !RL.hidden.has(id) || RL.info.revealed[n.stepId]) return;
-    const t = $('.rs-note-text', div);
-    if (t) { t.textContent = '🔒 Post-it caché'; t.classList.add('rl-hidden'); }
+    const t = $('.postit-text', div);
+    if (t) { t.textContent = '🔒 Post-it caché'; div.classList.add('is-hidden'); }
   });
   const coll = rlCollect(st), main = $('.rs-body', el);
   // Check-in et ROTI : qui a déjà répondu, en grand (c'est ce qui décide d'avancer).

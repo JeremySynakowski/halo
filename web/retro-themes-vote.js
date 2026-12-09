@@ -14,15 +14,15 @@ const rsVotesLeft = src => Math.max(0, (src.votes || 3) - RS.s.notes.filter(x =>
 function rsNoteHTML(n, st, win, voteCtx) {   // voteCtx : { closed } quand le post-it est voté, depuis l'étape « Vote » ; la collecte, elle, ne porte aucun vote
   const closed = !!(voteCtx && voteCtx.closed), left = voteCtx ? rsVotesLeft(st) : 0, react = n.reactions || {}, free = st.kind === 'board' && !voteCtx;
   const col = free ? st.columns.find(c => c.id === n.col) || st.columns[0] : null;
-  return `<div class="rs-note${win ? ' win' : ''}${free ? ` rs-bnote pc-${rsColorOf(st, col)}` : ''}" data-note="${esc(n.id)}" style="--tilt:${(parseInt(n.id.slice(0, 2), 16) % 5 - 2) * 0.45}deg${free ? `;left:${n.x ?? 10}%;top:${n.y ?? 10}%` : ''}">${win ? '<span class="rs-best">Le plus voté</span>' : ''}<div class="rs-note-text">${esc(n.text)}</div>
-    <div class="rs-reacts">${Object.entries(react).map(([e, k]) => `<button class="rs-chip${RS.pop === n.id + e ? ' pop' : ''}" data-do="unreact" data-e="${e}" title="Retirer une réaction" aria-label="Retirer une réaction ${e}">${e} ${k}</button>`).join('')}
+  const foot = `<div class="rs-reacts">${Object.entries(react).map(([e, k]) => `<button class="rs-chip${RS.pop === n.id + e ? ' pop' : ''}" data-do="unreact" data-e="${e}" title="Retirer une réaction" aria-label="Retirer une réaction ${e}">${e} ${k}</button>`).join('')}
       <span class="rs-palette">${RS_REACTS.map(e => `<button data-do="react" data-e="${e}" aria-label="Réagir ${e}">${e}</button>`).join('')}</span></div>
     <div class="rs-note-meta">${n.author ? `<span class="small">${esc(n.author)}</span>` : ''}<span class="spacer"></span>
       ${voteCtx ? `<span class="rs-votes">${closed ? '' : `<button class="btn small" data-do="unvote" aria-label="Retirer un vote" ${n.smVotes ? '' : 'disabled'}>−</button>`}<span class="rs-dotsv" role="img" aria-label="${plural(n.votes, 'vote')}" title="${plural(n.votes, 'vote')}">${n.votes ? Array.from({ length: Math.min(n.votes, 10) }, () => '<i></i>').join('') + (n.votes > 10 ? `<small>+${n.votes - 10}</small>` : '') : '<i class="e"></i>'}</span>${closed ? '' : `<button class="btn small" data-do="vote" aria-label="Ajouter un vote" ${left > 0 ? '' : 'disabled'}>+</button>`}</span>` : ''}
       ${st.columns.length > 1 && !voteCtx ? '<button class="btn link small" data-do="move" title="Déplacer dans la colonne suivante" aria-label="Déplacer dans la colonne suivante">⇥</button>' : ''}
-      <button class="btn link small" data-do="del" title="Supprimer le post-it" aria-label="Supprimer le post-it">${ico('x')}</button></div></div>`;
+      <button class="btn link small" data-do="del" title="Supprimer le post-it" aria-label="Supprimer le post-it">${ico('x')}</button></div>`;
+  return postitHTML({ id: n.id, text: n.text, color: free ? rsColorOf(st, col) : '', win, cls: `rs-note${free ? ' rs-bnote' : ''}`, attrs: `data-note="${esc(n.id)}"`,
+    style: free ? `left:${n.x ?? 10}%;top:${n.y ?? 10}%` : '', lead: win ? '<span class="rs-best">Le plus voté</span>' : '', foot });
 }
-
 
 const rsToVoteBtn = st => (rsVoteOf(RS.s.steps, st.id) ? '' : `<button class="btn" id="rsVoteAdd" title="Ajouter une étape pour voter sur ces post-its">${ico('flag')}Passer au vote</button>`);
 

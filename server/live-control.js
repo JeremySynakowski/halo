@@ -8,8 +8,8 @@ const { ParticipantServer } = require('./participants');
 const { startTunnel, lanUrls } = require('./tunnel');
 
 class LiveControl {
-  constructor({ store, webDir, save, tunnel = startTunnel, makeServer = o => new ParticipantServer(o) }) {
-    this.st = store; this.webDir = webDir; this.save = save; this.tunnel = tunnel; this.makeServer = makeServer;
+  constructor({ store, webDir, sharedDir, save, tunnel = startTunnel, makeServer = o => new ParticipantServer(o) }) {
+    this.st = store; this.webDir = webDir; this.sharedDir = sharedDir; this.save = save; this.tunnel = tunnel; this.makeServer = makeServer;
     this.ref = null; this.server = null; this.port = 0; this.tun = null; this.tunnelError = ''; this.lan = false;
   }
 
@@ -85,7 +85,7 @@ class LiveControl {
   // (Ré)ouvre l'écouteur des participants sur l'interface demandée ; remplace l'écouteur précédent s'il y en a un.
   async listen(host) {
     if (this.server) { const old = this.server; this.server = null; await old.stop(); }
-    this.server = this.makeServer({ resolve: () => this.resolve(), save: this.save, webDir: this.webDir, host });
+    this.server = this.makeServer({ resolve: () => this.resolve(), save: this.save, webDir: this.webDir, sharedDir: this.sharedDir, host });
     this.port = await this.server.start();
     this.lan = host !== '127.0.0.1';
   }

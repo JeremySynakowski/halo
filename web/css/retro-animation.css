@@ -43,7 +43,6 @@ body.rs-open { overflow: hidden; }
 .rs-cols { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: var(--sp-4); align-items: start; }
 .rs-col { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-card); padding: var(--sp-3); display: grid; gap: var(--sp-2-5); }
 .rs-notes { display: grid; gap: var(--sp-2); }
-.rs-note-text { overflow-wrap: anywhere; }
 .rs-note-meta { display: flex; align-items: center; gap: var(--sp-1-5); margin-top: var(--sp-1-5); }
 .rs-votes { display: inline-flex; align-items: center; gap: var(--sp-1-5); }
 .rs-add { display: flex; gap: var(--sp-1-5); flex-wrap: wrap; }
@@ -76,21 +75,16 @@ body.rs-open { overflow: hidden; }
 .rs.th-jungle { --rs-accent: #22a06b; --rs-deco: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Ctext x='25' y='70' font-size='42' opacity='.16'%3E🌴%3C/text%3E%3Ctext x='155' y='60' font-size='34' opacity='.16'%3E🦜%3C/text%3E%3Ctext x='60' y='205' font-size='32' opacity='.16'%3E🍃%3C/text%3E%3Ctext x='170' y='200' font-size='34' opacity='.16'%3E🐒%3C/text%3E%3C/svg%3E"); background: linear-gradient(165deg, color-mix(in srgb, #22a06b 20%, var(--bg)), color-mix(in srgb, #84cc16 12%, var(--bg))); }
 
 /* Post-its de couleur, légèrement penchés, avec un coin cornu */
-.pc-yellow { --pi: #fff3a3; --pi-head: #f6c945; } .pc-pink { --pi: #ffc9da; --pi-head: #ef6f8e; }
-.pc-blue { --pi: #c4e2ff; --pi-head: #4d9de0; } .pc-green { --pi: #ccf1d5; --pi-head: #4caf7d; }
-.pc-orange { --pi: #ffdcb4; --pi-head: #f28c38; } .pc-purple { --pi: #e0d3fb; --pi-head: #8e6bd8; }
-.pc-red { --pi: #ffcbc7; --pi-head: #e5584f; } .pc-teal { --pi: #bdeee8; --pi-head: #2bb3a3; }
 .rs-col { border-top: 8px solid var(--pi-head, var(--line)); }
 .rs-col h3 { font-size: 1.3rem; margin: 0; display: flex; align-items: center; gap: var(--sp-2); }
 .rs-col h3 .count { margin-left: auto; background: var(--pi-head); color: #1f2937; border-radius: var(--r-pill); min-width: 1.7em; text-align: center; font-size: .9rem; padding: var(--sp-px) var(--sp-2); font-weight: 700; }
 .rs-emoji { font-size: 1.7rem; }
-.rs-note { position: relative; background: var(--pi, #fff3a3); color: #1f2937; border: 0; border-radius: var(--r-sm) var(--r-sm) var(--r-lg) var(--r-sm); padding: var(--sp-2-5) var(--sp-3) var(--sp-2);
-  box-shadow: 2px 4px 8px rgba(0, 0, 0, .22); transform: rotate(var(--tilt, 0deg)); transition: transform .15s, box-shadow .15s; }
-.rs-note::after { content: ''; position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; border-radius: 0 0 var(--r-lg) 0; background: linear-gradient(135deg, transparent 50%, rgba(0, 0, 0, .13) 50%); pointer-events: none; }
-.rs-note:hover, .rs-note:focus-within { transform: rotate(0) scale(1.02); box-shadow: 3px 6px 12px rgba(0, 0, 0, .28); z-index: 2; }
-.rs-note .btn { background: rgba(255, 255, 255, .75); color: #1f2937; border-color: rgba(0, 0, 0, .18); }
-.rs-note .btn.link { background: none; border: none; color: #1f2937; }
-.rs-note.win { outline: 4px solid #f6c945; transform: rotate(0) scale(1.04); animation: rs-pop .5s ease; }
+/* Le post-it lui-même (forme, couleur, coin cornu, inclinaison) est dans partage/postit.css ; ici seulement ce qui est propre à l’animation */
+.rs-note { transition: transform .15s, box-shadow .15s; }
+.rs-note:hover, .rs-note:focus-within { transform: rotate(0) scale(1.02); box-shadow: var(--note-shadow-lift); z-index: 2; }
+.rs-note .btn { background: var(--note-ctl); color: var(--on-note); border-color: var(--note-line); }
+.rs-note .btn.link { background: none; border: none; color: var(--on-note); }
+.rs-note.is-win { transform: rotate(0) scale(1.04); animation: rs-pop .5s ease; }
 .rs-reacts { display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; margin-top: var(--sp-1-5); }
 .rs-chip { border: 0; border-radius: var(--r-pill); background: rgba(255, 255, 255, .78); padding: var(--sp-px) var(--sp-2); cursor: pointer; font-size: .9rem; color: #1f2937; }
 .rs-palette { display: none; gap: var(--sp-0); }
@@ -142,7 +136,7 @@ body.rs-open { overflow: hidden; }
 .rs-zone { position: absolute; z-index: 1; border: 2px dashed var(--pi-head); border-radius: var(--r-lg); background: rgba(255, 255, 255, .22); pointer-events: none; }
 .rs-zone span { position: absolute; top: 6px; left: 8px; max-width: calc(100% - 16px); padding: var(--sp-1) var(--sp-2-5); border-radius: var(--r-pill); background: var(--pi); color: #1f2937; font-weight: 700; font-size: .85rem; line-height: 1.3; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
 .rs-bnote { position: absolute; width: 17%; min-width: 128px; font-size: .85rem; cursor: grab; touch-action: none; z-index: 2; padding: var(--sp-2) var(--sp-2) var(--sp-1-5); }
-.rs-bnote .rs-note-text { user-select: none; }
+.rs-bnote .postit-text { user-select: none; }
 .rs-bnote.drag { cursor: grabbing; z-index: 10; transform: rotate(0) scale(1.06); box-shadow: 4px 10px 18px rgba(0, 0, 0, .35); }
 .rs-board-add { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; flex: 1; }
 .rs-board-add input[name="text"] { flex: 1; min-width: 180px; }
@@ -187,9 +181,7 @@ body.rs-open { overflow: hidden; }
 .dk-notes section { background: var(--panel); border-top: 8px solid var(--pi-head); border-radius: var(--r-md); padding: var(--sp-2-5); display: grid; gap: var(--sp-2); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
 .dk-notes h4 { margin: 0; font-size: 1.05rem; display: flex; gap: var(--sp-1-5); align-items: center; }
 .dk-notes h4 .count { margin-left: auto; background: var(--pi-head); color: #1f2937; border-radius: var(--r-pill); min-width: 1.6em; text-align: center; font-size: .85rem; padding: 0 var(--sp-2); }
-.dk-pi { background: var(--pi); color: #1f2937; border-radius: var(--r-sm) var(--r-sm) var(--r-card) var(--r-sm); padding: var(--sp-2) var(--sp-2-5); box-shadow: 1px 2px 4px rgba(0, 0, 0, .2); overflow-wrap: anywhere; }
-.dk-pi small { display: block; opacity: .7; margin-top: var(--sp-0); }
-.dk-v { float: right; margin-left: var(--sp-1-5); }
+.dk-notes .postit { padding: var(--sp-2) var(--sp-2-5); }   /* PDF : rembourrage de l’ancien post-it, pour ne pas faire déborder les colonnes chargées du bloc de taille fixe */
 .dk-offscreen { position: fixed; left: 0; top: 0; z-index: 80; width: 960px; height: 540px; }
 .dk-veil { position: fixed; inset: 0; z-index: 90; background: var(--bg); color: var(--text); display: grid; place-items: center; font-size: 1.3rem; }
 
@@ -445,7 +437,6 @@ body.rs-open { overflow: hidden; }
 
 /* Séance ouverte aux participants (retro-live.js) */
 .warn-box { background: var(--warn-soft); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: var(--sp-2-5) var(--sp-3); margin: var(--sp-2-5) 0; }
-.rs-note-text.rl-hidden { font-style: italic; opacity: .65; }
 
 .rs-vel { display: flex; align-items: flex-end; gap: var(--sp-3-5); min-height: 150px; padding-top: var(--sp-2); }
 .rs-vel-col { flex: 1; text-align: center; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--sp-1); }
