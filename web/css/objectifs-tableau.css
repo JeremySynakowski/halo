@@ -1,0 +1,88 @@
+/* Évolution de la météo, objectifs atteints, clés de ticket, tableau des sujets. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
+/* Évolution de la météo d'un objectif : ▲ vert, ▼ rouge, = gris. */
+.evo { font-size: 1.25rem; font-weight: 600; line-height: 1; }
+.evo.up { color: var(--ok); }
+.evo.down { color: var(--danger); }
+.evo.same { color: var(--muted); }
+/* Objectif atteint */
+.ach-chip { display: inline-block; font-size: 12px; font-weight: 600; color: var(--ok); background: var(--ok-soft); border-radius: var(--r-pill); padding: 1px 8px; white-space: nowrap; }
+.miss-chip { display: inline-block; font-size: 12px; font-weight: 600; color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, var(--panel)); border-radius: var(--r-pill); padding: 1px 8px; white-space: nowrap; }
+.miss-btn { border-color: var(--danger); color: var(--danger); }
+table.objectives tr.missed td { background: color-mix(in srgb, var(--danger) 8%, var(--panel)); }
+.chip.dl-sprint { background: color-mix(in srgb, var(--accent) 18%, var(--panel)); color: var(--accent); font-weight: 600; }
+.chip.dl-retro { background: color-mix(in srgb, var(--brouillard) 22%, var(--panel)); color: var(--brouillard); font-weight: 600; }
+.chip.dl-objectif { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.chip.dl-epic { background: color-mix(in srgb, var(--note) 15%, var(--panel)); color: inherit; }
+.chip.dl-jira { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
+.ach-btn { border-color: var(--ok); color: var(--ok); }
+table.objectives tr.achieved td { background: color-mix(in srgb, var(--ok-soft) 55%, var(--panel)); }
+.synthese tr.achieved td { background: #f3faf5; }
+.evo-mini { font-size: 11px; font-weight: 600; margin-left: 2px; vertical-align: top; }
+.evo-mini.up { color: var(--ok); }
+.evo-mini.down { color: var(--danger); }
+.evo-mini.same { color: var(--muted); }
+.timeline tr.sep td { text-align: left; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); background: var(--panel2); }
+table.objectives td { vertical-align: middle; }
+textarea.inline.autogrow { resize: none; overflow: hidden; min-height: 0; }
+textarea.obj-title { font-weight: 600; line-height: 1.4; }
+/* Sujet terminé : titre barré, ligne atténuée. */
+tr.done .stitle { text-decoration: line-through; }
+table.subjects tr.done td { opacity: .6; }
+table.subjects tr.done td.title { opacity: 1; }
+table.subjects tr.done td.title .stitle { opacity: .7; }
+/* Identifiant de ticket coloré par type (mêmes couleurs dans l'outil, la synthèse et la vue d'ensemble). */
+.key { display: inline-block; padding: 1px 8px; border-radius: var(--r-ctl); font-weight: 600; font-size: .85rem; text-decoration: none;
+  color: #fff; background: var(--st-new); border: 1px solid transparent; line-height: 1.5; white-space: nowrap; }
+a.key:hover { filter: brightness(1.1); text-decoration: underline; }
+.key.k-us { background: var(--st-done); }
+.key.k-bug { background: var(--danger); }
+.key.k-enabler { background: var(--ms); }
+.key.k-task { background: var(--accent); }
+.key.k-epic { background: var(--note); }
+.key.k-subtask { background: var(--panel); color: var(--text); border-color: var(--st-new); }
+
+/* Tableau des sujets */
+table.subjects { width: 100%; border-collapse: collapse; }
+table.subjects th, table.subjects td { padding: 13px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.subjects th { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .03em; color: var(--muted); padding: 10px;
+  position: sticky; top: var(--top-h, 0px); z-index: 5; background: var(--bg); border-bottom: 1px solid var(--line-strong); }
+table.subjects tbody tr:last-child td { border-bottom: none; }
+body.presenting table.subjects td { padding: 16px 12px; }
+table.subjects tr.worse td { background: color-mix(in srgb, var(--warn-soft) 45%, var(--panel)); }
+table.subjects tr.group td { background: var(--panel2); font-weight: 600; padding: 8px 10px; }
+table.subjects tr.child td.title { padding-left: 32px; }
+table.subjects tr.child td { padding-top: 9px; padding-bottom: 9px; }
+table.subjects tr.parent { cursor: pointer; }
+table.subjects tr.epic td { background: color-mix(in srgb, var(--note) 12%, var(--panel)); border-top: 2px solid var(--note); padding: 8px; cursor: pointer; }
+table.subjects tr.epic:hover td { background: color-mix(in srgb, var(--note) 20%, var(--panel)); }
+table.subjects tr.in-epic td:first-child { box-shadow: inset 3px 0 0 var(--note); }
+table.subjects tr.epic.none td { background: var(--panel2); border-top-color: var(--line); }
+table.subjects .fold-icon { display: inline-block; width: 1em; color: var(--muted); }
+.chip.epic { background: color-mix(in srgb, var(--note) 15%, var(--panel)); color: inherit; }
+table.subjects tr.parent:hover td { background: var(--panel2); }
+table.subjects .fold { padding: 2px 0; margin-top: 2px; }
+table.subjects tr.group.out td { background: var(--warn-soft); color: var(--warn); border-top: 2px dashed var(--warn); }
+table.subjects tr.out td { background: color-mix(in srgb, var(--warn-soft) 45%, var(--panel)); }
+table.subjects tr.out td:first-child { box-shadow: inset 4px 0 0 var(--warn); }
+table.subjects tr.out .wpicker, table.subjects tr.out .stitle { opacity: .75; }
+.banner.suggest ul { margin: 6px 0 0; padding-left: 18px; }
+.banner.suggest li { margin: 4px 0; }
+.banner.suggest li .btn { margin-left: 6px; }
+.chip.move { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+.chip.out { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.wpicker { display: flex; gap: 2px; }
+.wpicker button {
+  border: 2px solid transparent; background: none; border-radius: var(--r-ctl); font-size: 1.35rem;
+  width: 38px; height: 38px; cursor: pointer; opacity: .35; filter: grayscale(.6);
+}
+.wpicker button:hover { opacity: .8; filter: none; }
+.wpicker button.on { opacity: 1; filter: none; border-color: var(--line); background: var(--panel2); }
+.wlabel { font-size: .78rem; color: var(--muted); }
+input.inline, textarea.inline {
+  width: 100%; border: 1px solid transparent; background: transparent; border-radius: var(--r-ctl); padding: 4px 6px; resize: vertical;
+}
+input.inline:hover, textarea.inline:hover { border-color: var(--line); }
+input.inline:focus, textarea.inline:focus { border-color: var(--accent); background: var(--panel); outline: none; }
+.prev { font-size: .8rem; color: var(--muted); font-style: italic; }
+.title a:not(.key) { font-weight: 600; text-decoration: none; }
+

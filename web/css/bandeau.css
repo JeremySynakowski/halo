@@ -1,0 +1,58 @@
+/* Bandeau d’accueil du Tableau (bandeau.js). Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
+/* ---- Bandeau d'accueil du Tableau (bandeau.js), repris de l'accueil de Prism ---- */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.hero { --hero-b: var(--note); position: relative; overflow: hidden; margin: 4px 0 24px; padding: 26px 30px; border-radius: var(--r-xl); border: 1px solid var(--line); box-shadow: var(--shadow);
+  background: radial-gradient(circle at 92% -20%, color-mix(in srgb, var(--accent) 14%, transparent) 0 120px, transparent 121px),
+    radial-gradient(circle at 78% 130%, color-mix(in srgb, var(--hero-b) 10%, transparent) 0 90px, transparent 91px),
+    linear-gradient(120deg, var(--accent-soft), color-mix(in srgb, var(--hero-b) 8%, var(--panel))); }
+.hero h2 { margin: 0; font-size: var(--t-2xl); font-weight: 600; letter-spacing: -.01em; }
+.hero-day { margin: 6px 0 0; color: var(--muted); font-size: var(--t-lg); }
+.hero.has-photo { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); column-gap: 24px; align-items: start; }
+.hero.has-photo > h2, .hero.has-photo > .hero-day { grid-column: 1 / -1; }
+.hero.has-photo > .todo { grid-column: 1; max-width: none; }
+.hero-photo { grid-column: 2; margin-top: 18px; display: flex; flex-direction: column; gap: var(--sp-2); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 16px; box-shadow: var(--shadow-raise); }
+.hero-photo h3 { margin: 0; font-size: var(--t-lg); font-weight: 600; }
+.hero-photo { align-self: stretch; }
+.hero-photo .thumb { width: 100%; height: auto; flex: 1; min-height: 140px; margin-top: 0; }
+.hero-photo-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+@media (max-width: 900px) { .hero.has-photo { display: block; } .hero-photo { margin-top: 14px; } .hero-photo .thumb { flex: none; height: 240px; } }
+.todo { position: relative; margin-top: 18px; max-width: 860px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 16px 8px; box-shadow: var(--shadow-raise); }
+.todo-head { display: flex; align-items: center; gap: 10px; }
+.todo-head h3 { margin: 0; font-size: var(--t-lg); font-weight: 600; }
+.todo-head h3 .muted { font-weight: 400; }
+.todo-head h3:focus { outline: none; }
+.todo-head h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.todo-head .btn { margin-left: auto; }
+.todo .btn.small { padding: 3px 10px; font-size: var(--t-sm); }
+.todo .btn.quiet { border-color: transparent; background: none; color: var(--muted); }
+.todo .btn.quiet:hover { background: var(--panel2); color: var(--text); }
+.todo .btn.go { color: var(--accent); background: var(--accent-soft); border-color: transparent; font-weight: 600; }
+.todo .btn.go .ico { margin-left: 2px; }
+.todo-list { list-style: none; margin: 6px 0 0; padding: 0; }
+.todo-item { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; min-height: 38px; padding: 3px 0; border-top: 1px solid var(--line); }
+.todo-item input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.todo-txt { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.todo-txt > label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; cursor: pointer; }
+.todo-txt .key { flex: none; margin: 0; }
+.todo-item.done s { color: var(--muted); }
+.todo-when { font-size: var(--t-sm); color: var(--muted); white-space: nowrap; text-align: right; }
+.todo-when.late { color: var(--warn); font-weight: 600; }
+.todo-when .ico { vertical-align: -2px; }
+.todo-acts { display: flex; gap: var(--sp-1); justify-content: flex-end; }
+.todo-foot { display: flex; align-items: flex-start; gap: var(--sp-4); padding: 6px 0 2px; border-top: 1px solid var(--line); font-size: var(--t-sm); }
+.todo-foot > .btn.link { font-weight: 600; padding: 0; }
+.todo-done { flex: 1; min-width: 0; }
+.todo-done summary { cursor: pointer; color: var(--muted); }
+.todo-empty { margin: 4px 0; color: var(--muted); }
+.todo-form { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.todo-form .td-text { flex: 1 1 240px; width: auto; min-width: 0; }
+.todo-form .td-due, .todo-form .td-date { width: 150px; }
+.todo-form .td-key { width: 150px; }
+.todo-form [hidden] { display: none; }
+.todo-mark .todo-ico { display: flex; justify-content: center; color: var(--accent); }
+.todo-mark.done .todo-ico { color: var(--muted); }
+.todo-mark .todo-txt { flex-direction: column; align-items: flex-start; gap: 0; padding: 3px 0; }
+.todo-main { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-sub { max-width: 100%; font-size: var(--t-sm); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 700px) { .hero { padding: 18px 16px; } .todo-item { grid-template-columns: 20px minmax(0, 1fr) auto; } .todo-when { display: none; } }
+

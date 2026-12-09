@@ -1,0 +1,22 @@
+/* Tour de table. Découpé de l’ancien style.css : l’ordre de chargement est celui d’index.html. */
+/* Tour de table */
+.members { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+.member { text-align: center; padding: 18px 10px; cursor: pointer; position: relative; }
+.member:hover { border-color: var(--accent); }
+.member .icon { font-size: 2.6rem; line-height: 1.2; }
+.member .name { font-weight: 600; margin-top: 4px; }
+.member.absent { opacity: .5; }
+.member .help { position: absolute; top: 8px; right: 10px; font-size: 1.2rem; }
+.member .tools { margin-top: 8px; }
+.personal-overlay { position: fixed; inset: 0; background: var(--bg); z-index: 60; display: grid; place-items: center; padding: 20px; }
+.personal-form { width: min(720px, 100%); text-align: center; }
+.personal-form h2 { font-size: 1.8rem; margin-bottom: 20px; }
+.bigweather { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-3); margin-bottom: 18px; }
+.bigweather button {
+  border: 3px solid var(--line); background: var(--panel); border-radius: var(--r-card); padding: 16px 6px; cursor: pointer;
+}
+.bigweather button .i { font-size: 3rem; display: block; }
+.bigweather button .l { font-weight: 600; display: block; margin-top: 4px; }
+.bigweather button .d { font-size: .8rem; color: var(--muted); display: block; margin-top: 2px; }
+.bigweather button.on { border-color: var(--accent); background: var(--accent-soft); }
+
