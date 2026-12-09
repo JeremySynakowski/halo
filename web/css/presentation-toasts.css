@@ -2,7 +2,9 @@
 /* Mode présentation */
 body.presenting .cfg { display: none !important; }
 /* L'échelle (jeton global) agrandit d'un même facteur textes, post-its, tableaux et espacements */
-body.presenting { zoom: var(--echelle-presentation); }
+body.presenting { zoom: var(--echelle-presentation); --muted: var(--text); --line: var(--line-strong); }   /* contraste élevé dans les deux thèmes : texte secondaire au ton du texte */
+/* Épuré (#151) : aucune commande de pilotage dans le contenu (display:none : ni visible ni focalisable). Restent la lecture (dépliage, photo) et la navigation du daily. */
+body.presenting main :is(button, input, select, textarea, summary, form, details.disp):not(.fold):not(.thumb) { display: none !important; }
 body.presenting nav.subtabs { flex-wrap: wrap; row-gap: var(--sp-2); }   /* à 150 %, les actions passent à la ligne plutôt que de déborder */
 body.presenting nav.subtabs > button, body.presenting nav.subtabs .btn { white-space: nowrap; }
 .echelle { display: inline-flex; gap: var(--sp-1); align-items: center; }

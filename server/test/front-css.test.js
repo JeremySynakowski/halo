@@ -78,3 +78,10 @@ test('l’échelle de présentation est un jeton de suite-tokens.css appliqué a
   assert.match(css, /body\.presenting\s*\{[^}]*zoom:\s*var\(--echelle-presentation\)/, 'body.presenting doit être zoomé par le jeton');
   assert.doesNotMatch(css, /body\.presenting\s*\{[^}]*font-size:\s*\d+px/, 'police fixe en présentation : passer par le jeton');
 });
+
+// Mode présentation épuré (#151) : commandes de pilotage masquées (donc non focalisables) et contraste élevé, par jetons.
+test('en présentation, les commandes de pilotage sont masquées et le contraste passe par les jetons', () => {
+  const css = fs.readFileSync(path.join(WEB, 'css', 'presentation-toasts.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.match(css, /body\.presenting main :is\([^)]*button[^)]*input[^)]*select[^)]*textarea[^)]*\)[^{]*\{[^}]*display:\s*none\s*!important/, 'commandes du contenu non masquées en présentation');
+  assert.match(css, /body\.presenting\s*\{[^}]*--muted:\s*var\(--text\)/, 'texte secondaire non renforcé en présentation');
+});
