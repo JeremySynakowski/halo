@@ -137,3 +137,23 @@ test('tableau : tri par météo (orage d’abord, terminés en fin) et filtre m�
     tb.S.showClosed = false;
   }
 });
+
+// ---------- Tableau : suggestions du daily (tableau-suggestions.js) ----------
+const sg = chargerFront(['socle-base.js', 'tableau-filtres.js', 'tableau-suggestions.js'],
+  { S: { state: { today: '2026-12-09' } }, pref: () => '[]' })
+  .expose('stallReason', 'suggestions');
+
+test('suggestions : motif d’alerte d’un ticket signalé ou qui stagne', () => {
+  assert.equal(sg.stallReason({}), '');
+  assert.equal(sg.stallReason({ jiraFlagged: true, stalledDays: 3, jiraStatus: 'En cours' }),
+    'Signalé (drapeau) dans Jira · En « En cours » depuis 3 jour(s) ouvré(s)');
+});
+
+test('suggestions : seuls les tickets actifs qui stagnent, sans alerte ouverte', () => {
+  const a = { subjects: [
+    sj('A', { stalledDays: 2, jiraStatus: 'En cours' }),
+    sj('B', { stalledDays: 2, jiraStatus: 'En cours', alerts: [{ id: 1 }] }),
+    sj('C', { stalledDays: 2, jiraStatus: 'En cours', status: 'termine' }),
+    sj('D')] };
+  assert.deepEqual(plat(sg.suggestions(a)).map(s => s.id), ['A']);
+});
