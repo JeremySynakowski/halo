@@ -41,7 +41,7 @@ function dkNotesHTML(b, sessions) {
   return `<div class="dk-notes" style="--n:${st.columns.length}">${st.columns.map(c => {
     const list = notes.filter(n => n.col === c.id).sort((a, z) => z.votes - a.votes || (a.createdAt < z.createdAt ? -1 : 1));
     return `<section class="pc-${rsColorOf(st, c)}"><h4>${c.emoji ? esc(c.emoji) + ' ' : ''}${esc(c.label)} <span class="count">${list.length}</span></h4>
-      ${list.map(n => `<div class="dk-pi">${esc(n.text)}${st.vote && n.votes ? ` <b class="dk-v">${n.votes} ★</b>` : ''}${rsThemeName(n, s) ? `<small>${esc(rsThemeName(n, s))}</small>` : ''}${n.author ? `<small>${esc(n.author)}</small>` : ''}</div>`).join('')}</section>`;
+      ${list.map(n => postitHTML({ id: n.id, text: n.text, flat: true, badge: st.vote && n.votes ? `${n.votes} ★` : '', meta: [rsThemeName(n, s), n.author] })).join('')}</section>`;
   }).join('')}</div>`;
 }
 

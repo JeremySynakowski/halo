@@ -21,7 +21,10 @@ const DEFAULT_LIMITS = { headersTimeout: 10000, requestTimeout: 15000, inactivit
 const RATE_ANON_MAX = 60;      // requêtes sans identité valide (page, meta, join), par client ; le compteur est propre à chaque client (adresse d'origine), pas partagé
 const RATE_OVERFLOW_MAX = 300; // compteur commun aux clients qui arrivent quand la table est pleine
 const MAX_KEYS = 1000;         // taille maximale de la table des compteurs
-const FILES = { 'index.html': 'text/html; charset=utf-8', 'participant.js': 'text/javascript; charset=utf-8', 'participant.css': 'text/css; charset=utf-8' };
+const JS = 'text/javascript; charset=utf-8', CSS = 'text/css; charset=utf-8';
+// Fichiers servis, par nom : les trois de web/participant/, puis le socle partagé avec l'interface du Scrum Master (web/partage/ : esc, post-it).
+const FILES = { 'index.html': 'text/html; charset=utf-8', 'participant.js': JS, 'participant.css': CSS };
+const SHARED_FILES = { 'texte.js': JS, 'postit.js': JS, 'postit.css': CSS };
 // En-têtes de sécurité de toutes les réponses. Le code de la séance est dans l'URL : pas de Referer. Les `style` en ligne servent à la couleur des post-its.
 const SECURITY = {
   'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -34,8 +37,8 @@ const sha = v => crypto.createHash('sha256').update(String(v)).digest();
 class ParticipantServer {
   // resolve() : { kind: 'retro'|'daily', s, team, code } de la séance ouverte, ou null. save() : enregistre les données après une écriture.
   // host : interface d'écoute. Boucle locale par défaut (le tunnel s'y connecte) ; '0.0.0.0' seulement pour partager l'adresse du réseau local.
-  constructor({ resolve, save, webDir, host = '127.0.0.1', limits = {} }) {
-    this.resolve = resolve; this.save = save; this.webDir = webDir; this.host = host;
+  constructor({ resolve, save, webDir, sharedDir = path.join(webDir, '..', 'partage'), host = '127.0.0.1', limits = {} }) {
+    this.resolve = resolve; this.save = save; this.webDir = webDir; this.sharedDir = sharedDir; this.host = host;
     this.hits = new Map();
     const L = { ...DEFAULT_LIMITS, ...limits };
     this.server = http.createServer({ connectionsCheckingInterval: L.checkIntervalMs }, (req, res) => this.handle(req, res).catch(e => { console.error(e); this.send(res, 500, { error: 'Erreur interne.' }); }));
@@ -102,9 +105,10 @@ class ParticipantServer {
     const rel = m[2], method = req.method;
     if (method === 'GET' && (rel === '' || rel.startsWith('static/'))) {
       const name = rel === '' ? 'index.html' : rel.slice(7);
-      if (!Object.prototype.hasOwnProperty.call(FILES, name)) return this.notFound(res);
-      let data; try { data = fs.readFileSync(path.join(this.webDir, name)); } catch (e) { return this.notFound(res); }
-      res.writeHead(200, { ...SECURITY, 'Content-Type': FILES[name] });
+      const own = Object.prototype.hasOwnProperty.call(FILES, name), shared = !own && Object.prototype.hasOwnProperty.call(SHARED_FILES, name);
+      if (!own && !shared) return this.notFound(res);
+      let data; try { data = fs.readFileSync(path.join(own ? this.webDir : this.sharedDir, name)); } catch (e) { return this.notFound(res); }
+      res.writeHead(200, { ...SECURITY, 'Content-Type': own ? FILES[name] : SHARED_FILES[name] });
       return res.end(data);
     }
     const nid = /^api\/notes\/([^/]+)$/.exec(rel);

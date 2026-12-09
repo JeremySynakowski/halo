@@ -202,3 +202,19 @@ test('daily : saisie sans jeton → 401, météo inconnue → 400', async t => {
   const token = (await h.call('POST', `/p/${h.code}/api/join`, { name: 'Sam' })).json.token;
   assert.equal((await h.call('POST', `/p/${h.code}/api/daily`, { weather: 'tempête' }, token)).status, 400);
 });
+
+// Socle partagé (#150) : la page participant charge web/partage/ (texte, post-it) ; rien d'autre de ce dossier n'est servi.
+test('le socle partagé est servi depuis web/partage/, avec le bon type, et rien d’autre', async t => {
+  const web = path.resolve(__dirname, '..', '..', 'web');
+  const code = 'abc123';
+  const srv = new ParticipantServer({ resolve: () => ({ kind: 'retro', s: {}, team: {}, code }), save: () => {}, webDir: path.join(web, 'participant') });
+  const port = await srv.start();
+  t.after(() => srv.stop());
+  const get = async f => { const r = await fetch(`http://127.0.0.1:${port}/p/${code}/static/${f}`); const text = await r.text(); return { status: r.status, type: r.headers.get('content-type'), text }; };
+  const js = await get('postit.js'), css = await get('postit.css'), txt = await get('texte.js');
+  assert.deepEqual([js.status, css.status, txt.status], [200, 200, 200]);
+  assert.match(js.type, /^text\/javascript/); assert.match(css.type, /^text\/css/);
+  assert.match(js.text, /function postitHTML/); assert.match(txt.text, /function esc/);
+  for (const f of ['../partage/postit.js', 'socle-base.js', '..%2fsocle-base.js', 'postit.js/../../app.js']) assert.equal((await get(f)).status, 404, f);
+  assert.equal((await get('participant.js')).status, 200);
+});

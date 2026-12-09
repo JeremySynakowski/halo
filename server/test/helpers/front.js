@@ -15,7 +15,8 @@ function chargerFront(fichiers, globaux = {}) {
     localStorage: { getItem: () => null, setItem: () => {} },
     ...globaux, // état fourni par app.js (ex. `S`), absent des fichiers chargés
   });
-  for (const f of fichiers) vm.runInContext(fs.readFileSync(path.join(WEB, f), 'utf8'), ctx, { filename: f });
+  // Comme index.html : le texte partagé (esc, br) est chargé avant tout le reste.
+  for (const f of ['partage/texte.js', ...fichiers]) vm.runInContext(fs.readFileSync(path.join(WEB, f), 'utf8'), ctx, { filename: f });
   return {
     expose: (...noms) => vm.runInContext(`({ ${noms.join(', ')} })`, ctx),
   };

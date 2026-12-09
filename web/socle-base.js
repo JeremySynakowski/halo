@@ -67,9 +67,7 @@ const ico = (n, label = '') => `<svg class="ico" viewBox="0 0 16 16" ${label ? `
 // ---------- Utilitaires ----------
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-function esc(v) {
-  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+// `esc` et `br` (échappement HTML) vivent dans partage/texte.js, chargé avant ce fichier.
 function fmtDate(d) { if (!d) return '—'; const [y, m, j] = d.split('-'); return `${j}/${m}/${y}`; }
 function fmtShort(d) { if (!d) return ''; const [, m, j] = d.split('-'); return `${j}/${m}`; }
 function fmtLong(d) {
