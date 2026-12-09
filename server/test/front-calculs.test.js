@@ -157,3 +157,21 @@ test('suggestions : seuls les tickets actifs qui stagnent, sans alerte ouverte',
     sj('D')] };
   assert.deepEqual(plat(sg.suggestions(a)).map(s => s.id), ['A']);
 });
+
+// ---------- Tableau : epics (tableau-epics.js) ----------
+const ep = chargerFront(['socle-base.js', 'tableau-filtres.js', 'tableau-epics.js'], { S: {} })
+  .expose('epicOf', 'scopeText', 'delayText', 'paceText');
+
+test('epics : l’epic d’une sous-tâche est celle de sa story', () => {
+  const story = { jiraKey: 'X-1', jiraEpic: { key: 'E-1' } };
+  const sub = { jiraKey: 'X-2', jiraParent: 'X-1' };
+  assert.equal(ep.epicOf(sub, new Map([['X-1', story], ['X-2', sub]])).key, 'E-1');
+  assert.equal(ep.epicOf({ jiraKey: 'Y' }, new Map()), null);
+});
+
+test('epics : évolution du périmètre et verdict de rythme', () => {
+  assert.equal(ep.scopeText(11, 8), '11 ticket(s) (+3 depuis le début du sprint)');
+  assert.equal(ep.scopeText(5, 5), '5 ticket(s)');
+  assert.equal(ep.paceText({ status: 'ahead' }), 'En avance');
+  assert.equal(ep.delayText(null), '');
+});
