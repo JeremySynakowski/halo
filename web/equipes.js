@@ -84,16 +84,20 @@ function switchTeam(id, view) {
 }
 
 // Sélecteur d'équipe du bandeau : seulement avec au moins deux équipes (masqué en présentation par la classe `cfg`).
-const TEAM_OVERVIEW = '__overview';
+const TEAM_OVERVIEW = '__overview', TEAM_ADD = '__add';
 function teamSwitchHTML(c, a) {
   const teams = c.teams || [];
   if (teams.length < 2) return '';
   const cur = S.view === 'teams' ? TEAM_OVERVIEW : a.teamInfo.id;
   const opt = (v, label) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
-  return `<select class="team-switch cfg" id="teamSwitch" aria-label="Équipe active" title="Changer d’équipe">${teams.map(t => opt(t.id, t.boardName)).join('')}${opt(TEAM_OVERVIEW, 'Vue d’ensemble des équipes…')}</select>`;
+  return `<select class="team-switch cfg" id="teamSwitch" aria-label="Équipe active" title="Changer d’équipe">${teams.map(t => opt(t.id, t.boardName)).join('')}${opt(TEAM_OVERVIEW, 'Vue d’ensemble des équipes…')}${opt(TEAM_ADD, '＋ Ajouter une équipe…')}</select>`;
 }
 function teamSwitchBind() {
   $('#teamSwitch')?.addEventListener('change', e => {
+    if (e.target.value === TEAM_ADD) {   // même choix de board que Paramètres ; le sélecteur revient sur l'affichage courant (annulation comprise)
+      e.target.value = S.view === 'teams' ? TEAM_OVERVIEW : active().teamInfo.id;
+      return chooseBoard(active().client.id);
+    }
     if (e.target.value === TEAM_OVERVIEW) { S.view = 'teams'; return render(); }
     switchTeam(e.target.value, S.view === 'teams' ? 'home' : undefined);
   });
