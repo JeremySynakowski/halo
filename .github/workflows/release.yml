@@ -21,12 +21,21 @@ jobs:
           [ "$GITHUB_REF_NAME" = "$want" ] || { echo "Étiquette $GITHUB_REF_NAME ≠ version du paquet $want" >&2; exit 1; }
       - name: Construire le paquet (télécharge node.exe et vérifie son empreinte SHA-256)
         run: bash scripts/package.sh
-      - name: Publier la release
+      - name: Publier la release (description + Installer / Mettre à jour)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Ajoute .github/release-notes-installation.md après la description, sans la remplacer.
+          # Une release qui contient déjà la section « ## Installer » n'est pas modifiée.
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" dist/Halo.zip --clobber
+            body=$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)
+            if ! grep -q '^## Installer' <<<"$body"; then
+              { printf '%s\n\n' "$body"; cat .github/release-notes-installation.md; } > notes.md
+              gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
+            fi
           else
-            gh release create "$GITHUB_REF_NAME" dist/Halo.zip --title "Halo ${GITHUB_REF_NAME#v}" --generate-notes
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > description.md
+            { cat description.md; printf '\n\n'; cat .github/release-notes-installation.md; } > notes.md
+            gh release create "$GITHUB_REF_NAME" dist/Halo.zip --title "Halo ${GITHUB_REF_NAME#v}" --notes-file notes.md
           fi
