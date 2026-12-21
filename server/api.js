@@ -194,7 +194,7 @@ class App {
 
   // ---------- état ----------
 
-  summarizeTeam(t) { return { id: t.id, boardId: t.boardId, boardName: t.boardName, selectedSprintId: t.selectedSprintId || 0, kanban: KB.clean(t.kanban) }; }
+  summarizeTeam(t) { return { id: t.id, boardId: t.boardId, boardName: t.boardName, name: L.teamName(t), label: L.teamLabel(t), selectedSprintId: t.selectedSprintId || 0, kanban: KB.clean(t.kanban) }; }
 
   summarize(c) {
     return { id: c.id, name: c.name, jiraUrl: c.jiraUrl, email: c.email, tokenHint: c.tokenHint || '', tokenExpiry: c.tokenExpiry || '',

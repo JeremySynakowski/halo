@@ -32,7 +32,7 @@ function overview(t, now = new Date()) {
   const signals = sig.meteo.length + sig.membre.length + sig.objectifJour.length + sig.objectifsEchus.length + (sig.derive ? 1 : 0);
 
   return {
-    id: t.id, name: t.boardName || 'Équipe', lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync || null, lastSyncError: t.lastSyncError || '',
+    id: t.id, name: L.teamName(t), label: L.teamLabel(t), lastSync: L.isZeroTime(t.lastSync) ? null : t.lastSync || null, lastSyncError: t.lastSyncError || '',
     health: {
       photoToday: !!photo, avg: photo && photo.team && photo.team.avg != null ? photo.team.avg : team.avg, responses: team.responses, present: team.present,
       orage: open.filter(s => s.weather === 'orage').length, brouillard: open.filter(s => s.weather === 'brouillard').length,

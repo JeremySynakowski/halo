@@ -7,6 +7,7 @@ Référence appelée depuis `CLAUDE.md`. Toutes les données de Halo vivent dans
 - Le champ `schemaVersion` porte la version du format. **Absent = 0** (installations d'avant le numéro).
 - `MIGRATIONS` (`server/schema.js`) liste les migrations numérotées : la migration N fait passer de N-1 à N. Elles s'appliquent dans l'ordre, seulement celles qui manquent, et **chacune doit pouvoir être rejouée sans effet** (les données venues d'un autre poste ou d'une sauvegarde rejouent toutes les migrations).
 - **Faire évoluer le format** : ajouter `{ version: N+1, up(d) { … } }` à la fin de `MIGRATIONS` ; `SCHEMA_VERSION` suit seul. Un format qui change = au minimum une version mineure (voir `docs/versionnage.md`). `schemaVersion` est propre à chaque poste (il ne se synchronise pas) : si la migration change la forme des données **partagées** entre postes, incrémenter aussi `FILE_VERSION` dans `server/synchro.js`, pour qu'un poste plus ancien refuse le dossier plus récent au lieu de le mélanger.
+- **Version 2** (Halo 2.26) : l'équipe peut porter `label` (étiquette Jira, sans espace, unique dans le client, casse ignorée) et `name` (nom d'affichage ; absent = nom du board `boardName`). Rien n'est réécrit : sans `label`, l'équipe ne filtre pas les tickets. `FILE_VERSION` de la synchro entre postes passe à 2.
 - Avant toute migration qui change la version, `main.js` prend une copie `donnees-…-avant-migration.json` ; le fichier n'est réécrit qu'une fois la migration réussie. Une migration qui échoue laisse le fichier d'origine intact.
 
 ## Validation au chargement

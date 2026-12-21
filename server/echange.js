@@ -17,7 +17,7 @@ class ExchangeError extends Error {}
 
 const clone = v => JSON.parse(JSON.stringify(v));
 const stripSecrets = c => { for (const k of SECRET_KEYS) delete c[k]; return c; };
-const teamName = t => t.boardName || t.name || 'Équipe';
+const { teamName, sameLabel } = require('./logic/base');
 
 // Construit l'export d'un client entier (teamId absent) ou d'une seule de ses équipes.
 function buildExport(clientData, teamId, now = new Date()) {
@@ -26,6 +26,7 @@ function buildExport(clientData, teamId, now = new Date()) {
   if (teamId) {
     const t = (c.teams || []).find(x => x.id === teamId);
     if (!t) throw new ExchangeError('Équipe introuvable.');
+    t.name = teamName(t);   // l'export porte le nom d'affichage
     c.teams = [t];
     c.activeTeam = t.id;
     scope = 'team';
@@ -66,9 +67,17 @@ function plan(data, parsed, mode) {
   const { client } = parsed;
   const existing = data.clients.find(c => c.id === client.id) || null;
   const owner = id => data.clients.find(c => (c.teams || []).some(t => t.id === id));
+  const accepted = [];   // étiquettes déjà retenues plus haut dans ce même import
   const teams = client.teams.map(t => {
-    const base = { id: t.id, name: teamName(t), members: (t.members || []).length, photos: (t.photos || []).filter(p => !p.replaced).length, retros: (t.retroSessions || []).length, supports: (t.retroDecks || []).length };
+    const base = { id: t.id, name: teamName(t), label: t.label || '', members: (t.members || []).length, photos: (t.photos || []).filter(p => !p.replaced).length, retros: (t.retroSessions || []).length, supports: (t.retroDecks || []).length };
     const o = owner(t.id);
+    // Étiquette déjà prise, dans le même client, par une autre équipe : l'importer donnerait deux équipes de même étiquette.
+    // En remplacement, une équipe de l'export qui en remplace une locale libère son étiquette.
+    const replaced = id => mode === 'remplacement' && client.teams.some(x => x.id === id);
+    const taken = t.label && ((existing && (existing.teams || []).find(x => x.id !== t.id && !replaced(x.id) && sameLabel(x.label, t.label)))
+      || accepted.find(x => sameLabel(x.label, t.label)));
+    if (taken && !(o && o.id === client.id && mode !== 'remplacement')) return { ...base, status: 'ignoree', conflict: `étiquette « ${t.label} » déjà utilisée par l'équipe « ${teamName(taken)} » ${taken.fromExport ? 'de cet export' : 'de ce client'}` };
+    if (t.label && !(o && o.id !== client.id)) accepted.push({ label: t.label, name: teamName(t), fromExport: true });
     if (o && o.id !== client.id) return { ...base, status: 'ignoree', conflict: `identifiant déjà utilisé par l'équipe d'un autre client (« ${o.name} »)` };
     if (o) return mode === 'remplacement' ? { ...base, status: 'remplacee', conflict: 'une équipe de même identifiant existe : elle sera remplacée' } : { ...base, status: 'conservee', conflict: 'une équipe de même identifiant existe : elle est conservée' };
     return { ...base, status: 'ajoutee' };

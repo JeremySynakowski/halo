@@ -17,7 +17,7 @@ function exportComplet({ res, query }) {
     teamId = query.get('team') || c.activeTeam;
     const t = (c.teams || []).find(x => x.id === teamId);
     if (!t) throw notFound('Équipe introuvable.');
-    label = `${c.name}-${t.boardName || 'equipe'}`;
+    label = `${c.name}-${t.name || t.boardName || 'equipe'}`;
   }
   const exp = X.buildExport(c, teamId);
   this.json(res, 200, exp, { 'Content-Disposition': `attachment; filename="halo-${scope === 'team' ? 'equipe' : 'client'}-${slug(label)}.json"` });

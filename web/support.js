@@ -128,7 +128,7 @@ function dkStarter(kind, cur, sessions, theme = 'blanc') {
   const pages = [
     pg([{ ...DK_NEW.emoji(), x: 410, y: 80, text: '🔁' }, T({ x: 60, y: 224, w: 840, h: 120, text: `Rétrospective\n${cur.name}`, size: 52 }),
       { ...rule, x: 435, y: 358 },
-      { ...DK_NEW.text(), x: 160, y: 388, w: 640, h: 50, text: `${active().client.name} · ${active().teamInfo.boardName}`, size: 24, align: 'center' }]),
+      { ...DK_NEW.text(), x: 160, y: 388, w: 640, h: 50, text: `${active().client.name} · ${active().teamInfo.name}`, size: 24, align: 'center' }]),
     page('Le sprint en chiffres', DK_NEW.widget('stats')),
     // Équipe Kanban : une page de débit à la place des story points et de la vélocité.
     ...(isKanban() ? [page('Débit de l’équipe', { ...DK_NEW.widget('throughput'), scale: 0.95 }), page('Cycle time', { ...DK_NEW.widget('cycle'), scale: 0.8 })]

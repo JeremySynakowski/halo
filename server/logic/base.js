@@ -18,4 +18,11 @@ const newID = () => crypto.randomBytes(8).toString('hex');
 // objectif de sprint produisent le même identifiant, ce qui évite les doublons à la synchronisation entre postes.
 const stableID = (...parts) => crypto.createHash('sha1').update(parts.join('\u0001')).digest('hex').slice(0, 16);
 
-module.exports = { WEATHERS, validWeather, gravity, score, newID, stableID };
+// Nom d'une équipe : nom d'affichage, sinon nom du board Jira (équipes d'avant l'étiquette).
+const teamName = t => String((t && (t.name || t.boardName)) || '').trim() || 'Équipe';
+// Étiquette Jira de l'équipe ('' = pas de filtre, comportement d'avant).
+const teamLabel = t => String((t && t.label) || '').trim();
+// Même étiquette ? La casse ne compte pas.
+const sameLabel = (a, b) => !!a && !!b && String(a).toLowerCase() === String(b).toLowerCase();
+
+module.exports = { teamName, teamLabel, sameLabel, WEATHERS, validWeather, gravity, score, newID, stableID };

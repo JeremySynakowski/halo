@@ -180,9 +180,24 @@ function addTeam({ params, body }) {
   if (!c) throw notFound('Profil client introuvable.');
   const boardId = Number(body.boardId) || 0;
   if (!boardId) throw bad('Choisissez un board.');
-  let t = c.teams.find(x => x.boardId === boardId);
+  const label = trim(body.label);
+  if (label) {
+    if (/\s/.test(label)) throw bad('L\'étiquette ne doit pas contenir d\'espace (Jira n\'en accepte pas).');
+    if (label.length > 255) throw bad('Étiquette trop longue (255 caractères au plus).');
+    const dup = c.teams.find(x => L.sameLabel(x.label, label));
+    // Même board, même étiquette : la requête est rejouée (double clic, nouvelle tentative), on renvoie l'équipe existante.
+    if (dup && dup.boardId === boardId) {
+      c.activeTeam = dup.id;
+      this.st.d.activeClient = c.id;
+      this.save();
+      return this.summarizeTeam(dup);
+    }
+    if (dup) throw bad(`L'étiquette « ${label} » est déjà utilisée par l'équipe « ${L.teamName(dup)} ».`);
+  } else if (body.label !== undefined && body.label !== null && String(body.label).length) throw bad('L\'étiquette ne doit pas être vide.');
+  const name = trim(body.name).slice(0, 120);
+  let t = label ? null : c.teams.find(x => x.boardId === boardId && !L.teamLabel(x));
   if (!t) {
-    t = { id: L.newID(), boardId, boardName: trim(body.boardName), selectedSprintId: 0, issueTypes: [], sprint: null,
+    t = { id: L.newID(), boardId, boardName: trim(body.boardName), ...(name ? { name } : {}), ...(label ? { label } : {}), selectedSprintId: 0, issueTypes: [], sprint: null,
       lastSync: null, lastSyncError: '', subjects: [], members: [], daily: {}, photos: [] };
     // Board Kanban : suivi par périodes de 2 semaines (réglables dans les Paramètres).
     if (body.boardType === 'kanban') t.kanban = KB.defaults(L.dateStr(new Date()));

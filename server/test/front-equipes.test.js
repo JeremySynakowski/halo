@@ -6,7 +6,7 @@ const { chargerFront } = require('./helpers/front');
 
 const S = { view: 'home' };
 const f = chargerFront(['socle-base.js', 'palette.js', 'equipes.js'], { S }).expose('teamSwitchHTML', 'TEAM_OVERVIEW');
-const equipe = (id, boardName) => ({ id, boardName });
+const equipe = (id, name) => ({ id, name });
 const client = (...t) => ({ teams: t });
 const a = id => ({ teamInfo: { id } });
 

@@ -477,7 +477,7 @@ async function renderHistory(mode = 'history') {
         <a class="btn" href="/api/export.csv">${ico('download')}CSV</a><a class="btn" href="/api/export.json">${ico('download')}JSON</a>
       </div>
       <div class="synth-wrap"><div class="synthese" id="overview" style="width:auto;min-width:900px">
-        <div class="s-head"><div><h1>Vue d'ensemble — ${esc(cur.name)}</h1><div>${esc(a.client.name)} · ${esc(a.teamInfo.boardName)}</div></div><div class="meta">${ps.length} photo(s)</div></div>
+        <div class="s-head"><div><h1>Vue d'ensemble — ${esc(cur.name)}</h1><div>${esc(a.client.name)} · ${esc(a.teamInfo.name)}</div></div><div class="meta">${ps.length} photo(s)</div></div>
         <div class="timeline"><table>
           <thead><tr><th>Sujet</th>${dates.map(d => `<th>${fmtShort(d)}</th>`).join('')}</tr></thead>
           <tbody>

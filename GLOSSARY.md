@@ -8,6 +8,7 @@ Vocabulaire du domaine, en français : une entrée par terme, avec les synonymes
 - **Client** : l'organisation pour laquelle le Scrum Master travaille, avec sa connexion Jira. Créé dans un **profil client**. _À éviter : « compte »._
 - **Profil client** : les réglages d'un client (adresse Jira, jeton d'API, tableau, équipes), créés au premier lancement ou dans Paramètres.
 - **Équipe** : le groupe de personnes d'un sprint ; un client peut en avoir plusieurs (vue d’ensemble par le sélecteur d’équipe du bandeau).
+- **Étiquette d'équipe** : l'étiquette Jira (_label_) qui rattache un ticket à une équipe Halo, quand plusieurs équipes partagent un même board ou un même sprint. Obligatoire à la création d'une équipe, sans espace, unique dans un client (casse ignorée) ; la clé du ticket (BT, DGEF…) n'est qu'un préfixe d'affichage. Une équipe sans étiquette (créée avant) suit tous les tickets de son board. Distincte du **nom d'affichage** de l'équipe, qui remplace le nom du board là où l'équipe est nommée. _À éviter : « tag », « projet » pour désigner l'équipe._
 - **Membre** : une personne de l'équipe, avec son prénom, sa météo personnelle et ses absences.
 - **Participant** : un membre qui rejoint une séance partagée depuis son propre appareil. _À éviter : « invité », « utilisateur »._
 
