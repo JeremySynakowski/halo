@@ -5,12 +5,17 @@
 
 const { JiraError } = require('../../jira');
 
+// Étiquette d'équipe : sans étiquette, tout passe ; avec, seuls les tickets qui la portent (casse ignorée).
+const has = (is, label) => !label || (is.labels || []).some(x => String(x).toLowerCase() === String(label).toLowerCase());
+
 class DoubleJira {
   // data : { user, boards, sprints: [sprint], issues: { idSprint: [ticket] }, points: { idSprint: n }, epics: { clé: progression },
   //          done: [{ key, closedAt }] (boardDone), dueDates: { clé: date }, states: { clé: état }, project }
   constructor(data = {}) {
     this.data = { user: 'Sam Scrum', boards: [], sprints: [], issues: {}, points: {}, epics: {}, dueDates: {}, states: {}, project: 'PAY', ...data };
     this.calls = [];
+    this.queries = [];   // { method, label } : l'étiquette passée à chaque lecture, pour vérifier qu'aucune n'est oubliée
+    this.denyLabel = false;   // simule un champ Étiquettes restreint (Jira répond 400 à la recherche)
     this.created = [];
     this.denyCreate = false;
     this.factory = (url, email, token) => { this.credentials = { url, email, token }; return this; };
@@ -26,12 +31,27 @@ class DoubleJira {
     if (!s) throw new JiraError('Ressource Jira introuvable (404).', 404);
     return s;
   }
-  async sprintIssues(id) { this.calls.push('sprintIssues'); return this.data.issues[id] || []; }
-  async boardIssues() { this.calls.push('boardIssues'); return Object.values(this.data.issues).flat(); }
-  async boardDone() { this.calls.push('boardDone'); return this.data.done || []; }
-  async sprintDonePoints(id) { this.calls.push('sprintDonePoints'); return this.data.points[id] || 0; }
-  async epicProgress(board, key) {
-    this.calls.push('epicProgress');
+  read(method, label) {
+    this.calls.push(method);
+    this.queries.push({ method, label: label || '' });
+    if (label && this.denyLabel) throw new JiraError(`Jira refuse la recherche par étiquette « ${label} » : le champ Étiquettes est peut-être restreint pour ce compte.`, 400);
+  }
+  async sprintIssues(id, signal, label) { this.read('sprintIssues', label); return (this.data.issues[id] || []).filter(is => has(is, label)); }
+  async boardIssues(board, from, to, signal, label) { this.read('boardIssues', label); return Object.values(this.data.issues).flat().filter(is => has(is, label)); }
+  async boardDone(board, from, to, signal, label) { this.read('boardDone', label); return (this.data.done || []).filter(is => has(is, label)); }
+  // Points terminés du sprint : avec une étiquette, calculés sur les tickets du sprint qui la portent (hors sous-tâches) ; sinon valeur donnée.
+  async sprintDonePoints(id, signal, until, label) {
+    this.read('sprintDonePoints', label);
+    if (!label) return this.data.points[id] || 0;
+    return (this.data.issues[id] || []).filter(is => is.done && has(is, label) && !/sous-t|sub-?task/i.test(is.type || '')).reduce((n, is) => n + (is.points || 0), 0);
+  }
+  // Avancement d'une epic : `epics[clé]` tel quel sans étiquette ; avec, calculé sur `epicIssues[clé]` ({ done, labels }).
+  async epicProgress(board, key, signal, label) {
+    this.read('epicProgress', label);
+    if (label && this.data.epicIssues && this.data.epicIssues[key]) {
+      const list = this.data.epicIssues[key].filter(is => has(is, label));
+      return { done: list.filter(is => is.done).length, total: list.length, doneDates: [], pointsLeft: 0, pointsDone: 0, unestimated: 0 };
+    }
     return this.data.epics[key] || { done: 0, total: 0, doneDates: [], pointsLeft: 0, pointsDone: 0, unestimated: 0 };
   }
   async dueDate(key) { this.calls.push('dueDate'); return this.data.dueDates[key] || ''; }

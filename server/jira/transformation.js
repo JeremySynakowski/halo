@@ -42,7 +42,7 @@ const PROGRESS_TYPES = /story|r[ée]cit|histoire|bug|bogue|anomalie|enabler|habi
 
 // changelog (demandé à part) : date du dernier changement de statut ; flagged : drapeau « signalé » du board.
 // epic : lien d'epic des projets classiques (API Agile) ; ailleurs, l'epic est le parent de niveau 1.
-const ISSUE_FIELDS = 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,created,parent,flagged,epic';
+const ISSUE_FIELDS = 'summary,status,assignee,duedate,issuetype,resolutiondate,statuscategorychangedate,created,parent,flagged,epic,labels';
 
 // Le parent est-il une epic ? Niveau 1 de la hiérarchie Jira, ou à défaut nom du type (epic renommée comprise si le niveau est fourni).
 function parentEpic(p) {
@@ -70,6 +70,7 @@ function toIssue(is, pointsField, cats) {
     statusCategory: (f.status && f.status.statusCategory && f.status.statusCategory.key) || '',
     parent: (f.parent && f.parent.key) || '',
     flagged: !!f.flagged,
+    labels: Array.isArray(f.labels) ? f.labels.filter(x => typeof x === 'string') : [],
     epic: parentEpic(f.parent) || (f.epic && f.epic.key ? { key: f.epic.key, summary: f.epic.summary || f.epic.name || '' } : null),
     statusSince: statusSince(is.changelog, f.statuscategorychangedate),
     startedAt: startedAt(is.changelog, cats, f),

@@ -12,10 +12,18 @@ const cat = { todo: { key: 'new', name: 'À faire' }, doing: { key: 'indetermina
 function issue(id, key, type, summary, status, points, assignee, closed) {
   const now = closed || new Date().toISOString();
   return { id: String(id), key, fields: {
-    summary, issuetype: { name: type, subtask: false }, status: { name: cat[status].name, statusCategory: { key: cat[status].key } },
+    labels: ['equipe-test'], summary, issuetype: { name: type, subtask: false }, status: { name: cat[status].name, statusCategory: { key: cat[status].key } },
     assignee: assignee ? { displayName: assignee } : null, customfield_10016: points, statuscategorychangedate: now,
     ...(status === 'done' ? { resolutiondate: now } : {}) },
     changelog: { histories: [] } };
+}
+
+// Filtre « labels = "x" » du JQL reçu (guillemets et barres obliques échappés, casse ignorée) ; sans clause, tout passe.
+function parLabel(list, jql) {
+  const m = /labels = "((?:[^"\\]|\\.)*)"/.exec(jql || '');
+  if (!m) return list;
+  const label = m[1].replace(/\\(.)/g, '$1').toLowerCase();
+  return list.filter(is => ((is.fields || {}).labels || []).some(x => String(x).toLowerCase() === label));
 }
 
 function start(port = 0) {
@@ -35,12 +43,15 @@ function start(port = 0) {
       issue(4, 'PAY-4', 'Story', 'Historique des paiements', 'todo', 8, '')],
     9: [issue(5, 'PAY-0', 'Story', 'Socle de paiement', 'done', 8, 'Bruno Leroy')],
   };
-  const calls = [];
+  const calls = [], jqls = [];   // jqls : requêtes avec filtre d'étiquette reçues
   // Écriture : tickets créés par Halo (hors sprint), corps reçus, refus simulé (403) et projet du board.
-  const extra = [], created = [], ctl = { denyCreate: false, boardName: '', project: 'PAY', extraBoards: [], failBoard: 0, kanban: {} };
+  const extra = [], created = [], ctl = { denyCreate: false, boardName: '', project: 'PAY', extraBoards: [], failBoard: 0, kanban: {}, denyLabelSearch: false };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     calls.push(url.pathname);
+    // Recherche par étiquette refusée (champ restreint) : Jira répond 400 dès que le JQL cite « labels ».
+    if (ctl.denyLabelSearch && /labels\s*=/.test(url.searchParams.get('jql') || '')) return (res.writeHead(400, { 'Content-Type': 'application/json' }), res.end(JSON.stringify({ errorMessages: ["Field 'labels' does not exist or you do not have permission to view it."] })));
+    if (/labels\s*=/.test(url.searchParams.get('jql') || '')) jqls.push(url.searchParams.get('jql'));
     const send = (code, v) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(v)); };
     const p = url.pathname;
     let m;
@@ -69,7 +80,7 @@ function start(port = 0) {
     if ((m = /^\/rest\/agile\/1\.0\/board\/(\d+)\/sprint$/.exec(p)) && ctl.kanban[m[1]]) return send(400, { errorMessages: ['The board does not support sprints'] });
     if ((m = /^\/rest\/agile\/1\.0\/board\/(\d+)\/issue$/.exec(p)) && ctl.kanban[m[1]] && /statusCategory/.test(url.searchParams.get('jql') || '')) {
       calls.push('jql:' + url.searchParams.get('jql'));
-      return send(200, { total: ctl.kanban[m[1]].length, issues: ctl.kanban[m[1]] });
+      { const list = parLabel(ctl.kanban[m[1]], url.searchParams.get('jql')); return send(200, { total: list.length, issues: list }); }
     }
     if ((m = /^\/rest\/agile\/1\.0\/board\/\d+\/sprint$/.exec(p))) {
       const states = (url.searchParams.get('state') || '').split(',');
@@ -80,14 +91,14 @@ function start(port = 0) {
       return s ? send(200, s) : send(404, {});
     }
     if ((m = /^\/rest\/agile\/1\.0\/sprint\/(\d+)\/issue$/.exec(p))) {
-      const list = issues[m[1]] || [];
+      const list = parLabel(issues[m[1]] || [], url.searchParams.get('jql'));
       return send(200, { total: list.length, issues: list });
     }
     if (/^\/rest\/agile\/1\.0\/board\/\d+\/issue$/.test(p)) return send(200, { total: 0, issues: [] });
     send(404, { error: p });
   });
   return new Promise(resolve => server.listen(port, '127.0.0.1', () => resolve({
-    url: `http://127.0.0.1:${server.address().port}`, calls, created, ctl, sprints, issues,
+    url: `http://127.0.0.1:${server.address().port}`, calls, jqls, created, ctl, sprints, issues,
     // Passe un ticket (de Halo ou du sprint) dans l'état voulu : 'todo', 'doing' ou 'done'.
     setStatus: (key, status) => { const is = [...Object.values(issues).flat(), ...extra].find(x => x.key === key); is.fields.status = { name: cat[status].name, statusCategory: { key: cat[status].key } }; },
     issue,
