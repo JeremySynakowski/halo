@@ -36,7 +36,7 @@ test('étiquette refusée si elle contient un espace, trop longue ou déjà pris
   await assert.rejects(post({ label: '   ' }), /vide|Étiquette|étiquette/);
   await assert.rejects(post({ label: 'x'.repeat(256) }), /trop longue/);
   await post({ label: 'Alpha', name: 'Alpha' });
-  await assert.rejects(post({ label: 'ALPHA' }), /déjà utilisée par l'équipe « Alpha »/);
+  await assert.rejects(api('POST', `/clients/${c.id}/teams`, { boardId: 2, boardName: 'Autre', label: 'ALPHA' }), /déjà utilisée par l'équipe « Alpha »/);
   await post({ label: 'beta' });
   assert.equal((await api('GET', '/teams/overview')).teams.length, 2, 'rien n\'a été créé par les refus');
 });
@@ -109,4 +109,29 @@ test('synchro entre postes : étiquette et nom comptent dans la signature de pro
   assert.deepEqual(diffSummary(a, b), ['1 profil client']);
   const c = base(); c.clients[0].teams[0].name = 'Autre nom';
   assert.deepEqual(diffSummary(a, c), ['1 profil client']);
+});
+
+test('création rejouée (double clic) : même board et même étiquette renvoient l\'équipe existante', async t => {
+  const { api, c } = await monde(t);
+  const a = await api('POST', `/clients/${c.id}/teams`, { boardId: 1, boardName: 'B', label: 'alpha' });
+  const b = await api('POST', `/clients/${c.id}/teams`, { boardId: 1, boardName: 'B', label: 'Alpha' });
+  assert.equal(a.id, b.id);
+  assert.equal((await api('GET', '/teams/overview')).teams.length, 1);
+});
+
+test('import : deux équipes de l\'export avec la même étiquette ; en remplacement, l\'équipe remplacée libère la sienne', () => {
+  const exp = ts => X.parseExport(JSON.stringify({ format: 'halo-export', exportVersion: 1, schemaVersion: 2, scope: 'client', exportedAt: '2026-12-01T00:00:00Z',
+    client: { id: 'c1', name: 'Client', teams: ts, activeTeam: ts[0].id } }));
+  const dst = donnees();
+  const doublons = exp([eq('t5', { label: 'gamma' }), eq('t6', { label: 'GAMMA', name: 'Copie' })]);
+  const p = X.plan(dst, doublons, 'fusion');
+  assert.deepEqual(p.teams.map(x => x.status), ['ajoutee', 'ignoree']);
+  assert.match(p.teams[1].conflict, /de cet export/);
+  // t1 existe avec l'étiquette « alpha » : l'export la remplace en gardant la même étiquette, sans conflit avec elle-même.
+  const remplace = exp([eq('t1', { label: 'alpha', name: 'Alpha v2' })]);
+  assert.equal(X.plan(dst, remplace, 'remplacement').teams[0].status, 'remplacee');
+  // Une équipe de l'export reprend l'étiquette d'une équipe locale que le même export remplace par une autre étiquette.
+  const echange = exp([eq('t1', { label: 'delta' }), eq('t3', { label: 'alpha' })]);
+  assert.deepEqual(X.plan(dst, echange, 'remplacement').teams.map(x => x.status), ['remplacee', 'ajoutee']);
+  assert.deepEqual(X.plan(dst, echange, 'fusion').teams.map(x => x.status), ['conservee', 'ignoree']);
 });

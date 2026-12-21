@@ -185,6 +185,13 @@ function addTeam({ params, body }) {
     if (/\s/.test(label)) throw bad('L\'étiquette ne doit pas contenir d\'espace (Jira n\'en accepte pas).');
     if (label.length > 255) throw bad('Étiquette trop longue (255 caractères au plus).');
     const dup = c.teams.find(x => L.sameLabel(x.label, label));
+    // Même board, même étiquette : la requête est rejouée (double clic, nouvelle tentative), on renvoie l'équipe existante.
+    if (dup && dup.boardId === boardId) {
+      c.activeTeam = dup.id;
+      this.st.d.activeClient = c.id;
+      this.save();
+      return this.summarizeTeam(dup);
+    }
     if (dup) throw bad(`L'étiquette « ${label} » est déjà utilisée par l'équipe « ${L.teamName(dup)} ».`);
   } else if (body.label !== undefined && body.label !== null && String(body.label).length) throw bad('L\'étiquette ne doit pas être vide.');
   const name = trim(body.name).slice(0, 120);
