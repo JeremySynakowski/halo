@@ -144,6 +144,7 @@ function renderHome() {
   $('#main').innerHTML = `
     ${bandeauHTML(a)}
     ${(a.warnings || []).map(w => `<div class="banner cfg">⚠️ ${esc(w)}</div>`).join('')}
+    ${anomalyBannersHTML(a.teamInfo.anomalies)}
     <div class="home-grid">${homeAlertCard(a, today)}${homeSinceCard(a, today)}${homeImpedimentsCard(a)}${homeDeadlinesCard(a, today)}${homeTrendCard(a, today)}</div>`;
   bdBind(a);
   bdPhoto(a);

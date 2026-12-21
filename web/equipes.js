@@ -7,6 +7,21 @@
 const EQ_AT = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
 const eqPlural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
+// Anomalies d'étiquettes d'une équipe (voir server/logic/etiquettes.js) : tickets sans étiquette d'équipe connue, tickets à deux étiquettes.
+// Le compte « sans étiquette » inclut les équipes du client pas encore créées dans Halo : le message le dit pour ne pas induire en erreur.
+function anomalyBannersHTML(an) {
+  if (!an) return '';
+  const out = [];
+  if (an.untagged) out.push(`<div class="banner cfg" id="anomUntagged">⚠️ ${eqPlural(an.untagged, 'ticket du sprint n’a', 'tickets du sprint n’ont')} aucune étiquette d’équipe connue : ${an.untagged > 1 ? 'ils sont ignorés' : 'il est ignoré'} par Halo. Ce compte inclut les tickets des équipes du client pas encore créées dans Halo ; sinon, corrigez l’étiquette dans Jira.</div>`);
+  if (an.doubles.length) out.push(`<div class="banner cfg" id="anomDoubles">⚠️ ${eqPlural(an.doubles.length, 'ticket porte', 'tickets portent')} deux étiquettes d’équipe (affiché${an.doubles.length > 1 ? 's' : ''} dans les deux équipes) : <b>${an.doubles.map(esc).join(', ')}</b>. À corriger dans Jira.</div>`);
+  return out.join('');
+}
+
+function anomalyChipsHTML(an) {
+  if (!an || (!an.untagged && !an.doubles.length)) return '';
+  return `<div class="small eq-anom" style="margin-top:4px">${an.untagged ? `<div class="eq-warn">${ico('warn')}${eqPlural(an.untagged, 'ticket sans étiquette d’équipe connue', 'tickets sans étiquette d’équipe connue')}</div>` : ''}${an.doubles.length ? `<div class="eq-warn">${ico('warn')}${eqPlural(an.doubles.length, 'ticket à deux étiquettes', 'tickets à deux étiquettes')} : ${an.doubles.map(esc).join(', ')}</div>` : ''}</div>`;
+}
+
 function eqCardHTML(x) {
   const h = x.health, sp = x.sprint, su = x.suivi, sg = x.signals;
   const meteo = h.avg != null ? `<span class="eq-big">${W[avgWeather(h.avg)].i} ${fmtAvg(h.avg)}<span class="muted small"> / 4</span></span>`
@@ -28,7 +43,7 @@ function eqCardHTML(x) {
     <section><h3>Aujourd’hui</h3>
       <div class="eq-line">${h.photoToday ? `<span class="chip done">${ico('check')}Photo prise</span>` : '<span class="chip">Photo à prendre</span>'} ${meteo}</div>
       <div class="muted small">${h.present ? `${h.responses} météo${h.responses > 1 ? 's' : ''} sur ${h.present} présent${h.present > 1 ? 's' : ''}` : 'Aucun membre présent'}${bad ? ` · ${bad}` : ''}</div></section>
-    <section><h3>${sp && sp.kanban ? 'Kanban' : 'Sprint'}</h3>${sprintHTML}</section>
+    <section><h3>${sp && sp.kanban ? 'Kanban' : 'Sprint'}</h3>${sprintHTML}${anomalyChipsHTML(x.anomalies)}</section>
     <section><h3>Suivi</h3>${suivi.length ? `<div class="small">${suivi.join('<br>')}</div>` : '<p class="muted small">Rien d’ouvert.</p>'}
       ${sg.count ? `<div class="small" style="margin-top:4px">${ico('bell')} ${eqPlural(sg.count, 'signal faible', 'signaux faibles')} dans « À faire »</div>` : ''}</section>
     <p class="muted small eq-sync">${x.lastSyncError ? `<span class="eq-warn">${ico('warn')}${esc(x.lastSyncError)}</span>` : x.lastSync ? `Jira lu le ${esc(EQ_AT(x.lastSync))}` : 'Jamais synchronisée avec Jira'}</p>

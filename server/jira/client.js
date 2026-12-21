@@ -257,6 +257,27 @@ class JiraClient extends JiraHttp {
     return out;
   }
 
+  // Étiquettes seules (ni historique ni sous-tâches), pour signaler les tickets qui échappent aux équipes. `scope` : { sprint } pour un
+  // sprint, { board, from } pour un board Kanban (tickets non terminés ou mis à jour depuis `from`). Renvoie [{ key, labels }].
+  async labelSurvey(scope, signal) {
+    const path = scope.sprint ? `/rest/agile/1.0/sprint/${scope.sprint}/issue` : `/rest/agile/1.0/board/${scope.board}/issue`;
+    const jql = scope.sprint ? '' : `statusCategory != Done OR updated >= "${scope.from}"`;
+    const out = [];
+    for (let start = 0; start < 5000;) {
+      const q = new URLSearchParams({ fields: 'labels,issuetype', maxResults: '100', startAt: String(start), ...(jql ? { jql } : {}) });
+      const page = await this.get(`${path}?${q}`, signal);
+      const issues = page.issues || [];
+      for (const is of issues) {
+        const f = is.fields || {}, type = f.issuetype || {};
+        if (type.subtask || /sous[- ]?t[âa]che|sub[- ]?task/i.test(type.name || '')) continue;
+        out.push({ key: is.key, labels: Array.isArray(f.labels) ? f.labels.filter(x => typeof x === 'string') : [] });
+      }
+      start += issues.length;
+      if (issues.length === 0 || start >= (page.total || 0)) break;
+    }
+    return out;
+  }
+
   async issuesOf(path, jql, signal) {
     const out = [];
     const pf = await this.pointsField(signal);

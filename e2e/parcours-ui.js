@@ -87,6 +87,27 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       if (keys.sort().join() !== 'PAY-1,PAY-3,PAY-4') throw new Error('sujets affichés : ' + keys);
     });
 
+    await step('anomalies d\'étiquettes : bandeau sur l\'accueil (ticket sans étiquette d\'équipe connue), absent une fois corrigé', async () => {
+      const api = client(halo.url);
+      const orphelin = jira.issue(90, 'PAY-90', 'Story', 'Sans étiquette', 'todo', 1, '');
+      orphelin.fields.labels = [];
+      jira.ctl.orphans = [orphelin];
+      await api('POST', '/sync');
+      await page.reload();
+      await nav('Accueil');
+      const bandeau = page.locator('#anomUntagged');
+      await bandeau.waitFor();
+      await expectText(bandeau, /1 ticket du sprint n.a aucune étiquette d.équipe connue/, 'compte des tickets sans étiquette');
+      await expectText(bandeau, /équipes du client pas encore créées/, 'précision sur les équipes non configurées');
+      jira.ctl.orphans = [];
+      await api('POST', '/sync');
+      await page.reload();
+      await nav('Accueil');
+      await page.locator('.home-grid').waitFor();
+      if (await page.locator('#anomUntagged').count()) throw new Error('le bandeau devrait disparaître une fois le ticket corrigé');
+      await nav('Daily');
+    });
+
     await step('palette de commandes : Ctrl+K ouvre, filtre, valide ; « ? » affiche l\'aide ; rien ne se déclenche dans un champ', async () => {
       await page.keyboard.press('Control+k');
       await page.locator('#palInput').waitFor();

@@ -78,7 +78,8 @@ function ticketRequest(a, ctx = {}) {
   if (a.owner) lines.push(`Responsable : ${a.owner}`);
   if (a.due) lines.push(`Échéance : ${a.due}`);
   lines.push('', 'Ticket créé depuis Halo.');
-  return { summary, description: lines.join('\n'), dueDate: validDate(a.due) ? a.due : '', labels: ['halo', 'retro'] };
+  // L'étiquette de l'équipe suit le ticket : sans elle, il sortirait du suivi de l'équipe à la synchronisation suivante.
+  return { summary, description: lines.join('\n'), dueDate: validDate(a.due) ? a.due : '', labels: ['halo', 'retro', ...(ctx.teamLabel ? [ctx.teamLabel] : [])] };
 }
 
 // Rattache à l'action le ticket qu'on vient de créer.

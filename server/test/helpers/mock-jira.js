@@ -45,7 +45,7 @@ function start(port = 0) {
   };
   const calls = [], jqls = [];   // jqls : requêtes avec filtre d'étiquette reçues
   // Écriture : tickets créés par Halo (hors sprint), corps reçus, refus simulé (403) et projet du board.
-  const extra = [], created = [], ctl = { denyCreate: false, boardName: '', project: 'PAY', extraBoards: [], failBoard: 0, kanban: {}, denyLabelSearch: false };
+  const extra = [], created = [], ctl = { orphans: [], denyCreate: false, boardName: '', project: 'PAY', extraBoards: [], failBoard: 0, kanban: {}, denyLabelSearch: false };
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     calls.push(url.pathname);
@@ -91,7 +91,9 @@ function start(port = 0) {
       return s ? send(200, s) : send(404, {});
     }
     if ((m = /^\/rest\/agile\/1\.0\/sprint\/(\d+)\/issue$/.exec(p))) {
-      const list = parLabel(issues[m[1]] || [], url.searchParams.get('jql'));
+      const filtered = /labels\s*=/.test(url.searchParams.get('jql') || '');
+      // Sans filtre d'étiquette (lecture légère des anomalies) : les tickets sans étiquette d'équipe de `ctl.orphans` s'ajoutent à ceux du sprint 10.
+      const list = filtered ? parLabel(issues[m[1]] || [], url.searchParams.get('jql')) : [...(issues[m[1]] || []), ...(m[1] === '10' ? ctl.orphans : [])];
       return send(200, { total: list.length, issues: list });
     }
     if (/^\/rest\/agile\/1\.0\/board\/\d+\/issue$/.test(p)) return send(200, { total: 0, issues: [] });

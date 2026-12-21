@@ -11,4 +11,5 @@ module.exports = {
   ...require('./logic/flux'),
   ...require('./logic/objectifs'),
   ...require('./logic/photo'),
+  ...require('./logic/etiquettes'),
 };
