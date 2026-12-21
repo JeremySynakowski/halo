@@ -79,6 +79,9 @@ async function chooseBoard(clientId) {
   $('.modal', m.el).innerHTML = `<h2>Choisir l'équipe (board Jira)</h2>
     <label class="field"><span>Filtrer</span><input type="text" id="bf" placeholder="Nom du board…"></label>
     <select id="bs" size="10" style="height:auto">${boards.map(b => `<option value="${b.id}">${esc(b.name)} (#${b.id})${b.type === 'kanban' ? ' · Kanban' : ''}</option>`).join('')}</select>
+    <label class="field"><span>Étiquette Jira de l'équipe</span><input type="text" id="blabel" autocomplete="off" required placeholder="ex. equipe-alpha" aria-describedby="blabelHelp"></label>
+    <p class="muted small" id="blabelHelp">Seuls les tickets portant cette étiquette seront suivis. Sans espace ; une même étiquette ne peut servir qu'à une équipe de ce client.</p>
+    <label class="field"><span>Nom de l'équipe (facultatif)</span><input type="text" id="bname" autocomplete="off" placeholder="Par défaut : nom du board"></label>
     <div class="actions"><button class="btn" data-close>Plus tard</button><button class="btn primary" id="bok">Suivre cette équipe</button></div>`;
   $$('[data-close]', m.el).forEach(b => b.addEventListener('click', m.close));
   const sel = $('#bs', m.el);
@@ -91,7 +94,10 @@ async function chooseBoard(clientId) {
   $('#bok', m.el).addEventListener('click', () => run(async () => {
     const b = boards.find(x => String(x.id) === sel.value);
     if (!b) return toast('Choisissez un board.', true);
-    await api('POST', `/clients/${clientId}/teams`, { boardId: b.id, boardName: b.name, boardType: b.type || '' });
+    const label = $('#blabel', m.el).value.trim();
+    if (!label) { $('#blabel', m.el).focus(); return toast('Saisissez l\'étiquette Jira de l\'équipe.', true); }
+    if (/\s/.test(label)) { $('#blabel', m.el).focus(); return toast('L\'étiquette ne doit pas contenir d\'espace.', true); }
+    await api('POST', `/clients/${clientId}/teams`, { boardId: b.id, boardName: b.name, boardType: b.type || '', label, name: $('#bname', m.el).value.trim() });
     m.close();
     S.historySprint = null;
     await load();

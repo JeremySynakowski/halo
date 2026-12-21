@@ -22,7 +22,7 @@ const os = require('node:os');
 const crypto = require('node:crypto');
 
 const FILE_NAME = 'halo-synchro.json';
-const FILE_VERSION = 1;   // format du fichier ; un fichier plus récent n'est ni lu ni écrasé par un Halo plus ancien
+const FILE_VERSION = 2;   // format du fichier ; un fichier plus récent n'est ni lu ni écrasé par un Halo plus ancien
 const CONFLICT_DIR = 'conflits';
 // Journal : un fichier par poste dans ce sous-dossier (chaque poste n'écrit que le sien, tous les lisent : pas de conflit OneDrive).
 const JOURNAL_DIR = 'journal';
@@ -183,7 +183,7 @@ function diffSummary(rawA, rawB) {
     if (canon(x.daily || {}) !== canon(y.daily || {})) add('daily', 1);
   }
   add('tâches', differing(byId((a.todo || {}).items), byId((b.todo || {}).items)));
-  const prof = d => byId(d.clients, c => ({ n: c.name, u: c.jiraUrl, e: c.email, a: !!c.archived, t: (c.teams || []).map(t => [t.id, t.boardId, t.boardName]) }));
+  const prof = d => byId(d.clients, c => ({ n: c.name, u: c.jiraUrl, e: c.email, a: !!c.archived, t: (c.teams || []).map(t => [t.id, t.boardId, t.boardName, t.name || '', t.label || '']) }));
   add('profils', differing(prof(a), prof(b)));
   const reg = d => canon({ s: d.syncMinutes, d: d.stallDays });
   const labels = {

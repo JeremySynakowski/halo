@@ -16,7 +16,7 @@ function renderSettings() {
       <label class="field"><span>Client</span>
         <select id="clientSel">${clients.filter(x => !x.archived || x.id === a.client.id).map(x => `<option value="${x.id}" ${x.id === a.client.id ? 'selected' : ''}>${esc(x.name)}${x.archived ? ' (archivé)' : ''}</option>`).join('')}</select></label>
       <label class="field"><span>Équipe (board Jira)</span>
-        <select id="teamSel">${a.client.teams.map(t => `<option value="${t.id}" ${t.id === a.teamInfo.id ? 'selected' : ''}>${esc(t.boardName)}</option>`).join('')}
+        <select id="teamSel">${a.client.teams.map(t => `<option value="${t.id}" ${t.id === a.teamInfo.id ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}
         <option value="__add">＋ Ajouter une équipe…</option></select></label>
       <label class="field"><span>${kb ? 'Période affichée' : 'Sprint affiché'}</span>
         <select id="sprintSel"><option value="0" ${a.teamInfo.selectedSprintId === 0 ? 'selected' : ''}>${kb ? 'Période en cours (auto)' : 'Sprint actif (auto)'}${a.teamInfo.selectedSprintId === 0 && a.sprint ? ' : ' + esc(a.sprint.name) : ''}</option>
@@ -35,7 +35,7 @@ function renderSettings() {
       ${clients.map(c => `<div class="card" style="margin-bottom:10px;box-shadow:none">
         <div class="row"><b>${esc(c.name)}</b>${c.id === a.client.id ? '<span class="chip">Actif</span>' : ''}${c.archived ? '<span class="chip">Archivé</span>' : ''}</div>
         <div class="small muted">${esc(c.jiraUrl)} · ${esc(c.email)} · jeton ${esc(c.tokenHint || 'aucun')}${c.tokenExpiry ? ` (expire le ${fmtDate(c.tokenExpiry)})` : ''}</div>
-        <div class="small" style="margin-top:6px">Équipes : ${c.teams.length ? c.teams.map(t => `<span class="chip">👥 ${esc(t.boardName)}${c.id === a.client.id ? ` <button class="btn link small" data-delteam="${t.id}" title="Retirer cette équipe" aria-label="Retirer ${esc(t.boardName)}">${ico('x')}</button>` : ''}</span>`).join(' ') : '<span class="muted">aucune</span>'}</div>
+        <div class="small" style="margin-top:6px">Équipes : ${c.teams.length ? c.teams.map(t => `<span class="chip">👥 ${esc(t.name)}${c.id === a.client.id ? ` <button class="btn link small" data-delteam="${t.id}" title="Retirer cette équipe" aria-label="Retirer ${esc(t.name)}">${ico('x')}</button>` : ''}</span>`).join(' ') : '<span class="muted">aucune</span>'}</div>
         <div class="row" style="margin-top:8px">
           ${c.id !== a.client.id ? `<button class="btn" data-activate="${c.id}">Activer</button>` : ''}
           <button class="btn" data-edit="${c.id}">Modifier</button>
@@ -44,7 +44,7 @@ function renderSettings() {
         </div></div>`).join('')}
     </div>
     <div class="card">
-      <h2 style="margin-bottom:10px">Membres — ${esc(a.teamInfo.boardName)}</h2>
+      <h2 style="margin-bottom:10px">Membres — ${esc(a.teamInfo.name)}</h2>
       ${missing.length ? `<div class="banner">Présents dans le sprint Jira mais pas dans la liste : ${missing.map(n => `<button class="btn link" data-addm="${esc(n)}">＋ ${esc(n)}</button>`).join(' ')}</div>` : ''}
       <form id="am" class="row" style="margin-bottom:12px"><input type="text" name="name" placeholder="Nom du membre" required style="flex:1"><button class="btn">Ajouter</button></form>
       ${a.members.length ? `<table class="subjects"><tbody>${a.members.map(m => `<tr>
@@ -64,7 +64,7 @@ function renderSettings() {
         <label class="field" style="margin:0"><span>Type de ticket</span><input type="text" id="actType" maxlength="60" value="${esc((a.actionJira || {}).type || '')}" placeholder="Task"></label></div>
     </div>
     <div class="card">
-      <h2 style="margin-bottom:10px">Signaux faibles — ${esc(a.teamInfo.boardName)}</h2>
+      <h2 style="margin-bottom:10px">Signaux faibles — ${esc(a.teamInfo.name)}</h2>
       <p class="muted small">Halo relit l'historique des photos du jour et vous prévient, dans « À faire », de ce qui s'installe sans bruit. Réglages propres à cette équipe.</p>
       ${!a.signalThresholds ? '<p class="banner">Le serveur de Halo est d’une version antérieure : quittez Halo (⏻) puis relancez-le pour régler les signaux.</p>' : [['meteoJours', 'Sujet en brouillard ou en orage à chacun de ses derniers daily', [0, 2, 3, 4, 5, 7], n => n + ' jours de suite'],
          ['membreJours', 'Membre en orage à chacune de ses dernières météos personnelles (vous seul le voyez)', [0, 2, 3, 4, 5, 7], n => n + ' jours de suite'],
@@ -117,7 +117,7 @@ function renderSettings() {
   $$('[data-board]').forEach(b => b.addEventListener('click', () => chooseBoard(b.dataset.board)));
   $$('[data-delteam]').forEach(b => b.addEventListener('click', async () => {
     const t = a.client.teams.find(x => x.id === b.dataset.delteam);
-    if (await confirmBox('Retirer l\'équipe', `Les sujets, membres, photos et l'historique de <b>${esc(t.boardName)}</b> seront supprimés définitivement. Pensez à exporter l'historique avant.`, 'Retirer définitivement', true))
+    if (await confirmBox('Retirer l\'équipe', `Les sujets, membres, photos et l'historique de <b>${esc(t.name)}</b> seront supprimés définitivement. Pensez à exporter l'historique avant.`, 'Retirer définitivement', true))
       run(async () => { await api('DELETE', `/teams/${t.id}`); await load(); });
   }));
   $('#syncMin').addEventListener('change', e => run(async () => { await api('PUT', '/settings', { syncMinutes: Number(e.target.value) }); toast('Réglage enregistré.'); await load(); }));

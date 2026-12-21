@@ -51,7 +51,7 @@ async function objectivesPDF() {
   const dates = Object.keys(byDate).sort().slice(-10);
   const html = `<div class="synthese" id="objPdf">
     <div class="s-head">
-      <div><h1>🎯 Objectifs — ${esc(a.teamInfo.boardName)}</h1><div style="margin-top:4px;font-size:16px">${esc(a.client.name)}${a.sprint ? ' · ' + esc(a.sprint.name) : ''}</div></div>
+      <div><h1>🎯 Objectifs — ${esc(a.teamInfo.name)}</h1><div style="margin-top:4px;font-size:16px">${esc(a.client.name)}${a.sprint ? ' · ' + esc(a.sprint.name) : ''}</div></div>
       <div class="meta"><b style="font-size:16px;color:#1c2433">${fmtLong(today)}</b><br>${objs.length} objectif(s)</div>
     </div>
     <div class="s-card objs"><h3>Situation au ${fmtDate(today)}</h3><table>
@@ -72,7 +72,7 @@ async function objectivesPDF() {
   const m = modal(`<div class="row" style="margin-bottom:12px"><h2 style="margin:0">PDF des objectifs</h2><span class="spacer"></span>
       <button class="btn primary" id="objPdfDl">${ico('download')}Télécharger le PDF</button><button class="btn" data-close>Fermer</button></div>
     <div class="synth-wrap">${html}</div>`, { wide: true });
-  $('#objPdfDl', m.el).addEventListener('click', () => run(() => exportPDF($('#objPdf', m.el), `objectifs-${slug(a.teamInfo.boardName)}-${today}.pdf`, objectivesExport(a))));
+  $('#objPdfDl', m.el).addEventListener('click', () => run(() => exportPDF($('#objPdf', m.el), `objectifs-${slug(a.teamInfo.name)}-${today}.pdf`, objectivesExport(a))));
 }
 
 // ---------- Export / import des objectifs via le PDF ----------
@@ -83,7 +83,7 @@ function fromBase64(b64) { const s = atob(b64); return new TextDecoder().decode(
 function objectivesExport(a) {
   return {
     format: 'meteo-equipe/objectifs', version: 1, exportedAt: new Date().toISOString(),
-    source: { client: a.client.name, team: a.teamInfo.boardName, date: S.state.today },
+    source: { client: a.client.name, team: a.teamInfo.name, date: S.state.today },
     objectives: (a.objectives || []).map(o => ({ id: o.id, title: o.title, weather: o.weather, initialWeather: o.initialWeather || '',
       dueDate: o.dueDate, achievedAt: o.achievedAt || '', missedAt: o.missedAt || '', comments: (o.comments || []).map(c => ({ date: c.date, text: c.text })) })),
   };
@@ -109,7 +109,7 @@ async function importObjectivesPDF(file) {
   const todo = plan.items.filter(it => it.action !== 'identique').length;
   const src = data.source || {};
   const m = modal(`<h2>${ico('download')} Import d'objectifs</h2>
-    <p class="muted small">PDF exporté le ${fmtTime(data.exportedAt)}${src.team ? ` depuis « ${esc(src.team)} »${src.client ? ' (' + esc(src.client) + ')' : ''}` : ''}. Import dans l'équipe « ${esc(active().teamInfo.boardName)} ».</p>
+    <p class="muted small">PDF exporté le ${fmtTime(data.exportedAt)}${src.team ? ` depuis « ${esc(src.team)} »${src.client ? ' (' + esc(src.client) + ')' : ''}` : ''}. Import dans l'équipe « ${esc(active().teamInfo.name)} ».</p>
     <table class="subjects"><thead><tr><th>Objectif</th><th>Météo</th><th>Échéance</th><th>Effet</th></tr></thead>
     <tbody>${plan.items.map(it => `<tr><td>${esc(it.title)}</td><td>${W[it.weather].i} ${W[it.weather].l}</td><td>${fmtDate(it.dueDate)}</td><td>${effect(it)}</td></tr>`).join('')}</tbody></table>
     ${plan.invalid ? `<div class="banner" style="margin-top:10px">${plan.invalid} objectif(s) illisible(s) ignoré(s).</div>` : ''}

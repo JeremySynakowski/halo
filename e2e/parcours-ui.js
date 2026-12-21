@@ -68,6 +68,13 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
     });
 
     await step('choix de l\'équipe : l\'accueil affiche le sprint importé', async () => {
+      // L'étiquette est obligatoire : vide ou avec espace, la création est refusée.
+      await page.click('#bok');
+      await toast(/Saisissez l.étiquette Jira/);
+      await page.fill('#blabel', 'equipe test');
+      await page.click('#bok');
+      await toast(/ne doit pas contenir d.espace/);
+      await page.fill('#blabel', 'equipe-test');
       await page.click('#bok');
       await page.getByText(/jour \d+ sur \d+ du Sprint 10/).waitFor();
       await expectText(page.locator('body'), /Bonjour Sam Scrum/, 'salutation');

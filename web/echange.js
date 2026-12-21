@@ -5,7 +5,7 @@
 const echangeCardShell = a => `<div class="card" id="exCard">
   <h2 style="margin-bottom:6px">Export et import complets</h2>
   <p class="muted small" style="margin-top:0">Archivez ou déplacez une équipe, ou tout un client : membres, historique, réglages, rétrospectives et supports. Le jeton Jira n'est jamais exporté : il est à ressaisir après l'import. Le fichier garde en revanche les auteurs et les votes des rétrospectives, comme les sauvegardes : ne le diffusez pas à l'équipe. À l'import, Halo montre d'abord ce qui sera ajouté, puis fait une sauvegarde avant d'appliquer.</p>
-  <div class="row"><a class="btn" href="/api/export/complet?scope=team">${ico('download')}Exporter l'équipe ${esc(a.teamInfo.boardName)}</a>
+  <div class="row"><a class="btn" href="/api/export/complet?scope=team">${ico('download')}Exporter l'équipe ${esc(a.teamInfo.name)}</a>
     <a class="btn" href="/api/export/complet?scope=client">${ico('download')}Exporter le client ${esc(a.client.name)}</a>
     <button class="btn" id="exImport">${ico('download')}Importer un export…</button><input type="file" id="exFile" accept=".json,application/json" hidden></div></div>`;
 

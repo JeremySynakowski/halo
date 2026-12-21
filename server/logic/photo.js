@@ -1,7 +1,7 @@
 'use strict';
 // Photo du jour et statistiques d'équipe.
 
-const { validWeather, gravity, score, newID } = require('./base');
+const { validWeather, gravity, score, newID, teamName } = require('./base');
 const { burndown, teamThroughput } = require('./flux');
 const { objectivesSnapshot, subjectLabel, ticketInfo } = require('./objectifs');
 const { inSprint, isSubtaskType, visible, openAlerts, isDone, moveSince } = require('./sprint');
@@ -30,7 +30,7 @@ function buildPhoto(c, t, now, syncWarning) {
   const d = t.daily || {};
   const p = {
     id: newID(), date: today, takenAt: now.toISOString(), sprintId: 0, sprintName: '', sprintEnd: '', daysLeft: 0,
-    clientName: c.name, teamName: t.boardName, replaced: false, lastSync: t.lastSync || null, syncWarning: syncWarning || '',
+    clientName: c.name, teamName: teamName(t), replaced: false, lastSync: t.lastSync || null, syncWarning: syncWarning || '',
     subjects: [], team: teamStats(t), personal: {}, keyPoints: d.keyPoints || '',
     changes: { first: false, prevDate: '', degraded: [], improved: [], revised: [], alertsOpened: [], alertsResolved: [], moved: [], added: [], closed: [], teamAvgPrev: null },
   };

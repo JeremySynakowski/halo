@@ -31,7 +31,14 @@ function versionUn(d) {
   if (d.stallDays === undefined) d.stallDays = 3;
 }
 
-const MIGRATIONS = [{ version: 1, up: versionUn }];
+// Version 2 : l'équipe peut porter une étiquette Jira (`label`) et un nom d'affichage (`name`). Aucune donnée n'est réécrite :
+// une équipe sans étiquette garde son comportement (pas de filtre), sans nom elle s'appelle comme son board.
+// La version sert de garde-fou : un Halo plus ancien passe en lecture seule au lieu de mélanger les équipes d'un même sprint.
+function versionDeux(d) {
+  for (const c of d.clients || []) for (const t of (c && c.teams) || []) if (t && typeof t === 'object' && typeof t.label !== 'string' && t.label !== undefined) delete t.label;
+}
+
+const MIGRATIONS = [{ version: 1, up: versionUn }, { version: 2, up: versionDeux }];
 const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;
 
 const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);

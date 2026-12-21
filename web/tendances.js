@@ -58,7 +58,7 @@ async function renderTrends() {
   const rows = data.sprints, ch = data.changes, flow = data.flow || {};
   if (!rows.length) { $('#main').innerHTML = `<div class="card"><h2>Tendances</h2>${emptyHTML('Aucune photo pour l\'instant : les tendances apparaissent dès la première photo du jour.')}</div>`; return; }
   const pct = v => `${Math.round(v)} %`;
-  const base = `meteo-${slug(a.client.name)}-${slug(a.teamInfo.boardName)}-tendances`;
+  const base = `meteo-${slug(a.client.name)}-${slug(a.teamInfo.name)}-tendances`;
   const css = getComputedStyle(document.documentElement), v = n => css.getPropertyValue(n).trim();
   const screenInk = { accent: v('--accent') || TR_INK.accent, line: v('--line') || TR_INK.line, muted: v('--muted') || TR_INK.muted, surface: v('--panel') || TR_INK.surface };
   const sheet = ink => {
@@ -87,7 +87,7 @@ async function renderTrends() {
     ? `<div class="s-cards" style="grid-template-columns:repeat(auto-fit,minmax(380px,1fr))">${charts}</div>`
     : `<div class="s-card"><p class="small" style="margin:0;color:#4a5568">Pas encore assez de mesures pour tracer des courbes : il en faut au moins ${TR_MIN_POINTS}, sur des sprints qui se suivent. Les valeurs de chaque sprint sont dans la table ci-dessous.</p></div>`;
 
-    return `<div class="s-head"><div><h1>Tendances — ${esc(a.teamInfo.boardName)}</h1><div>${esc(a.client.name)} · ${rows.length} sprint${rows.length > 1 ? 's' : ''} photographié${rows.length > 1 ? 's' : ''}, du ${esc(rows[0].name)} au ${esc(rows[rows.length - 1].name)}</div></div>
+    return `<div class="s-head"><div><h1>Tendances — ${esc(a.teamInfo.name)}</h1><div>${esc(a.client.name)} · ${rows.length} sprint${rows.length > 1 ? 's' : ''} photographié${rows.length > 1 ? 's' : ''}, du ${esc(rows[0].name)} au ${esc(rows[rows.length - 1].name)}</div></div>
           <div class="meta">${fmtLong(S.state.today)}</div></div>
         <div class="s-cards" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
           ${trendTile('Météo de l\'équipe', ch.weather, v => `${W[avgWeather(v)].i} ${fmtAvg(v)}`, '/ 4', 'up')}

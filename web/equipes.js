@@ -65,7 +65,7 @@ function eqDraw(ov, busy = false) {
 // Palette de commandes : changer d'équipe (même enchaînement que le sélecteur de Paramètres).
 paletteRegister(() => {
   const a = active();
-  return (a.client.teams || []).filter(t => t.id !== a.teamInfo.id).map(t => ({ id: 'team-' + t.id, label: 'Changer d’équipe : ' + t.boardName, group: 'Équipe', keywords: 'equipe board ' + (t.boardName || ''),
+  return (a.client.teams || []).filter(t => t.id !== a.teamInfo.id).map(t => ({ id: 'team-' + t.id, label: 'Changer d’équipe : ' + t.name, group: 'Équipe', keywords: 'equipe board ' + (t.name || ''),
     run: () => switchTeam(t.id) }));
 });
 
@@ -90,8 +90,8 @@ function teamSwitchHTML(c, a) {
   if (teams.length < 2) return '';
   const cur = S.view === 'teams' ? TEAM_OVERVIEW : a.teamInfo.id;
   const opt = (v, label) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
-  const nom = (teams.find(t => t.id === cur) || {}).boardName;   // nom complet en infobulle : le sélecteur tronque les noms longs
-  return `<select class="team-switch cfg" id="teamSwitch" aria-label="Équipe active" title="${esc(nom ? 'Équipe : ' + nom : 'Changer d’équipe')}">${teams.map(t => opt(t.id, t.boardName)).join('')}${opt(TEAM_OVERVIEW, 'Vue d’ensemble des équipes…')}${opt(TEAM_ADD, '＋ Ajouter une équipe…')}</select>`;
+  const nom = (teams.find(t => t.id === cur) || {}).name;   // nom complet en infobulle : le sélecteur tronque les noms longs
+  return `<select class="team-switch cfg" id="teamSwitch" aria-label="Équipe active" title="${esc(nom ? 'Équipe : ' + nom : 'Changer d’équipe')}">${teams.map(t => opt(t.id, t.name)).join('')}${opt(TEAM_OVERVIEW, 'Vue d’ensemble des équipes…')}${opt(TEAM_ADD, '＋ Ajouter une équipe…')}</select>`;
 }
 function teamSwitchBind() {
   $('#teamSwitch')?.addEventListener('change', e => {

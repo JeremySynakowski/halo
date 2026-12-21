@@ -57,6 +57,7 @@ async function inspecter(page, ou) {
     await page.click('text=Tester la connexion et continuer');
     await page.locator('#bok').waitFor();
     await inspecter(page, 'choix du tableau');
+    await page.fill('#blabel', 'equipe-test');
     await page.click('#bok');
     await page.getByText(/jour \d+ sur \d+ du/).waitFor();
     await inspecter(page, 'accueil');
