@@ -62,6 +62,7 @@ class DoubleJira {
     const list = scope.sprint ? this.data.issues[scope.sprint] || [] : Object.values(this.data.issues).flat();
     return list.filter(is => !/sous-t|sub-?task/i.test(is.type || '')).map(is => ({ key: is.key, labels: is.labels || [] }));
   }
+  async numberFields() { this.calls.push('numberFields'); return this.data.numberFields || []; }
   async dueDate(key) { this.calls.push('dueDate'); return this.data.dueDates[key] || ''; }
   async issueInfo(key) { const s = this.data.states[key]; if (!s) throw new JiraError('Ressource Jira introuvable (404).', 404); return { summary: s.summary, type: s.type }; }
   async issueState(key) { const s = this.data.states[key]; if (!s) throw new JiraError('Ressource Jira introuvable (404).', 404); return s; }

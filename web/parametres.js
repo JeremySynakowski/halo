@@ -179,16 +179,33 @@ function labelPreviewHTML(p) {
     Les vélocités déjà calculées seront recalculées avec ce filtre, puis Jira sera relu.`;
 }
 
+// Champ des story points (profil existant) : liste des champs « nombre » de Jira, « Automatique » par défaut. Reste vide si Jira est illisible : la valeur actuelle est alors conservée.
+async function fillPointsField(c, el) {
+  const sel = $('#pf', el), note = $('#pfNote', el);
+  try {
+    const r = await api('GET', `/clients/${c.id}/points-fields`);
+    const auto = r.fields.find(x => x.auto);
+    const fields = r.current && !r.fields.some(x => x.id === r.current) ? [...r.fields, { id: r.current, name: r.current }] : r.fields;   // champ réglé mais absent de la liste : conservé
+    sel.innerHTML = `<option value="">Automatique${auto ? ` (${esc(auto.name)})` : ' (aucun champ trouvé)'}</option>` + fields.map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.id)})</option>`).join('');
+    sel.value = r.current;
+    sel.disabled = false;
+    note.textContent = auto || r.current ? '' : 'Aucun champ de story points trouvé automatiquement : choisissez celui de votre Jira, sinon les points restent à « — ».';
+  } catch (e) { note.textContent = 'Champs Jira illisibles : ' + e.message; }
+}
+
 function clientModal(c) {
   const m = modal(`<h2>${c ? 'Modifier ' + esc(c.name) : 'Nouveau client'}</h2><form id="cm">${clientFormFields(c || {})}
+    ${c ? `<label class="field"><span>Champ des story points</span><select id="pf" name="pointsField" disabled><option value="">Chargement…</option></select></label>
+    <p class="small muted" id="pfNote" style="margin-top:-6px"></p>` : ''}
     <div class="actions"><button type="button" class="btn" data-close>Annuler</button><button class="btn primary">${c ? 'Enregistrer' : 'Tester et créer'}</button></div></form>`);
+  if (c) fillPointsField(c, m.el);
   $('#cm', m.el).addEventListener('submit', e => {
     e.preventDefault();
     const btn = $('button.primary', m.el);
     btn.disabled = true;
     run(async () => {
       try {
-        if (c) { await api('PUT', `/clients/${c.id}`, readClientForm(e.target)); toast('Profil enregistré.'); m.close(); await load(); }
+        if (c) { const pf = $('#pf', m.el); await api('PUT', `/clients/${c.id}`, { ...readClientForm(e.target), ...(pf && !pf.disabled ? { pointsField: pf.value } : {}) }); toast('Profil enregistré.'); m.close(); await load(); }
         else { const r = await api('POST', '/clients', readClientForm(e.target)); toast(`Connecté en tant que ${r.connectedAs}.`); m.close(); await load(); chooseBoard(r.id); }
       } finally { btn.disabled = false; }
     });

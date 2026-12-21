@@ -198,7 +198,7 @@ class App {
 
   summarize(c) {
     return { id: c.id, name: c.name, jiraUrl: c.jiraUrl, email: c.email, tokenHint: c.tokenHint || '', tokenExpiry: c.tokenExpiry || '',
-      userName: c.userName || '', archived: !!c.archived, activeTeam: c.activeTeam || '', teams: (c.teams || []).map(t => this.summarizeTeam(t)) };
+      userName: c.userName || '', pointsField: c.pointsField || '', archived: !!c.archived, activeTeam: c.activeTeam || '', teams: (c.teams || []).map(t => this.summarizeTeam(t)) };
   }
 
   // ---------- profils client ----------
@@ -215,7 +215,9 @@ class App {
       }
       this.tokens.set(id, tok);
     }
-    return this.jiraFactory(c.jiraUrl, c.email, tok);
+    const j = this.jiraFactory(c.jiraUrl, c.email, tok);
+    if (c.pointsField) j.pointsOverride = c.pointsField;   // champ de story points choisi dans le profil (sinon détecté)
+    return j;
   }
 
   // ---------- équipes et sprints ----------
