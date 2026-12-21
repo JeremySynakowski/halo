@@ -128,18 +128,11 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.locator('.modal').waitFor({ state: 'detached' });
       await toast(/Équipe modifiée|Étiquette appliquée/);
       await page.waitForLoadState('networkidle');
-      // Retour au nom du board (champ vidé) et à l'étiquette d'origine.
-      // (l'écran se redessine après l'enregistrement précédent : la saisie est refaite tant que l'aperçu n'apparaît pas)
-      for (let i = 0; i < 5 && !(await page.locator('.modal').isVisible()); i++) {
-        await page.fill('#teamName', '');
-        await page.fill('#teamLabel', 'equipe-test');
-        await page.click('#teamSave');
-        await page.locator('.modal').waitFor({ timeout: 1500 }).catch(() => {});
-      }
-      await page.getByRole('button', { name: /Appliquer et resynchroniser/ }).click();
-      await page.locator('.modal').waitFor({ state: 'detached' });
-      await page.waitForLoadState('networkidle');
-      await page.waitForFunction(() => document.querySelector('#teamName').value === 'Équipe Test' && document.querySelector('#teamLabel').value === 'equipe-test');
+      // Retour au nom du board et à l'étiquette d'origine, par l'API (l'écran se redessine après chaque enregistrement : saisie instable).
+      const api = client(halo.url);
+      await api('PUT', `/teams/${(await api('GET', '/state')).active.teamInfo.id}`, { name: '', label: 'equipe-test' });
+      const info = (await api('GET', '/state')).active.teamInfo;
+      if (info.name !== 'Équipe Test' || info.label !== 'equipe-test') throw new Error('équipe non remise à l\'état d\'origine : ' + JSON.stringify(info));
       await nav('Daily');
       await page.locator('table.subjects tbody tr').first().waitFor();
     });
