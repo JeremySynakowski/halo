@@ -31,14 +31,30 @@ class JiraClient extends JiraHttp {
     return this._statusCats;
   }
 
-  // Identifiant du champ « Story points » (ou « Story point estimate »), mémorisé ; '' s'il n'existe pas ou n'est pas lisible.
+  // Champs « nombre » personnalisés de l'instance ({ id, name, auto }), pour choisir à la main le champ de story points ; `auto` : celui que Halo détecterait seul.
+  async numberFields(signal) {
+    const fields = await this.get('/rest/api/2/field', signal);
+    const auto = this.detectPointsField(fields);
+    return fields.filter(x => x.custom && x.schema && x.schema.type === 'number').map(x => ({ id: x.id, name: String(x.name || x.id), auto: auto.split(',').includes(x.id) }));
+  }
+
+  // Détection du champ d'estimation, indépendante de la langue. Une instance peut en avoir plusieurs (« Story point estimate » des boards récents et
+  // « Story Points » historique, selon le projet) : on les garde tous, séparés par des virgules, et le premier renseigné d'un ticket est lu.
+  // Ordre : type interne (« jsw-story-points »), noms exacts, puis noms approchants (français compris) seulement si rien d'autre. '' s'il n'y en a pas.
+  detectPointsField(fields) {
+    const list = Array.isArray(fields) ? fields.filter(x => x && x.custom) : [];
+    const exact = x => /^story points?( estimate)?$/i.test(String(x.name || '').trim());
+    const sure = list.filter(x => (x.schema && /story-?points?/i.test(String(x.schema.custom || ''))) || exact(x));
+    const found = sure.length ? sure : list.filter(x => (!x.schema || x.schema.type === 'number') && /story ?points?|points? d[e'’ ]?\s*histoire|estimation/i.test(String(x.name || '')));
+    return found.map(x => x.id).join(',');
+  }
+
+  // Identifiant du champ « Story points », mémorisé : celui choisi dans les paramètres du profil (`pointsOverride`), sinon détecté ; '' s'il n'existe pas ou n'est pas lisible.
   async pointsField(signal) {
+    if (this.pointsOverride) return this.pointsOverride;
     if (this._pointsField === undefined) {
       try {
-        const fields = await this.get('/rest/api/2/field', signal);
-        const named = n => fields.filter(x => x.custom && String(x.name || '').trim().toLowerCase() === n);
-        const f = named('story point estimate')[0] || named('story points')[0] || fields.find(x => x.custom && /^story points?( estimate)?$/i.test(String(x.name || '').trim()));
-        this._pointsField = f ? f.id : '';
+        this._pointsField = this.detectPointsField(await this.get('/rest/api/2/field', signal));
       } catch (e) {
         if (signal && signal.aborted) throw e;
         this._pointsField = '';

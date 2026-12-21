@@ -53,9 +53,13 @@ function parentEpic(p) {
 }
 
 // Estimation en story points : champ personnalisé dont l'identifiant varie d'une instance à l'autre.
+// `field` : un identifiant, ou plusieurs séparés par des virgules (instance à deux champs d'estimation) : le premier renseigné gagne.
 function storyPoints(f, field) {
-  const v = field ? f[field] : null;
-  return typeof v === 'number' && isFinite(v) ? v : null;
+  for (const id of field ? String(field).split(',') : []) {
+    const v = f[id];
+    if (typeof v === 'number' && isFinite(v)) return v;
+  }
+  return null;
 }
 
 function toIssue(is, pointsField, cats) {

@@ -137,6 +137,12 @@ async function updateClient({ params, body }) {
   }
   if (trim(body.name)) c.name = trim(body.name);
   c.tokenExpiry = trim(body.tokenExpiry);
+  if (body.pointsField !== undefined) {
+    const pf = trim(body.pointsField);
+    if (pf && !/^customfield_\d{1,9}$/.test(pf)) throw bad('Champ de story points invalide.');
+    if (pf !== (c.pointsField || '')) { for (const t of c.teams) for (const k of ['sprintVelocities', 'velocityFinal', 'velocity', 'epicProgress']) delete t[k]; }   // calculés avec un autre champ
+    if (pf) c.pointsField = pf; else delete c.pointsField;
+  }
   if (credsChanged) {
     Object.assign(c, { jiraUrl: url, email, tokenEnc: enc, tokenHint: hint, userName, archived: false });
     this.tokens.set(c.id, tok);
@@ -289,6 +295,18 @@ async function labelSuggestions({ params, query }) {
   }
 }
 
+// Champs « nombre » de l'instance, pour choisir celui des story points ; `current` : le champ réglé sur le profil.
+async function pointsFields({ params }) {
+  const c = this.st.client(params.id);
+  if (!c) throw notFound('Profil client introuvable.');
+  try {
+    return { current: c.pointsField || '', fields: await this.credentials(c.id).numberFields(AbortSignal.timeout(20000)) };
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw bad('Champs Jira illisibles : ' + e.message);
+  }
+}
+
 function setSettings({ body }) {
   if (body.syncMinutes !== undefined) {
     const n = Number(body.syncMinutes);
@@ -377,6 +395,7 @@ module.exports = { routes: [
   ['DELETE', '/api/clients/{id}', deleteClient],
   ['POST', '/api/clients/{id}/teams', addTeam],
   ['GET', '/api/clients/{id}/labels', labelSuggestions],
+  ['GET', '/api/clients/{id}/points-fields', pointsFields],
   ['PUT', '/api/teams/{id}', updateTeam],
   ['POST', '/api/teams/{id}/label-preview', previewTeamLabel],
   ['PUT', '/api/settings', setSettings],
