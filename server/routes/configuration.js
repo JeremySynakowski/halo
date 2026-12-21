@@ -175,6 +175,12 @@ function deleteClient({ params }) {
   return { ok: true };
 }
 
+// Étiquette saisie : sans espace (Jira n'en accepte pas), 255 caractères au plus.
+function checkLabel(label) {
+  if (/\s/.test(label)) throw bad('L\'étiquette ne doit pas contenir d\'espace (Jira n\'en accepte pas).');
+  if (label.length > 255) throw bad('Étiquette trop longue (255 caractères au plus).');
+}
+
 function addTeam({ params, body }) {
   const c = this.st.client(params.id);
   if (!c) throw notFound('Profil client introuvable.');
@@ -182,8 +188,7 @@ function addTeam({ params, body }) {
   if (!boardId) throw bad('Choisissez un board.');
   const label = trim(body.label);
   if (label) {
-    if (/\s/.test(label)) throw bad('L\'étiquette ne doit pas contenir d\'espace (Jira n\'en accepte pas).');
-    if (label.length > 255) throw bad('Étiquette trop longue (255 caractères au plus).');
+    checkLabel(label);
     const dup = c.teams.find(x => L.sameLabel(x.label, label));
     // Même board, même étiquette : la requête est rejouée (double clic, nouvelle tentative), on renvoie l'équipe existante.
     if (dup && dup.boardId === boardId) {
@@ -208,6 +213,78 @@ function addTeam({ params, body }) {
   this.st.d.activeClient = c.id;
   this.save();
   return this.summarizeTeam(t);
+}
+
+// Nom d'affichage et étiquette d'une équipe, validés avant toute modification. L'étiquette d'une équipe qui en a une ne se retire pas
+// (l'équipe suivrait de nouveau tous les tickets du board) ; elle se change, ou se pose sur une équipe qui n'en avait pas.
+function teamEdit(c, t, body) {
+  const out = {};
+  if (body.name !== undefined) {
+    const raw = trim(body.name);
+    if (raw.length > 120) throw bad('Nom trop long (120 caractères au plus).');
+    const after = L.teamName({ boardName: t.boardName, name: raw });
+    const other = c.teams.find(x => x.id !== t.id && L.teamName(x).toLowerCase() === after.toLowerCase());
+    if (other && after !== L.teamName(t)) throw bad(`Le nom « ${after} » est déjà celui d'une autre équipe de ce client.`);
+    out.name = raw;
+  }
+  if (body.label !== undefined) {
+    const label = trim(body.label), cur = L.teamLabel(t);
+    if (!label) { if (cur) throw bad('L\'étiquette d\'une équipe ne peut pas être retirée : elle suivrait de nouveau tous les tickets du board.'); }
+    else {
+      checkLabel(label);
+      const dup = c.teams.find(x => x.id !== t.id && L.sameLabel(x.label, label));
+      if (dup) throw bad(`L'étiquette « ${label} » est déjà utilisée par l'équipe « ${L.teamName(dup)} ».`);
+      out.label = label;
+      out.changed = !L.sameLabel(cur, label);   // seul un autre jeu de tickets invalide le passé calculé
+    }
+  }
+  return out;
+}
+
+// Aperçu avant de poser ou changer l'étiquette d'une équipe : sujets du sprint affiché conservés et retirés, tickets ajoutés. Ne modifie rien.
+async function previewTeamLabel({ params, body }) {
+  const { c, t } = this.ctx(params.id);
+  if (!trim(body.label)) throw bad('Saisissez l\'étiquette Jira de l\'équipe.');
+  const { label } = teamEdit(c, t, { label: body.label });
+  if (!t.sprint) return { label, kept: [], removed: [], added: [], noSprint: true };
+  const kanban = KB.clean(t.kanban);
+  const scope = kanban ? { board: t.boardId, from: t.sprint.start, to: t.sprint.state === 'closed' ? t.sprint.end : '' } : { sprint: t.sprint.id };
+  let survey;
+  try { survey = await this.credentials(c.id).labelSurvey(scope, AbortSignal.timeout(30000)); } catch (e) { throw e instanceof HttpError ? e : bad(e.message); }
+  return { label, noSprint: false, ...L.previewLabel((t.subjects || []).filter(s => L.inSprint(s, t) && !L.isSubtaskType(s.jiraType)), survey, label) };
+}
+
+// Modifie le nom d'affichage et/ou l'étiquette d'une équipe. Poser ou changer l'étiquette invalide ce qui avait été calculé sans filtre
+// (vélocités en cache, avancement des epics, débit, anomalies) puis resynchronise l'équipe ; un échec de Jira n'annule pas la modification.
+async function updateTeam({ params, body }) {
+  const { c, t } = this.ctx(params.id);
+  const e = teamEdit(c, t, body);
+  if (e.name !== undefined) { if (e.name) t.name = e.name; else delete t.name; }
+  if (e.label) t.label = e.label;
+  if (e.changed) for (const k of ['sprintVelocities', 'velocity', 'epicProgress', 'throughputDone', 'anomalies']) delete t[k];
+  this.save();
+  let syncError = '';
+  if (e.changed && !c.archived && c.tokenEnc) {
+    try { await this.runSync(AbortSignal.timeout(60000), t.id); } catch (err) { syncError = err.message; }
+  }
+  return { ...this.summarizeTeam(t), resynced: !!e.changed && !syncError, syncError };
+}
+
+// Étiquettes les plus fréquentes du sprint actif d'un board (hors celles déjà prises par une équipe du client) : suggestions de création.
+async function labelSuggestions({ params, query }) {
+  const c = this.st.client(params.id);
+  if (!c) throw notFound('Profil client introuvable.');
+  const board = Number(query.get('board')) || 0;
+  if (!board) throw bad('Choisissez un board.');
+  const j = this.credentials(c.id), signal = AbortSignal.timeout(20000);
+  try {
+    const sprint = await j.activeSprint(board, signal);
+    if (!sprint) return [];
+    return L.topLabels(await j.labelSurvey({ sprint: sprint.id }, signal), L.knownLabels(c));
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    return [];   // suggestions facultatives : board sans sprint, Jira lent ou champ restreint, la saisie libre reste possible
+  }
 }
 
 function setSettings({ body }) {
@@ -297,6 +374,9 @@ module.exports = { routes: [
   ['POST', '/api/clients/{id}/archive', archiveClient],
   ['DELETE', '/api/clients/{id}', deleteClient],
   ['POST', '/api/clients/{id}/teams', addTeam],
+  ['GET', '/api/clients/{id}/labels', labelSuggestions],
+  ['PUT', '/api/teams/{id}', updateTeam],
+  ['POST', '/api/teams/{id}/label-preview', previewTeamLabel],
   ['PUT', '/api/settings', setSettings],
   ['PUT', '/api/issuetypes', setIssueTypes],
   ['POST', '/api/sync', sync],

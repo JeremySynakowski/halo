@@ -403,7 +403,13 @@ async function createActionTicket({ params }) {
   const j = this.credentials(c.id);
   let state = {}, key;
   try {
-    const project = trim(t.actionProject) || await j.boardProject(t.boardId);
+    let project = trim(t.actionProject);
+    if (!project) {
+      // Board d'un seul projet : c'est lui. Board multi-projets (BT et DGEF) : le premier ne suffit plus, le Scrum Master choisit.
+      const projects = await j.boardProjects(t.boardId, AbortSignal.timeout(15000));
+      if (projects.length > 1) throw bad(`Ce board couvre plusieurs projets Jira (${projects.join(', ')}) : indiquez le projet des actions de l'équipe dans les Paramètres.`);
+      project = projects[0] || '';
+    }
     if (!project) throw bad('Indiquez le projet Jira des actions dans les Paramètres (Halo n\'a pas pu le déduire du board).');
     key = await j.createIssue({ project, type: trim(t.actionIssueType) || 'Task', ...SUI.ticketRequest(a, { teamName: L.teamName(t), teamLabel: L.teamLabel(t) }) }, AbortSignal.timeout(30000));
     try { state = await j.issueState(key, AbortSignal.timeout(10000)); } catch (e) { /* le ticket existe : son libellé sera relu à la prochaine synchronisation */ }

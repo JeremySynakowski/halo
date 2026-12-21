@@ -22,6 +22,12 @@ function renderSettings() {
         <select id="sprintSel"><option value="0" ${a.teamInfo.selectedSprintId === 0 ? 'selected' : ''}>${kb ? 'Période en cours (auto)' : 'Sprint actif (auto)'}${a.teamInfo.selectedSprintId === 0 && a.sprint ? ' : ' + esc(a.sprint.name) : ''}</option>
         ${a.teamInfo.selectedSprintId !== 0 && a.sprint ? `<option value="${a.sprint.id}" selected>${esc(a.sprint.name)}</option>` : ''}</select></label>
       <p class="muted small">${a.sprint ? `${esc(a.sprint.name)} : fin le ${fmtDate(a.sprint.end)}${a.sprint.state === 'closed' ? (kb ? ' (terminée)' : ' (terminé)') : a.sprint.state === 'future' ? ' (à venir)' : ''}.` : 'Aucun sprint actif.'}</p>
+      <h3 style="margin:16px 0 6px">Nom et étiquette de l'équipe</h3>
+      <label class="field"><span>Nom d'affichage</span><input type="text" id="teamName" maxlength="120" value="${esc(a.teamInfo.name)}" placeholder="${esc(a.teamInfo.boardName)}"></label>
+      <label class="field"><span>Étiquette Jira</span><input type="text" id="teamLabel" autocomplete="off" value="${esc(a.teamInfo.label || '')}" placeholder="ex. equipe-alpha" aria-describedby="teamLabelHelp"></label>
+      <p class="muted small" id="teamLabelHelp">${a.teamInfo.label ? 'Seuls les tickets portant cette étiquette sont suivis. Sans espace, unique dans ce client. Un aperçu des tickets conservés et retirés précède tout changement ; les vélocités déjà calculées sont ensuite recalculées.'
+        : 'Cette équipe suit encore tous les tickets de son board. Poser une étiquette limite le suivi aux tickets qui la portent (aperçu avant application).'}</p>
+      <div class="row"><button class="btn" id="teamSave">Enregistrer</button></div>
       <h3 style="margin:16px 0 6px">Équipe en Kanban</h3>
       <label class="row small"><input type="checkbox" id="kbOn" ${kb ? 'checked' : ''}> Suivre cette équipe sans sprints, par périodes</label>
       ${kb ? `<div class="row" style="margin-top:8px"><label class="field" style="margin:0"><span>Durée d'une période</span>
@@ -60,7 +66,7 @@ function renderSettings() {
       <p class="muted small">Une synchronisation a aussi lieu à l'ouverture, au changement d'équipe ou de sprint, et avant chaque photo du jour.</p>
       <h3 style="margin:16px 0 6px">Tickets des actions de rétrospective</h3>
       <p class="muted small">Le bouton « Ticket Jira » d'une action crée un ticket avec votre compte Jira (il faut le droit « Créer des tickets » dans le projet). L'action passe à « Faite » quand le ticket est terminé.</p>
-      <div class="row"><label class="field" style="margin:0"><span>Projet (vide : celui du board)</span><input type="text" id="actProject" maxlength="20" value="${esc((a.actionJira || {}).project || '')}" placeholder="Ex. : PAY"></label>
+      <div class="row"><label class="field" style="margin:0"><span>Projet (vide : celui du board ; à renseigner si le board couvre plusieurs projets)</span><input type="text" id="actProject" maxlength="20" value="${esc((a.actionJira || {}).project || '')}" placeholder="Ex. : PAY"></label>
         <label class="field" style="margin:0"><span>Type de ticket</span><input type="text" id="actType" maxlength="60" value="${esc((a.actionJira || {}).type || '')}" placeholder="Task"></label></div>
     </div>
     <div class="card">
@@ -111,6 +117,21 @@ function renderSettings() {
   $('#kbOn').addEventListener('change', e => setKanban(e.target.checked ? {} : { off: true }));
   $('#kbWeeks')?.addEventListener('change', e => setKanban({ weeks: Number(e.target.value) }));
   $('#kbStart')?.addEventListener('change', e => { if (e.target.value) setKanban({ start: e.target.value }); });
+  $('#teamSave').addEventListener('click', () => run(async () => {
+    const id = a.teamInfo.id, name = $('#teamName').value.trim(), label = $('#teamLabel').value.trim();
+    const body = {};
+    if (name !== a.teamInfo.name) body.name = name;
+    if (label !== (a.teamInfo.label || '')) body.label = label;
+    if (!Object.keys(body).length) return toast('Rien à modifier.');
+    if (body.label) {   // aperçu d'abord : ce que l'étiquette garde et retire du sprint affiché
+      const p = await api('POST', `/teams/${id}/label-preview`, { label });
+      if (!(await confirmBox('Appliquer l\'étiquette', labelPreviewHTML(p), 'Appliquer et resynchroniser', p.removed.length > 0))) return;
+    }
+    const r = await api('PUT', `/teams/${id}`, body);
+    S.historySprint = null;
+    await load();
+    toast(r.syncError ? `Modifié, mais Jira n'a pas pu être relu : ${r.syncError}` : r.resynced ? 'Étiquette appliquée, équipe resynchronisée.' : 'Équipe modifiée.', !!r.syncError);
+  }));
   $('#newClient').addEventListener('click', () => clientModal());
   $$('[data-activate]').forEach(b => b.addEventListener('click', () => run(async () => { await api('POST', `/clients/${b.dataset.activate}/activate`); await load(); doSync(true); })));
   $$('[data-edit]').forEach(b => b.addEventListener('click', () => clientModal(clients.find(c => c.id === b.dataset.edit))));
@@ -144,6 +165,18 @@ function renderSettings() {
   fillPostes();
   fillSauvegardes();
   bindEchange();
+}
+
+// Aperçu d'une étiquette posée sur l'équipe (réponse de /teams/{id}/label-preview), pour la fenêtre de confirmation.
+function labelPreviewHTML(p) {
+  if (p.noSprint) return `Aucun sprint n'est affiché pour cette équipe : l'aperçu n'est pas disponible. L'étiquette <b>${esc(p.label)}</b> sera appliquée à la prochaine lecture de Jira.`;
+  const keys = l => (l.length > 15 ? l.slice(0, 15).join(', ') + '…' : l.join(', '));
+  const n = (list, one, many) => `${list.length} ${list.length > 1 ? many : one}`;
+  return `Avec l'étiquette <b>${esc(p.label)}</b>, sur le sprint affiché :<br>
+    <b>${n(p.kept, 'ticket conservé', 'tickets conservés')}</b>${p.kept.length ? ` : ${esc(keys(p.kept))}` : ''}<br>
+    <b>${n(p.removed, 'ticket retiré', 'tickets retirés')}</b>${p.removed.length ? ` : ${esc(keys(p.removed))}` : ''}<br>
+    <b>${n(p.added, 'ticket ajouté', 'tickets ajoutés')}</b>${p.added.length ? ` : ${esc(keys(p.added))}` : ''}<br><br>
+    Les vélocités déjà calculées seront recalculées avec ce filtre, puis Jira sera relu.`;
 }
 
 function clientModal(c) {
