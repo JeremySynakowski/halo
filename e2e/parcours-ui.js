@@ -68,6 +68,10 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
     });
 
     await step('choix de l\'équipe : l\'accueil affiche le sprint importé', async () => {
+      // Suggestions : les étiquettes les plus fréquentes du sprint actif, à cliquer.
+      await page.locator('#bsug [data-sug="equipe-test"]').click();
+      if ((await page.inputValue('#blabel')) !== 'equipe-test') throw new Error('la suggestion devrait remplir l\'étiquette');
+      await page.fill('#blabel', '');
       // L'étiquette est obligatoire : vide ou avec espace, la création est refusée.
       await page.click('#bok');
       await toast(/Saisissez l.étiquette Jira/);
@@ -106,6 +110,31 @@ const nav = name => page.locator('header button, nav button', { hasText: new Reg
       await page.locator('.home-grid').waitFor();
       if (await page.locator('#anomUntagged').count()) throw new Error('le bandeau devrait disparaître une fois le ticket corrigé');
       await nav('Daily');
+    });
+
+    await step('Paramètres : nom et étiquette de l\'équipe modifiables, aperçu avant l\'étiquette', async () => {
+      await nav('Paramètres');
+      await page.fill('#teamName', 'Équipe Alpha');
+      await page.click('#teamSave');
+      await toast(/Équipe modifiée/);
+      await page.waitForLoadState('networkidle');
+      // Étiquette : aperçu des tickets conservés et retirés, puis application (changement de casse : rien n'est retiré).
+      await page.fill('#teamLabel', 'Equipe-Test');
+      await page.click('#teamSave');
+      const modal = page.locator('.modal');
+      await expectText(modal, /Avec l.étiquette Equipe-Test/, 'aperçu de l\'étiquette');
+      await expectText(modal, /0 ticket retiré/, 'aucun ticket retiré');
+      await page.getByRole('button', { name: /Appliquer et resynchroniser/ }).click();
+      await page.locator('.modal').waitFor({ state: 'detached' });
+      await toast(/Équipe modifiée|Étiquette appliquée/);
+      await page.waitForLoadState('networkidle');
+      // Retour au nom du board et à l'étiquette d'origine, par l'API (l'écran se redessine après chaque enregistrement : saisie instable).
+      const api = client(halo.url);
+      await api('PUT', `/teams/${(await api('GET', '/state')).active.teamInfo.id}`, { name: '', label: 'equipe-test' });
+      const info = (await api('GET', '/state')).active.teamInfo;
+      if (info.name !== 'Équipe Test' || info.label !== 'equipe-test') throw new Error('équipe non remise à l\'état d\'origine : ' + JSON.stringify(info));
+      await nav('Daily');
+      await page.locator('table.subjects tbody tr').first().waitFor();
     });
 
     await step('palette de commandes : Ctrl+K ouvre, filtre, valide ; « ? » affiche l\'aide ; rien ne se déclenche dans un champ', async () => {

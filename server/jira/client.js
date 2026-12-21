@@ -159,15 +159,14 @@ class JiraClient extends JiraHttp {
     return { summary: f.summary || '', type: (f.issuetype && f.issuetype.name) || '', status: st.name || '', done: !!(st.statusCategory && st.statusCategory.key === 'done') };
   }
 
-  // Clé du premier projet du board (là où créer les tickets d'action), ou ''.
-  async boardProject(board, signal) {
+  // Clés des projets que couvre le board (là où créer les tickets d'action), [] si illisibles. Un board multi-projets (BT et DGEF) en a plusieurs.
+  async boardProjects(board, signal) {
     try {
       const page = await this.get(`/rest/agile/1.0/board/${board}/project`, signal);
-      const v = (page.values || [])[0];
-      return v && v.key ? String(v.key) : '';
+      return (page.values || []).map(v => v && v.key ? String(v.key) : '').filter(Boolean);
     } catch (e) {
       if (signal && signal.aborted) throw e;
-      return '';
+      return [];
     }
   }
 

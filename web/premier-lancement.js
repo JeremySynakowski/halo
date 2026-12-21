@@ -80,6 +80,7 @@ async function chooseBoard(clientId) {
     <label class="field"><span>Filtrer</span><input type="text" id="bf" placeholder="Nom du board…"></label>
     <select id="bs" size="10" style="height:auto">${boards.map(b => `<option value="${b.id}">${esc(b.name)} (#${b.id})${b.type === 'kanban' ? ' · Kanban' : ''}</option>`).join('')}</select>
     <label class="field"><span>Étiquette Jira de l'équipe</span><input type="text" id="blabel" autocomplete="off" required placeholder="ex. equipe-alpha" aria-describedby="blabelHelp"></label>
+    <div id="bsug" class="row" style="flex-wrap:wrap" aria-live="polite"></div>
     <p class="muted small" id="blabelHelp">Seuls les tickets portant cette étiquette seront suivis. Sans espace ; une même étiquette ne peut servir qu'à une équipe de ce client.</p>
     <label class="field"><span>Nom de l'équipe (facultatif)</span><input type="text" id="bname" autocomplete="off" placeholder="Par défaut : nom du board"></label>
     <div class="actions"><button class="btn" data-close>Plus tard</button><button class="btn primary" id="bok">Suivre cette équipe</button></div>`;
@@ -91,6 +92,22 @@ async function chooseBoard(clientId) {
     const q = e.target.value.toLowerCase();
     $$('option', sel).forEach(o => { o.hidden = !o.textContent.toLowerCase().includes(q); });
   });
+  // Étiquettes les plus fréquentes du sprint actif du board choisi : à cliquer plutôt que deviner ou mal orthographier. Facultatif.
+  let sugFor = '';
+  const suggest = async () => {
+    const id = sel.value;
+    if (!id || id === sugFor) return;
+    sugFor = id;
+    const box = $('#bsug', m.el);
+    box.innerHTML = '';
+    let list = [];
+    try { list = await api('GET', `/clients/${clientId}/labels?board=${encodeURIComponent(id)}`); } catch (e) { sugFor = ''; return; }   // nouvel essai au prochain choix de ce board
+    if (sel.value !== id || !box.isConnected) return;   // un autre board a été choisi pendant la lecture
+    box.innerHTML = list.length ? `<span class="muted small">Étiquettes du sprint actif :</span>${list.map(x => `<button type="button" class="btn small" data-sug="${esc(x.label)}" title="${x.count} ticket${x.count > 1 ? 's' : ''}">${esc(x.label)} <span class="muted">(${x.count})</span></button>`).join('')}` : '';
+    $$('[data-sug]', box).forEach(b => b.addEventListener('click', () => { const i = $('#blabel', m.el); i.value = b.dataset.sug; i.focus(); }));
+  };
+  sel.addEventListener('change', suggest);
+  suggest();
   $('#bok', m.el).addEventListener('click', () => run(async () => {
     const b = boards.find(x => String(x.id) === sel.value);
     if (!b) return toast('Choisissez un board.', true);

@@ -66,7 +66,7 @@ function start(port = 0) {
       extra.push(issue(100 + created.length, key, body.fields.issuetype.name, body.fields.summary, 'todo', null, ''));
       return send(201, { id: String(100 + created.length), key });
     }
-    if (/^\/rest\/agile\/1\.0\/board\/\d+\/project$/.test(p)) return send(200, { values: ctl.project ? [{ key: ctl.project, name: 'Paiement' }] : [] });
+    if (/^\/rest\/agile\/1\.0\/board\/\d+\/project$/.test(p)) return send(200, { values: ctl.projects ? ctl.projects.map(k => ({ key: k, name: k })) : ctl.project ? [{ key: ctl.project, name: 'Paiement' }] : [] });
     if (p === '/rest/api/2/myself') return send(200, { displayName: 'Sam Scrum' });
     if ((m = /^\/rest\/api\/2\/issue\/([A-Z0-9_-]+)$/.exec(p))) {
       const is = [...Object.values(issues).flat(), ...extra].find(x => x.key === m[1]);

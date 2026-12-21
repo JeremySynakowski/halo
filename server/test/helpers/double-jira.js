@@ -65,7 +65,8 @@ class DoubleJira {
   async dueDate(key) { this.calls.push('dueDate'); return this.data.dueDates[key] || ''; }
   async issueInfo(key) { const s = this.data.states[key]; if (!s) throw new JiraError('Ressource Jira introuvable (404).', 404); return { summary: s.summary, type: s.type }; }
   async issueState(key) { const s = this.data.states[key]; if (!s) throw new JiraError('Ressource Jira introuvable (404).', 404); return s; }
-  async boardProject() { this.calls.push('boardProject'); return this.data.project; }
+  // Projets du board : `projects` (board multi-projets) ou le seul `project`.
+  async boardProjects() { this.calls.push('boardProjects'); return this.data.projects || (this.data.project ? [this.data.project] : []); }
   async createIssue(fields) {
     if (this.denyCreate) throw new JiraError("Jira refuse la création du ticket (403).", 403);
     this.created.push(fields);

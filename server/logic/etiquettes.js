@@ -34,4 +34,30 @@ const anomaliesView = t => {
   return a && teamLabel(t) && sameLabel(a.label, teamLabel(t)) && String(a.sprintId) === String(t.sprint && t.sprint.id) ? { untagged: a.untagged || 0, doubles: a.doubles || [], at: a.at || '' } : null;
 };
 
-module.exports = { knownLabels, classify, anomaliesView };
+// Étiquettes les plus fréquentes des tickets (casse du premier ticket rencontré), hors `exclude` (étiquettes déjà prises) : suggestions de création.
+function topLabels(issues, exclude = [], max = 8) {
+  const count = new Map();
+  for (const is of issues || []) for (const l of new Set((is.labels || []).map(x => String(x)))) {
+    if (exclude.some(x => sameLabel(x, l))) continue;
+    const k = l.toLowerCase(), cur = count.get(k);
+    if (cur) cur.count++; else count.set(k, { label: l, count: 1 });
+  }
+  return [...count.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, max);
+}
+
+// Aperçu d'une étiquette posée sur une équipe existante : sujets du sprint conservés ou retirés à la prochaine synchronisation, tickets ajoutés.
+// `survey` : étiquettes de tous les tickets du sprint ; un sujet absent de la lecture (epic, sous-tâche) n'est ni conservé ni retiré.
+function previewLabel(subjects, survey, label) {
+  const byKey = new Map((survey || []).map(is => [is.key, is]));
+  const has = is => (is.labels || []).some(x => sameLabel(x, label));
+  const own = new Set(subjects.filter(s => s.jiraKey).map(s => s.jiraKey));
+  const kept = [], removed = [];
+  for (const k of own) {
+    const is = byKey.get(k);
+    if (is) (has(is) ? kept : removed).push(k);
+  }
+  const added = (survey || []).filter(is => has(is) && !own.has(is.key)).map(is => is.key);
+  return { kept: kept.sort(), removed: removed.sort(), added: added.sort() };
+}
+
+module.exports = { knownLabels, classify, anomaliesView, topLabels, previewLabel };
