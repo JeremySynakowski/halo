@@ -42,7 +42,7 @@ class DoubleJira {
   // Points terminés du sprint : avec une étiquette, calculés sur les tickets du sprint qui la portent (hors sous-tâches) ; sinon valeur donnée.
   async sprintDonePoints(id, signal, until, label) {
     this.read('sprintDonePoints', label);
-    if (!label) return this.data.points[id] || 0;
+    if (!label) return this.data.points[id] === undefined ? 0 : this.data.points[id];
     return (this.data.issues[id] || []).filter(is => is.done && has(is, label) && !/sous-t|sub-?task/i.test(is.type || '')).reduce((n, is) => n + (is.points || 0), 0);
   }
   // Avancement d'une epic : `epics[clé]` tel quel sans étiquette ; avec, calculé sur `epicIssues[clé]` ({ done, labels }).

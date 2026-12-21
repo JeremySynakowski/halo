@@ -263,7 +263,7 @@ async function updateTeam({ params, body }) {
   const e = teamEdit(c, t, body);
   if (e.name !== undefined) { if (e.name) t.name = e.name; else delete t.name; }
   if (e.label) t.label = e.label;
-  if (e.changed) for (const k of ['sprintVelocities', 'velocity', 'epicProgress', 'throughputDone', 'anomalies']) delete t[k];
+  if (e.changed) for (const k of ['sprintVelocities', 'velocityFinal', 'velocity', 'epicProgress', 'throughputDone', 'anomalies']) delete t[k];
   this.save();
   let syncError = '';
   if (e.changed && !c.archived && c.tokenEnc) {

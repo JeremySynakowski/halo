@@ -121,14 +121,15 @@ class JiraClient extends JiraHttp {
 
   // Story points terminés en fin de sprint (tickets hors sous-tâches, statut « Terminé ») : base de la vélocité. Le travail,
   // pas l'engagement. `until` (AAAA-MM-JJ, sprint terminé) écarte les tickets résolus après la fin du sprint (reportés puis finis plus tard).
+  // null (non mesurée, jamais 0) si le champ de points est illisible ou si des tickets sont terminés sans aucune estimation.
   async sprintDonePoints(sprint, signal, until, label) {
     return this.labelled(label, () => this.sprintDonePointsOf(sprint, signal, until, label));
   }
 
   async sprintDonePointsOf(sprint, signal, until, label) {
     const pf = await this.pointsField(signal);
-    if (!pf) return 0;
-    let sum = 0;
+    if (!pf) return null;
+    let sum = 0, finished = 0, estimated = 0;
     for (let start = 0; start < 2000;) {
       const q = new URLSearchParams({ fields: 'status,issuetype,resolutiondate,' + pf, maxResults: '100', startAt: String(start), ...(label ? { jql: labelClause(label) } : {}) });
       const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
@@ -137,12 +138,16 @@ class JiraClient extends JiraHttp {
         const f = is.fields || {};
         if (f.issuetype && f.issuetype.subtask) continue;
         if (until && f.resolutiondate && dateOnly(f.resolutiondate) > until) continue;
-        if (f.status && f.status.statusCategory && f.status.statusCategory.key === 'done') sum += storyPoints(f, pf) || 0;
+        if (f.status && f.status.statusCategory && f.status.statusCategory.key === 'done') {
+          finished++;
+          const pts = storyPoints(f, pf);
+          if (pts != null) { estimated++; sum += pts; }
+        }
       }
       start += issues.length;
       if (issues.length === 0 || start >= (page.total || 0)) break;
     }
-    return sum;
+    return finished && !estimated ? null : sum;
   }
 
   // Libellé (résumé) et type d'un ticket, par sa clé ; JiraError si le ticket est introuvable ou inaccessible.
