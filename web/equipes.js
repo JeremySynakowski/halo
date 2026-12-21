@@ -9,10 +9,10 @@ const eqPlural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
 // Anomalies d'étiquettes d'une équipe (voir server/logic/etiquettes.js) : tickets sans étiquette d'équipe connue, tickets à deux étiquettes.
 // Le compte « sans étiquette » inclut les équipes du client pas encore créées dans Halo : le message le dit pour ne pas induire en erreur.
-function anomalyBannersHTML(an) {
+function anomalyBannersHTML(an, kanban) {
   if (!an) return '';
   const out = [];
-  if (an.untagged) out.push(`<div class="banner cfg" id="anomUntagged">⚠️ ${eqPlural(an.untagged, 'ticket du sprint n’a', 'tickets du sprint n’ont')} aucune étiquette d’équipe connue : ${an.untagged > 1 ? 'ils sont ignorés' : 'il est ignoré'} par Halo. Ce compte inclut les tickets des équipes du client pas encore créées dans Halo ; sinon, corrigez l’étiquette dans Jira.</div>`);
+  if (an.untagged) out.push(`<div class="banner cfg" id="anomUntagged">⚠️ ${eqPlural(an.untagged, `ticket ${kanban ? 'de la période' : 'du sprint'} n’a`, `tickets ${kanban ? 'de la période' : 'du sprint'} n’ont`)} aucune étiquette d’équipe connue : ${an.untagged > 1 ? 'ils sont ignorés' : 'il est ignoré'} par Halo. Ce compte inclut les tickets des équipes du client pas encore créées dans Halo ; sinon, corrigez l’étiquette dans Jira.</div>`);
   if (an.doubles.length) out.push(`<div class="banner cfg" id="anomDoubles">⚠️ ${eqPlural(an.doubles.length, 'ticket porte', 'tickets portent')} deux étiquettes d’équipe (affiché${an.doubles.length > 1 ? 's' : ''} dans les deux équipes) : <b>${an.doubles.map(esc).join(', ')}</b>. À corriger dans Jira.</div>`);
   return out.join('');
 }

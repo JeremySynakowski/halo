@@ -82,3 +82,12 @@ test('équipe sans étiquette : le ticket d\'action garde ses étiquettes habitu
   await halo.api('POST', `/actions/${act.id}/ticket`);
   assert.deepEqual(jira.created[0].labels, ['halo', 'retro']);
 });
+
+test('un résultat d\'un autre sprint ou d\'une autre étiquette n\'est jamais présenté comme actuel', () => {
+  const { anomaliesView } = require('../logic/etiquettes');
+  const team = { label: 'alpha', sprint: { id: 10 }, anomalies: { untagged: 2, doubles: ['PAY-3'], at: 'x', label: 'alpha', sprintId: 10 } };
+  assert.equal(anomaliesView(team).untagged, 2);
+  assert.equal(anomaliesView({ ...team, sprint: { id: 11 } }), null);
+  assert.equal(anomaliesView({ ...team, label: 'beta' }), null);
+  assert.equal(anomaliesView({ ...team, label: '' }), null);
+});

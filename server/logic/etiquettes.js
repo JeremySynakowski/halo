@@ -27,10 +27,11 @@ function classify(issues, own, known) {
   return { untagged, doubles: doubles.sort() };
 }
 
-// Anomalies exposées par l'API : vide (null) pour une équipe sans étiquette ou sans lecture réussie.
+// Anomalies exposées par l'API : vide (null) pour une équipe sans étiquette ou sans lecture réussie, et dès que l'étiquette ou le
+// sprint affiché ont changé depuis la lecture (le résultat d'un autre sprint ne doit pas passer pour celui d'aujourd'hui).
 const anomaliesView = t => {
   const a = t && t.anomalies;
-  return a && teamLabel(t) ? { untagged: a.untagged || 0, doubles: a.doubles || [], at: a.at || '' } : null;
+  return a && teamLabel(t) && sameLabel(a.label, teamLabel(t)) && String(a.sprintId) === String(t.sprint && t.sprint.id) ? { untagged: a.untagged || 0, doubles: a.doubles || [], at: a.at || '' } : null;
 };
 
 module.exports = { knownLabels, classify, anomaliesView };
