@@ -97,6 +97,7 @@ function applySync(t, jiraURL, sprint, issues, now = nowISO()) {
     s.jiraStatusCategory = is.statusCategory || '';
     s.jiraParent = is.parent || ''; // ticket parent (sous-tâche, ou story rattachée à une epic)
     s.jiraFlagged = !!is.flagged;
+    s.jiraLabels = is.labels || []; // étiquettes Jira du ticket
     s.jiraPoints = is.points ?? null; // estimation en story points
     s.jiraEpic = is.epic ? { key: is.epic.key, summary: is.epic.summary || '', url: `${base}/browse/${is.epic.key}` } : null;
     s.jiraStatusSince = is.statusSince || '';

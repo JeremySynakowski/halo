@@ -237,6 +237,7 @@ class App {
     if (t.id === c.activeTeam) this.needJiraRefresh = false;
     const j = this.credentials(c.id);
     const cid = c.id, tid = t.id;
+    const label = L.teamLabel(t);   // '' : équipe sans étiquette, aucun filtre
     let sprint = null, issues = [], err = null;
     // Profil créé avant la salutation : on retrouve le nom du compte Jira une fois (facultatif).
     if (!c.userName) {
@@ -250,7 +251,7 @@ class App {
       if (!kanban) {
         try {
           sprint = t.selectedSprintId ? await j.sprint(t.selectedSprintId, signal) : await j.activeSprint(t.boardId, signal);
-          if (sprint) issues = await j.sprintIssues(sprint.id, signal);
+          if (sprint) issues = await j.sprintIssues(sprint.id, signal, label);
         } catch (e) {
           if (!e.noSprints || t.selectedSprintId) throw e;
           kanban = KB.defaults(today0); kanbanFound = true;
@@ -258,7 +259,7 @@ class App {
       }
       if (kanban) {
         sprint = KB.selected(kanban, kanbanFound ? 0 : t.selectedSprintId, today0);
-        issues = await j.boardIssues(t.boardId, sprint.start, sprint.state === 'closed' ? sprint.end : '', signal);
+        issues = await j.boardIssues(t.boardId, sprint.start, sprint.state === 'closed' ? sprint.end : '', signal, label);
       }
     } catch (e) { err = e; }
     // Avancement des epics du sprint : facultatif, un échec ne fait pas échouer la synchronisation.
@@ -270,7 +271,7 @@ class App {
     // Kanban : tickets terminés des dernières semaines, base du débit (facultatif, un échec ne bloque rien).
     let throughputDone = null;
     if (!err && kanban) {
-      try { throughputDone = await j.boardDone(t.boardId, KB.throughputFrom(sprint), sprint.state === 'closed' ? sprint.end : '', signal); } catch (e) { console.error('débit indisponible :', e.message); }
+      try { throughputDone = await j.boardDone(t.boardId, KB.throughputFrom(sprint), sprint.state === 'closed' ? sprint.end : '', signal, label); } catch (e) { console.error('débit indisponible :', e.message); }
     }
     if (!err && !kanban) {
       try { closedSprints = (await j.sprints(t.boardId, signal)).filter(s => s.state === 'closed'); } catch (e) { console.error('sprints terminés indisponibles :', e.message); }
@@ -282,7 +283,7 @@ class App {
         const samples = [];
         // 3 derniers sprints terminés, hors « Sprint 0 » ; un sprint à 0 point terminé compte (il pèse sur la vélocité).
         for (const sp of closedSprints.filter(x => x.start && x.end && !L.isSprintZero(x.name)).sort((a, b) => (a.end < b.end ? 1 : -1)).slice(0, 3)) {
-          samples.push({ name: sp.name, start: sp.start, end: sp.end, points: await j.sprintDonePoints(sp.id, signal, sp.closedOn || sp.end) });
+          samples.push({ name: sp.name, start: sp.start, end: sp.end, points: await j.sprintDonePoints(sp.id, signal, sp.closedOn || sp.end, label) });
         }
         velocity = L.teamVelocity(samples);
       } catch (e) { console.error('vélocité indisponible :', e.message); }
@@ -301,12 +302,12 @@ class App {
         if (cached != null && sprint && String(id) !== String(sprint.id) && closedIds.has(String(id))) { sprintPoints[id] = cached; continue; }
         if (!(sprint && String(id) === String(sprint.id)) && !closedIds.has(String(id))) continue;
         const closedSp = closedSprints.find(x => String(x.id) === String(id));
-        try { sprintPoints[id] = await j.sprintDonePoints(id, signal, closedSp ? closedSp.closedOn || closedSp.end : ''); } catch (e) { console.error(`vélocité du sprint ${id} indisponible :`, e.message); }
+        try { sprintPoints[id] = await j.sprintDonePoints(id, signal, closedSp ? closedSp.closedOn || closedSp.end : '', label); } catch (e) { console.error(`vélocité du sprint ${id} indisponible :`, e.message); }
       }
     }
     for (const key of epicKeys) {
       try {
-        const p = await j.epicProgress(t.boardId, key, signal);
+        const p = await j.epicProgress(t.boardId, key, signal, label);
         let dueDate = '';
         try { dueDate = await j.dueDate(key, signal); } catch (e) { console.error(`échéance de l'epic ${key} indisponible :`, e.message); }
         const today = L.dateStr(new Date());

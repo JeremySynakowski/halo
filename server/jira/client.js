@@ -4,6 +4,10 @@
 // Les tests remplacent cette classe par un double (voir App : option `jira`).
 
 const { JiraHttp, JiraError } = require('./transport');
+
+// Texte JQL entre guillemets : barre oblique et guillemet échappés, caractères de contrôle remplacés (rien ne sort de la chaîne).
+const jqlText = s => `"${String(s).replace(/\p{Cc}/gu, ' ').replace(/[\\"]/g, '\\$&')}"`;
+const labelClause = label => `labels = ${jqlText(label)}`;
 const { dateOnly, toSprint, toIssue, storyPoints, PROGRESS_TYPES, ISSUE_FIELDS } = require('./transformation');
 
 class JiraClient extends JiraHttp {
@@ -64,9 +68,24 @@ class JiraClient extends JiraHttp {
 
   // Avancement d'une epic : ses US, bugs et enablers terminés sur l'ensemble de ses US, bugs et enablers (tous sprints
   // et backlog confondus ; tâches et sous-tâches exclues). JQL « parent » (Jira Cloud) ; à défaut « Epic Link » (Data Center).
-  async epicProgress(board, epicKey, signal) {
+  async epicProgress(board, epicKey, signal, label) {
+    return this.labelled(label, () => this.epicProgressOf(board, epicKey, signal, label));
+  }
+
+  // Étiquette d'équipe : une recherche refusée par Jira (champ Étiquettes restreint, JQL rejeté) est expliquée, pas masquée.
+  async labelled(label, fn) {
+    try { return await fn(); } catch (e) {
+      if (label && e instanceof JiraError && e.status === 400 && /label|étiquette/i.test(e.message)) {
+        throw new JiraError(`Jira refuse la recherche par étiquette « ${label} » : le champ Étiquettes est peut-être restreint pour ce compte, ou l'étiquette n'est pas acceptée (${e.message}).`, 400);
+      }
+      throw e;
+    }
+  }
+
+  async epicProgressOf(board, epicKey, signal, label) {
     const pf = await this.pointsField(signal);
-    let jql = `parent = ${epicKey}`;
+    const only = label ? ` AND ${labelClause(label)}` : '';
+    let jql = `parent = ${epicKey}${only}`;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         let done = 0, total = 0, pointsLeft = 0, pointsDone = 0, unestimated = 0; // points restants ; tickets restants sans estimation
@@ -95,19 +114,23 @@ class JiraClient extends JiraHttp {
         return { done, total, doneDates, pointsLeft, pointsDone, unestimated };
       } catch (e) {
         if (attempt || !(e instanceof JiraError) || e.status < 400 || e.status >= 500 || e.status === 401 || e.status === 403) throw e;
-        jql = `"Epic Link" = ${epicKey}`;
+        jql = `"Epic Link" = ${epicKey}${only}`;
       }
     }
   }
 
   // Story points terminés en fin de sprint (tickets hors sous-tâches, statut « Terminé ») : base de la vélocité. Le travail,
   // pas l'engagement. `until` (AAAA-MM-JJ, sprint terminé) écarte les tickets résolus après la fin du sprint (reportés puis finis plus tard).
-  async sprintDonePoints(sprint, signal, until) {
+  async sprintDonePoints(sprint, signal, until, label) {
+    return this.labelled(label, () => this.sprintDonePointsOf(sprint, signal, until, label));
+  }
+
+  async sprintDonePointsOf(sprint, signal, until, label) {
     const pf = await this.pointsField(signal);
     if (!pf) return 0;
     let sum = 0;
     for (let start = 0; start < 2000;) {
-      const q = new URLSearchParams({ fields: 'status,issuetype,resolutiondate,' + pf, maxResults: '100', startAt: String(start) });
+      const q = new URLSearchParams({ fields: 'status,issuetype,resolutiondate,' + pf, maxResults: '100', startAt: String(start), ...(label ? { jql: labelClause(label) } : {}) });
       const page = await this.get(`/rest/agile/1.0/sprint/${sprint}/issue?${q}`, signal);
       const issues = page.issues || [];
       for (const is of issues) {
@@ -189,15 +212,17 @@ class JiraClient extends JiraHttp {
     return open.concat(closed);
   }
 
-  sprintIssues(sprint, signal) {
-    return this.issuesOf(`/rest/agile/1.0/sprint/${sprint}/issue`, 'ORDER BY Rank ASC', signal);
+  // `label` : étiquette d'équipe ; absente, tous les tickets du sprint (équipe sans étiquette).
+  sprintIssues(sprint, signal, label) {
+    return this.labelled(label, () => this.issuesOf(`/rest/agile/1.0/sprint/${sprint}/issue`, `${label ? labelClause(label) + ' ' : ''}ORDER BY Rank ASC`, signal));
   }
 
   // Tickets d'un board Kanban pour une période (AAAA-MM-JJ, bornes incluses) : tous ceux qui ne sont pas terminés,
   // backlog compris, et ceux terminés pendant la période. Le filtre « updated » allège la requête ; la date de
   // clôture exacte est vérifiée ensuite (Jira Data Center n'a pas de critère JQL sur le changement de catégorie).
-  async boardIssues(board, from, to, signal) {
-    const all = await this.issuesOf(`/rest/agile/1.0/board/${board}/issue`, `statusCategory != Done OR updated >= "${from}" ORDER BY Rank ASC`, signal);
+  async boardIssues(board, from, to, signal, label) {
+    const window = `statusCategory != Done OR updated >= "${from}"`;
+    const all = await this.labelled(label, () => this.issuesOf(`/rest/agile/1.0/board/${board}/issue`, `${label ? `(${window}) AND ${labelClause(label)}` : window} ORDER BY Rank ASC`, signal));
     const keep = is => !is.done || (is.closedAt >= from && (!to || is.closedAt <= to));
     const isSub = is => /sous[- ]?t[âa]che|sub[- ]?task/i.test(is.type || '');
     const kept = new Set(all.filter(is => !isSub(is) && keep(is)).map(is => is.key));
@@ -208,10 +233,14 @@ class JiraClient extends JiraHttp {
 
   // Tickets d'un board terminés entre deux dates (AAAA-MM-JJ, `to` vide = jusqu'à aujourd'hui), hors sous-tâches et
   // epics : base du débit d'une équipe Kanban. Lecture légère (ni changelog ni sous-tâches) ; date de clôture vérifiée ici.
-  async boardDone(board, from, to, signal) {
+  async boardDone(board, from, to, signal, label) {
+    return this.labelled(label, () => this.boardDoneOf(board, from, to, signal, label));
+  }
+
+  async boardDoneOf(board, from, to, signal, label) {
     const out = [];
     for (let start = 0; start < 3000;) {
-      const q = new URLSearchParams({ jql: `statusCategory = Done AND updated >= "${from}"`, fields: 'issuetype,status,resolutiondate,statuscategorychangedate',
+      const q = new URLSearchParams({ jql: `statusCategory = Done AND updated >= "${from}"${label ? ` AND ${labelClause(label)}` : ''}`, fields: 'issuetype,status,resolutiondate,statuscategorychangedate',
         maxResults: '100', startAt: String(start) });
       const page = await this.get(`/rest/agile/1.0/board/${board}/issue?${q}`, signal);
       const issues = page.issues || [];
