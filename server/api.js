@@ -294,11 +294,13 @@ class App {
       } catch (e) { console.error('vélocité indisponible :', e.message); }
     }
     // Vélocité par sprint (comparaison de la rétro) : points terminés des sprints photographiés ; un sprint terminé n'est calculé qu'une fois.
-    const sprintPoints = {};
+    const sprintPoints = {}, finalIds = new Set(), unknownPoints = new Set();
     if (!err && !kanban) {
       // Cache des vélocités de sprints terminés : valable seulement s'il a été calculé avec l'étiquette actuelle (l'étiquette voyage entre postes, pas le cache).
       const cur = team(this.st.client(cid), tid) || {};
       const known = (cur.cacheLabel || '') === label ? cur.sprintVelocities || {} : {};
+      // Une vélocité n'est définitive que calculée après la clôture du sprint : celle d'un sprint alors en cours (adopté en route, 0 ticket terminé) est recalculée.
+      const final = new Set((cur.cacheLabel || '') === label ? cur.velocityFinal || [] : []);
       const ids = new Set((team(this.st.client(cid), tid) || {}).photos?.map(ph => ph.sprintId).filter(Boolean) || []);
       if (sprint) ids.add(sprint.id);
       // Les 3 derniers sprints terminés (hors Sprint 0) alimentent aussi la comparaison, même sans photo.
@@ -306,10 +308,13 @@ class App {
       const closedIds = new Set(closedSprints.map(x => String(x.id)));
       for (const id of ids) {
         const cached = known[id];
-        if (cached != null && sprint && String(id) !== String(sprint.id) && closedIds.has(String(id))) { sprintPoints[id] = cached; continue; }
+        if (cached != null && final.has(String(id)) && sprint && String(id) !== String(sprint.id) && closedIds.has(String(id))) { sprintPoints[id] = cached; finalIds.add(String(id)); continue; }
         if (!(sprint && String(id) === String(sprint.id)) && !closedIds.has(String(id))) continue;
         const closedSp = closedSprints.find(x => String(x.id) === String(id));
-        try { sprintPoints[id] = await j.sprintDonePoints(id, signal, closedSp ? closedSp.closedOn || closedSp.end : '', label); } catch (e) { console.error(`vélocité du sprint ${id} indisponible :`, e.message); }
+        try {
+          const pts = await j.sprintDonePoints(id, signal, closedSp ? closedSp.closedOn || closedSp.end : '', label);
+          if (pts == null) unknownPoints.add(String(id)); else { sprintPoints[id] = pts; if (closedSp) finalIds.add(String(id)); }
+        } catch (e) { console.error(`vélocité du sprint ${id} indisponible :`, e.message); }
       }
     }
     for (const key of epicKeys) {
@@ -347,10 +352,12 @@ class App {
     const missing = L.applySync(t2, this.st.client(cid).jiraUrl, sprint, issues);
     const today2 = L.dateStr(new Date());
     for (const x of t2.actions || []) if (x.status === 'open' && x.key && ticketStates[x.key]) SUI.applyTicketState(x, ticketStates[x.key], today2);
-    if ((t2.cacheLabel || '') !== label) { t2.epicProgress = {}; t2.sprintVelocities = {}; }   // calculés sous une autre étiquette (ou sans)
+    if ((t2.cacheLabel || '') !== label) { t2.epicProgress = {}; t2.sprintVelocities = {}; t2.velocityFinal = []; }   // calculés sous une autre étiquette (ou sans)
     if (label) t2.cacheLabel = label; else delete t2.cacheLabel;
     t2.epicProgress = { ...(t2.epicProgress || {}), ...epicProgress };
     t2.sprintVelocities = { ...(t2.sprintVelocities || {}), ...sprintPoints };
+    for (const id of unknownPoints) delete t2.sprintVelocities[id];   // points illisibles ou non estimés : « non mesurée », pas un 0 trompeur
+    t2.velocityFinal = [...new Set([...(t2.velocityFinal || []), ...finalIds])].filter(id => id in t2.sprintVelocities);
     if (velocity) t2.velocity = velocity; // affichée avec le burndown
     if (!L.teamLabel(t2)) delete t2.anomalies;
     else if (survey) t2.anomalies = { ...L.classify(survey, L.teamLabel(t2), L.knownLabels(this.st.client(cid))), at: new Date().toISOString(), label: L.teamLabel(t2), sprintId: sprint.id };
