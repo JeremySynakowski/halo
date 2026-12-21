@@ -75,7 +75,7 @@ class JiraClient extends JiraHttp {
   // Étiquette d'équipe : une recherche refusée par Jira (champ Étiquettes restreint, JQL rejeté) est expliquée, pas masquée.
   async labelled(label, fn) {
     try { return await fn(); } catch (e) {
-      if (label && e instanceof JiraError && e.status === 400) {
+      if (label && e instanceof JiraError && e.status === 400 && /label|étiquette/i.test(e.message)) {
         throw new JiraError(`Jira refuse la recherche par étiquette « ${label} » : le champ Étiquettes est peut-être restreint pour ce compte, ou l'étiquette n'est pas acceptée (${e.message}).`, 400);
       }
       throw e;

@@ -163,3 +163,10 @@ test('HTTP Kanban : tickets et débit filtrés par l\'étiquette', async t => {
   assert.ok(jira.jqls.some(q => /^\(statusCategory != Done OR updated >= ".*"\) AND labels = "equipe-test" ORDER BY Rank ASC$/.test(q)), jira.jqls.join(' | '));
   assert.ok(jira.jqls.some(q => /^statusCategory = Done AND updated >= ".*" AND labels = "equipe-test"$/.test(q)), 'débit filtré aussi');
 });
+
+test('HTTP : un 400 sans rapport avec les étiquettes garde son message d\'origine', async t => {
+  const { jira, api, ajout } = await monde2(t);
+  await ajout('equipe-test');
+  jira.ctl.failBoard = 1;   // les sprints du board répondent 500 : pas une affaire d'étiquette
+  await assert.rejects(api('POST', '/sync'), err => !/étiquette/.test(err.message));
+});
