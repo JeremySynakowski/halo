@@ -194,7 +194,7 @@ class App {
 
   // ---------- état ----------
 
-  summarizeTeam(t) { return { id: t.id, boardId: t.boardId, boardName: t.boardName, name: L.teamName(t), label: L.teamLabel(t), selectedSprintId: t.selectedSprintId || 0, kanban: KB.clean(t.kanban) }; }
+  summarizeTeam(t) { return { id: t.id, boardId: t.boardId, boardName: t.boardName, name: L.teamName(t), label: L.teamLabel(t), anomalies: L.anomaliesView(t), selectedSprintId: t.selectedSprintId || 0, kanban: KB.clean(t.kanban) }; }
 
   summarize(c) {
     return { id: c.id, name: c.name, jiraUrl: c.jiraUrl, email: c.email, tokenHint: c.tokenHint || '', tokenExpiry: c.tokenExpiry || '',
@@ -262,6 +262,11 @@ class App {
         issues = await j.boardIssues(t.boardId, sprint.start, sprint.state === 'closed' ? sprint.end : '', signal, label);
       }
     } catch (e) { err = e; }
+    // Étiquettes de tous les tickets du sprint (requête légère) : tickets sans étiquette d'équipe ou à deux étiquettes. Facultatif.
+    let survey = null;
+    if (!err && label && (kanban || sprint)) {
+      try { survey = await j.labelSurvey(kanban ? { board: t.boardId, from: sprint.start, to: sprint.state === 'closed' ? sprint.end : '' } : { sprint: sprint.id }, signal); } catch (e) { if (signal && signal.aborted) throw e; console.error('anomalies d\'étiquettes indisponibles :', e.message); }
+    }
     // Avancement des epics du sprint : facultatif, un échec ne fait pas échouer la synchronisation.
     const epicProgress = {};
     const epicKeys = err ? [] : [...new Set(issues.map(i => i.epic && i.epic.key).filter(Boolean))];
@@ -343,6 +348,8 @@ class App {
     t2.epicProgress = { ...(t2.epicProgress || {}), ...epicProgress };
     t2.sprintVelocities = { ...(t2.sprintVelocities || {}), ...sprintPoints };
     if (velocity) t2.velocity = velocity; // affichée avec le burndown
+    if (!L.teamLabel(t2)) delete t2.anomalies;
+    else if (survey) t2.anomalies = { ...L.classify(survey, L.teamLabel(t2), L.knownLabels(this.st.client(cid))), at: new Date().toISOString(), label: L.teamLabel(t2), sprintId: sprint.id };
     const left = (t2.subjects || []).filter(s => s.status === 'hors_sprint' && !before.has(s.jiraKey)).map(s => s.jiraKey);
     if (left.length) console.info(`Synchronisation (${issues.length} tickets reçus) : sortis du sprint ${left.join(', ')}`);
     this.save();

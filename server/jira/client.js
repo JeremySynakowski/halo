@@ -257,6 +257,32 @@ class JiraClient extends JiraHttp {
     return out;
   }
 
+  // Étiquettes seules (ni historique, ni sous-tâches, ni epics), pour signaler les tickets qui échappent aux équipes. `scope` : { sprint }
+  // pour un sprint, { board, from, to } pour un board Kanban (mêmes tickets que le tableau : non terminés, ou terminés pendant la période).
+  // Renvoie [{ key, labels }].
+  async labelSurvey(scope, signal) {
+    const path = scope.sprint ? `/rest/agile/1.0/sprint/${scope.sprint}/issue` : `/rest/agile/1.0/board/${scope.board}/issue`;
+    const jql = scope.sprint ? '' : `statusCategory != Done OR updated >= "${scope.from}"`;
+    const out = [];
+    for (let start = 0; start < 5000;) {
+      const q = new URLSearchParams({ fields: 'labels,issuetype,status,resolutiondate,statuscategorychangedate', maxResults: '100', startAt: String(start), ...(jql ? { jql } : {}) });
+      const page = await this.get(`${path}?${q}`, signal);
+      const issues = page.issues || [];
+      for (const is of issues) {
+        const f = is.fields || {}, type = f.issuetype || {};
+        if (type.subtask || /sous[- ]?t[âa]che|sub[- ]?task/i.test(type.name || '') || type.hierarchyLevel === 1 || /^(epic|épopée|epopee)$/i.test(type.name || '')) continue;
+        if (!scope.sprint && f.status && f.status.statusCategory && f.status.statusCategory.key === 'done') {
+          const closedAt = dateOnly(f.resolutiondate || f.statuscategorychangedate || '');
+          if (!(closedAt >= scope.from && (!scope.to || closedAt <= scope.to))) continue;
+        }
+        out.push({ key: is.key, labels: Array.isArray(f.labels) ? f.labels.filter(x => typeof x === 'string') : [] });
+      }
+      start += issues.length;
+      if (issues.length === 0 || start >= (page.total || 0)) break;
+    }
+    return out;
+  }
+
   async issuesOf(path, jql, signal) {
     const out = [];
     const pf = await this.pointsField(signal);

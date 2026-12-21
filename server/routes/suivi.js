@@ -405,7 +405,7 @@ async function createActionTicket({ params }) {
   try {
     const project = trim(t.actionProject) || await j.boardProject(t.boardId);
     if (!project) throw bad('Indiquez le projet Jira des actions dans les Paramètres (Halo n\'a pas pu le déduire du board).');
-    key = await j.createIssue({ project, type: trim(t.actionIssueType) || 'Task', ...SUI.ticketRequest(a, { teamName: L.teamName(t) }) }, AbortSignal.timeout(30000));
+    key = await j.createIssue({ project, type: trim(t.actionIssueType) || 'Task', ...SUI.ticketRequest(a, { teamName: L.teamName(t), teamLabel: L.teamLabel(t) }) }, AbortSignal.timeout(30000));
     try { state = await j.issueState(key, AbortSignal.timeout(10000)); } catch (e) { /* le ticket existe : son libellé sera relu à la prochaine synchronisation */ }
   } catch (e) { throw e instanceof HttpError ? e : bad(e.message); }
   const t2 = team(this.st.client(c.id), t.id), a2 = t2 && (t2.actions || []).find(x => x.id === a.id);

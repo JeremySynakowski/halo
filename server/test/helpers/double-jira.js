@@ -54,6 +54,14 @@ class DoubleJira {
     }
     return this.data.epics[key] || { done: 0, total: 0, doneDates: [], pointsLeft: 0, pointsDone: 0, unestimated: 0 };
   }
+  // Étiquettes seules des tickets du sprint (ou de tout le board en Kanban), hors sous-tâches ; `denySurvey` simule un échec de cette lecture.
+  async labelSurvey(scope) {
+    this.calls.push('labelSurvey');
+    this.surveys = (this.surveys || 0) + 1;
+    if (this.denySurvey) throw new JiraError('Jira indisponible (500).', 500);
+    const list = scope.sprint ? this.data.issues[scope.sprint] || [] : Object.values(this.data.issues).flat();
+    return list.filter(is => !/sous-t|sub-?task/i.test(is.type || '')).map(is => ({ key: is.key, labels: is.labels || [] }));
+  }
   async dueDate(key) { this.calls.push('dueDate'); return this.data.dueDates[key] || ''; }
   async issueInfo(key) { const s = this.data.states[key]; if (!s) throw new JiraError('Ressource Jira introuvable (404).', 404); return { summary: s.summary, type: s.type }; }
   async issueState(key) { const s = this.data.states[key]; if (!s) throw new JiraError('Ressource Jira introuvable (404).', 404); return s; }
@@ -62,6 +70,9 @@ class DoubleJira {
     if (this.denyCreate) throw new JiraError("Jira refuse la création du ticket (403).", 403);
     this.created.push(fields);
     const key = `${fields.project}-${100 + this.created.length}`;
+    // `autoSprint` : le ticket créé entre dans ce sprint avec ses étiquettes, comme dans Jira quand le board l'y ajoute.
+    if (this.data.autoSprint) (this.data.issues[this.data.autoSprint] ||= []).push({ key, type: fields.type, summary: fields.summary, status: 'À faire', statusCategory: 'new', parent: '', flagged: false, labels: fields.labels || [],
+      epic: null, statusSince: '', startedAt: '', transitions: [], done: false, assignee: '', dueDate: '', closedAt: '', points: 0 });
     this.data.states[key] = { summary: fields.summary, type: fields.type, status: 'À faire', done: false };
     return key;
   }
