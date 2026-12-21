@@ -186,6 +186,7 @@ function addTeam({ params, body }) {
   if (!c) throw notFound('Profil client introuvable.');
   const boardId = Number(body.boardId) || 0;
   if (!boardId) throw bad('Choisissez un board.');
+  if (body.label !== undefined && body.label !== null && typeof body.label !== 'string') throw bad('Étiquette invalide.');
   const label = trim(body.label);
   if (label) {
     checkLabel(label);
@@ -218,6 +219,7 @@ function addTeam({ params, body }) {
 // Nom d'affichage et étiquette d'une équipe, validés avant toute modification. L'étiquette d'une équipe qui en a une ne se retire pas
 // (l'équipe suivrait de nouveau tous les tickets du board) ; elle se change, ou se pose sur une équipe qui n'en avait pas.
 function teamEdit(c, t, body) {
+  for (const k of ['name', 'label']) if (body[k] !== undefined && body[k] !== null && typeof body[k] !== 'string') throw bad(k === 'name' ? 'Nom invalide.' : 'Étiquette invalide.');
   const out = {};
   if (body.name !== undefined) {
     const raw = trim(body.name);

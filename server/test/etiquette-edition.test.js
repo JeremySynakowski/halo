@@ -127,3 +127,23 @@ test('projet des actions : board d\'un seul projet, déduit comme avant', async 
   await halo.api('POST', `/actions/${act.id}/ticket`);
   assert.equal(jira.created[0].project, 'PAY');
 });
+
+test('étiquette changée sur un autre poste : le cache de vélocité calculé sous l\'ancienne étiquette n\'est pas réutilisé', async t => {
+  const { halo, equipe, etat } = await monde(t);
+  const x = await equipe('');
+  await halo.api('POST', `/teams/${x.id}/activate`); await halo.api('POST', '/sync');
+  assert.equal((await etat(x.id)).sprintVelocities[9], 13, 'calculée sans étiquette');
+  // Reprise d'un autre poste : l'étiquette est partagée, le cache de vélocité reste propre au poste.
+  const team = halo.app.st.d.clients[0].teams[0];
+  team.label = 'alpha';
+  await halo.api('POST', '/sync');
+  assert.equal((await etat(x.id)).sprintVelocities[9], 5, 'recalculée avec le filtre, pas reprise du cache');
+});
+
+test('étiquette de type invalide refusée', async t => {
+  const { halo, c, equipe } = await monde(t);
+  const a = await equipe('alpha');
+  await assert.rejects(halo.api('PUT', `/teams/${a.id}`, { label: { x: 1 } }), /Étiquette invalide/);
+  await assert.rejects(halo.api('PUT', `/teams/${a.id}`, { name: 12 }), /Nom invalide/);
+  await assert.rejects(halo.api('POST', `/clients/${c.id}/teams`, { boardId: 1, label: ['a', 'b'] }), /Étiquette invalide/);
+});

@@ -101,7 +101,7 @@ async function chooseBoard(clientId) {
     const box = $('#bsug', m.el);
     box.innerHTML = '';
     let list = [];
-    try { list = await api('GET', `/clients/${clientId}/labels?board=${encodeURIComponent(id)}`); } catch (e) { return; }
+    try { list = await api('GET', `/clients/${clientId}/labels?board=${encodeURIComponent(id)}`); } catch (e) { sugFor = ''; return; }   // nouvel essai au prochain choix de ce board
     if (sel.value !== id || !box.isConnected) return;   // un autre board a été choisi pendant la lecture
     box.innerHTML = list.length ? `<span class="muted small">Étiquettes du sprint actif :</span>${list.map(x => `<button type="button" class="btn small" data-sug="${esc(x.label)}" title="${x.count} ticket${x.count > 1 ? 's' : ''}">${esc(x.label)} <span class="muted">(${x.count})</span></button>`).join('')}` : '';
     $$('[data-sug]', box).forEach(b => b.addEventListener('click', () => { const i = $('#blabel', m.el); i.value = b.dataset.sug; i.focus(); }));
